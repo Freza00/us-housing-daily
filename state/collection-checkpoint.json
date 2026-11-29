@@ -1,30 +1,30 @@
 {
   "schema_version": 1,
-  "daily_upper": 1795726800000,
+  "daily_upper": 1795986000000,
   "source_upper": {
     "inman": 1795554000000,
     "multi-housing-news": 1795554000000,
     "national-mortgage-news": 1793221200000,
-    "cnbc-realestate": 1795726800000,
+    "cnbc-realestate": 1795986000000,
     "d-magazine": 1793826000000,
-    "houston-agent": 1795726800000,
-    "phoenix-agent": 1795726800000,
-    "atlanta-agent": 1795726800000,
+    "houston-agent": 1795986000000,
+    "phoenix-agent": 1795986000000,
+    "atlanta-agent": 1795986000000,
     "google-news-sunbelt": 1795554000000,
-    "nahb-eyeonhousing": 1795726800000,
+    "nahb-eyeonhousing": 1795986000000,
     "calculated-risk": 1795554000000,
     "lance-lambert": 1795554000000,
-    "logan-mohtashami": 1795726800000,
-    "yardi-matrix": 1795726800000,
-    "realtor-research": 1795726800000,
+    "logan-mohtashami": 1795986000000,
+    "yardi-matrix": 1795986000000,
+    "realtor-research": 1795986000000,
     "realtor-news": 1793307600000,
-    "redfin-news": 1795726800000,
-    "fed-press": 1795726800000,
-    "brookings-housing": 1795726800000,
-    "multifamily-dive": 1795726800000,
-    "nrhc": 1795726800000,
-    "pretium-partners": 1795726800000,
-    "btrlist": 1795726800000,
+    "redfin-news": 1795986000000,
+    "fed-press": 1795986000000,
+    "brookings-housing": 1795986000000,
+    "multifamily-dive": 1795986000000,
+    "nrhc": 1795986000000,
+    "pretium-partners": 1795986000000,
+    "btrlist": 1795986000000,
     "google-news-btr": 1795554000000,
     "houston-bj-cre": 1795554000000,
     "houston-bj-resi": 1795554000000,
@@ -33,33 +33,33 @@
     "austin-bj-cre": 1795554000000,
     "austin-bj-resi": 1795554000000,
     "har-research": 1795726800000,
-    "zillow-research": 1795726800000,
-    "nar-research": 1795726800000,
+    "zillow-research": 1795986000000,
+    "nar-research": 1795986000000,
     "census-construction": 1794949200000,
     "census-sales": 1795554000000,
     "fhfa-research": 1795467600000,
     "freddie-pmms": 1793221200000,
-    "unlock-research": 1795726800000,
-    "urban-housing": 1795726800000,
-    "realpage-research": 1795726800000,
+    "unlock-research": 1795986000000,
+    "urban-housing": 1795986000000,
+    "realpage-research": 1795986000000,
     "msci-research": 1795035600000,
     "northmarq-research": 1793307600000,
-    "cotality-research": 1795726800000,
-    "ice-research": 1795726800000,
-    "attom-research": 1795726800000,
-    "apartmentlist-research": 1795726800000,
-    "costar-research": 1795726800000,
+    "cotality-research": 1795986000000,
+    "ice-research": 1795986000000,
+    "attom-research": 1795986000000,
+    "apartmentlist-research": 1795986000000,
+    "costar-research": 1795986000000,
     "sp-case-shiller": 1795726800000,
     "zonda-research": 1795122000000,
     "zonda-lot-supply": 1794949200000,
-    "sec-invh-8k": 1795726800000,
-    "sec-amh-8k": 1795726800000,
+    "sec-invh-8k": 1795986000000,
+    "sec-amh-8k": 1795986000000,
     "colliers-research": 1794862800000,
-    "mnd-rates": 1795726800000,
-    "texas-realtors": 1795726800000,
-    "metrotex-research": 1795726800000,
-    "nmhc-research": 1795726800000,
-    "uli-pwc": 1795726800000
+    "mnd-rates": 1795986000000,
+    "texas-realtors": 1795986000000,
+    "metrotex-research": 1795986000000,
+    "nmhc-research": 1795986000000,
+    "uli-pwc": 1795986000000
   },
   "source_floor": {
     "housingwire": 1793180442798,
@@ -6634,7 +6634,98 @@
     "b68b2c72a62e0df2",
     "f6792ca44ec9fdb9",
     "4c87e6ff6b601868",
-    "41241995fb15d972"
+    "41241995fb15d972",
+    "c1baf804f6518dd6",
+    "6530dba548af0c0f",
+    "38fea1d7bb707a78",
+    "f57e9293ed9aa551",
+    "68628b77d27bd50f",
+    "32ce1d52209a0baa",
+    "0db1ba862216b3f8",
+    "9c6ac4111c83d308",
+    "49f6e78c3a7b63a6",
+    "b1decd2e7cf55797",
+    "e6989bb7eab39cd7",
+    "9b64e429aa1a497b",
+    "d715dabecf7bb00b",
+    "b7ccebbbab0be69c",
+    "eab31269b867863f",
+    "328a71a541dea65c",
+    "20851b8ebe91186e",
+    "f2f2a494905da1ee",
+    "2f1bede9cf5e03f6",
+    "7dfc99932da5b525",
+    "c9789abdb690ae40",
+    "eecf7683b641377c",
+    "3796cebd5c5700bb",
+    "43be68a08a7f3204",
+    "5392818894c80295",
+    "869b9029c32d6d8e",
+    "e4f79268a23b24ce",
+    "485d30082a952ea0",
+    "3d6145111422c0b3",
+    "bede93c280908a41",
+    "530ba2325c0e836d",
+    "02f2215f2206e351",
+    "c2f0baf7ffca60b5",
+    "a5c05f6817f093b2",
+    "8ba7b96920804f18",
+    "b85bc91af639a41a",
+    "77ed4a6ea3e95966",
+    "1de6406521cfca52",
+    "48934ec47cf3b072",
+    "f73395698cdbe025",
+    "c5c6243483fd4d65",
+    "514bde9f16387c73",
+    "4466e416892a6277",
+    "f6c3d14c679f54de",
+    "dd56a45cc826758b",
+    "758b5fde1edeffd6",
+    "b2d4c710c7baa5df",
+    "1613eee9c1cbe892",
+    "4abc2aba8877a8f3",
+    "b8dbc06bdadd3a73",
+    "c0b104c901f4c831",
+    "59f677920c537f91",
+    "8f93ec46eda2d7bc",
+    "c522102ce9b39fc7",
+    "8259015e04b2badd",
+    "5b6a2fc193041315",
+    "d7f37afed2b7cb17",
+    "b8652312695be465",
+    "68bf0b3d8b158c9f",
+    "ee6dfa90de6f768a",
+    "c61da8767917133f",
+    "0b68a49aef3bcdc9",
+    "5af56c212ee132fe",
+    "bfb77b59e5d3f67c",
+    "88a7a834e371d4ed",
+    "a73661b01ba3000e",
+    "2ab12d42c4bc72ef",
+    "3b677cd36bc78074",
+    "d4d14c36bc25e268",
+    "6b408e5ae4e5bb58",
+    "43365d9ad1ec502c",
+    "2ecf465f8163bd62",
+    "25c05b70255e5084",
+    "bf26e2544595a734",
+    "aeabacfc4d4b9fec",
+    "454c6c4fbe7cbf39",
+    "7fff99a71af729c0",
+    "db5016379652d40d",
+    "e7441bd011f4c5e4",
+    "066c2a8bb9042d84",
+    "d55bf92e071cca1d",
+    "e4eef6b3f52350d8",
+    "c596903aaf27453b",
+    "00c89d36fc2c42f3",
+    "22ec899734093862",
+    "45eed0270d7d531c",
+    "714fcc32dcaef2d8",
+    "2206e0b5464555f9",
+    "76530829819ab9ad",
+    "34a7927224240cb1",
+    "6b80d729815e8a60"
   ],
   "initialized_sources": [
     "housingwire",
@@ -6717,7 +6808,7 @@
       "family": "housingwire",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.housingwire.com/feed/"
@@ -6727,8 +6818,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795647163000,
-      "recent_in_issue": 1,
+      "latest_published_at": 1795891883000,
+      "recent_in_issue": 10,
       "coverage": null,
       "status": "ok",
       "discovered": 10,
@@ -6738,17 +6829,17 @@
       "undated": 0,
       "recent": 10,
       "recent_insufficient": 0,
-      "unreadable_recent": 1,
+      "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795619033000,
+      "earliest_dated": 1795759200000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
-        "dropped_short": 1
+        "dropped_short": 0
       }
     },
     {
@@ -6757,7 +6848,7 @@
       "family": "inman",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.inman.com/feed/"
@@ -6796,7 +6887,7 @@
       "family": "trd-national",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://therealdeal.com/national/feed/"
@@ -6835,7 +6926,7 @@
       "family": "bisnow",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.bisnow.com/rss"
@@ -6845,8 +6936,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795720541000,
-      "recent_in_issue": 6,
+      "latest_published_at": 1795972312000,
+      "recent_in_issue": 2,
       "coverage": null,
       "status": "ok",
       "discovered": 10,
@@ -6859,11 +6950,11 @@
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795632341000,
+      "earliest_dated": 1795633990000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -6876,7 +6967,7 @@
       "family": "multi-housing-news",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.multihousingnews.com/feed/"
@@ -6915,7 +7006,7 @@
       "family": "national-mortgage-news",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.nationalmortgagenews.com/rss"
@@ -6925,8 +7016,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795632010000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795835776000,
+      "recent_in_issue": 2,
       "coverage": null,
       "status": "ok",
       "discovered": 10,
@@ -6939,11 +7030,11 @@
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795536777000,
+      "earliest_dated": 1795544555000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -6956,7 +7047,7 @@
       "family": "cnbc-realestate",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000115"
@@ -6966,27 +7057,27 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795619245000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795784859000,
+      "recent_in_issue": 2,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 30,
       "articles": 30,
       "article_budget": 0,
-      "fallback_bodies": 0,
+      "fallback_bodies": 1,
       "undated": 0,
-      "recent": 0,
+      "recent": 2,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1794327937000,
+      "earliest_dated": 1794400712000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 30,
         "dropped_undated": 0,
@@ -6999,7 +7090,7 @@
       "family": "d-magazine",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.dmagazine.com/feed/"
@@ -7009,8 +7100,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795701600000,
-      "recent_in_issue": 4,
+      "latest_published_at": 1795799021000,
+      "recent_in_issue": 1,
       "coverage": null,
       "status": "ok",
       "discovered": 12,
@@ -7022,11 +7113,11 @@
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795532400000,
+      "earliest_dated": 1795539201000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 12,
         "dropped_undated": 0,
@@ -7039,7 +7130,7 @@
       "family": "houston-agent",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://houstonagentmagazine.com/feed/"
@@ -7049,11 +7140,11 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795639327000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795818387000,
+      "recent_in_issue": 2,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -7061,15 +7152,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 2,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795106083000,
+      "earliest_dated": 1795207384000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -7082,7 +7173,7 @@
       "family": "phoenix-agent",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://phoenixagentmagazine.com/feed/"
@@ -7092,11 +7183,11 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795639858000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795793965000,
+      "recent_in_issue": 1,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -7104,15 +7195,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 1,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795116107000,
+      "earliest_dated": 1795207384000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -7125,7 +7216,7 @@
       "family": "atlanta-agent",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://atlantaagentmagazine.com/feed/"
@@ -7135,11 +7226,11 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795639327000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795793965000,
+      "recent_in_issue": 1,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 9,
@@ -7147,15 +7238,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 1,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795114936000,
+      "earliest_dated": 1795207384000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 9,
         "dropped_undated": 0,
@@ -7168,7 +7259,7 @@
       "family": "miami-agent",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://southfloridaagentmagazine.com/feed/"
@@ -7178,8 +7269,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795639327000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795793965000,
+      "recent_in_issue": 1,
       "coverage": null,
       "status": "ok",
       "discovered": 10,
@@ -7191,11 +7282,11 @@
       "recent_insufficient": 0,
       "unreadable_recent": 1,
       "access_limited": 0,
-      "earliest_dated": 1795207384000,
+      "earliest_dated": 1795449990000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -7208,7 +7299,7 @@
       "family": "google-news-sunbelt",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=%22housing+market%22+(Phoenix+OR+Tampa+OR+Atlanta+OR+Charlotte+OR+Nashville+OR+%22Las+Vegas%22+OR+Jacksonville+OR+Orlando+OR+Raleigh+OR+Memphis)&hl=en-US&gl=US&ceid=US:en"
@@ -7218,26 +7309,26 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1795634649000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795810500000,
+      "recent_in_issue": 3,
       "coverage": null,
       "status": "ok",
-      "discovered": 54,
-      "articles": 54,
+      "discovered": 55,
+      "articles": 55,
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 4,
+      "recent": 5,
       "recent_insufficient": 0,
-      "unreadable_recent": 0,
+      "unreadable_recent": 1,
       "access_limited": 0,
       "earliest_dated": 1622617200000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
-        "dated": 54,
+        "dated": 55,
         "dropped_undated": 0,
         "dropped_short": 8
       }
@@ -7248,7 +7339,7 @@
       "family": "nahb-eyeonhousing",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://eyeonhousing.org/feed/"
@@ -7258,11 +7349,11 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795625100000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795791210000,
+      "recent_in_issue": 1,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 18,
@@ -7270,15 +7361,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 1,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1794506400000,
+      "earliest_dated": 1794577446000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 18,
         "dropped_undated": 0,
@@ -7291,7 +7382,7 @@
       "family": "calculated-risk",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://calculatedrisk.substack.com/feed"
@@ -7330,7 +7421,7 @@
       "family": "lance-lambert",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.resiclubanalytics.com/archive"
@@ -7340,8 +7431,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795707805592,
-      "recent_in_issue": 2,
+      "latest_published_at": 1795830222166,
+      "recent_in_issue": 1,
       "coverage": null,
       "status": "ok",
       "discovered": 9,
@@ -7363,15 +7454,15 @@
       "discovery_truncated": false,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 3,
+      "recent": 4,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 2,
-      "earliest_dated": 1794957434557,
+      "earliest_dated": 1795050235418,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 9,
         "dropped_undated": 0,
@@ -7384,7 +7475,7 @@
       "family": "housingwire",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.housingwire.com/author/logan-mohtashami/feed/"
@@ -7394,11 +7485,11 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795631284000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795891883000,
+      "recent_in_issue": 1,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -7406,19 +7497,19 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 1,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1793480251000,
+      "earliest_dated": 1793908645000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
-        "dropped_short": 5
+        "dropped_short": 4
       }
     },
     {
@@ -7427,7 +7518,7 @@
       "family": "yardi-matrix",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.yardimatrix.com/publications/"
@@ -7440,8 +7531,8 @@
       "latest_published_at": 1793491200000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 3,
@@ -7459,7 +7550,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 0,
@@ -7472,7 +7563,7 @@
       "family": "realtor-com",
       "research": true,
       "required": true,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.realtor.com/research/feed/"
@@ -7482,11 +7573,11 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795628132000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795773659000,
+      "recent_in_issue": 1,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -7494,15 +7585,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 1,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795082407000,
+      "earliest_dated": 1795099985000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -7515,7 +7606,7 @@
       "family": "realtor-com",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.realtor.com/news/feed/"
@@ -7525,8 +7616,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795707000000,
-      "recent_in_issue": 8,
+      "latest_published_at": 1795971720000,
+      "recent_in_issue": 21,
       "coverage": null,
       "status": "ok",
       "discovered": 30,
@@ -7538,11 +7629,11 @@
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 3,
-      "earliest_dated": 1795548244000,
+      "earliest_dated": 1795640474000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 30,
         "dropped_undated": 0,
@@ -7555,7 +7646,7 @@
       "family": "redfin-news",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.redfin.com/news/feed/"
@@ -7568,8 +7659,8 @@
       "latest_published_at": 1795525216000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 6,
@@ -7585,7 +7676,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 6,
         "dropped_undated": 0,
@@ -7598,7 +7689,7 @@
       "family": "trerc",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://trerc.tamu.edu/texas-housing-insight/"
@@ -7627,7 +7718,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 18,
         "dropped_undated": 0,
@@ -7640,7 +7731,7 @@
       "family": "fed-press",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.federalreserve.gov/feeds/press_all.xml"
@@ -7653,8 +7744,8 @@
       "latest_published_at": 1795636800000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 20,
@@ -7670,7 +7761,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 20,
         "dropped_undated": 0,
@@ -7683,7 +7774,7 @@
       "family": "brookings-housing",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.brookings.edu/topics/housing/"
@@ -7696,8 +7787,8 @@
       "latest_published_at": 1795091177000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 4,
@@ -7715,7 +7806,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 4,
         "dropped_undated": 0,
@@ -7728,7 +7819,7 @@
       "family": "pere-news",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.pei-privaterealestate.com/"
@@ -7738,7 +7829,7 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795708856000,
+      "latest_published_at": 1795795021000,
       "recent_in_issue": 1,
       "coverage": null,
       "status": "unreadable",
@@ -7747,22 +7838,22 @@
       "article_budget": 6,
       "article_errors": [
         {
-          "url": "https://www.pei-privaterealestate.com/equity/invesco-closes-fifth-and-largest-asia-value-add-fund-with-1-35bn/",
-          "code": "insufficient_evidence",
-          "error": "Article body unavailable or too short"
-        },
-        {
           "url": "https://www.pei-privaterealestate.com/equity/seattle-cers-to-stay-underweight-to-real-estate-amid-repricing-concerns/",
           "code": "insufficient_evidence",
           "error": "Article body unavailable or too short"
         },
         {
-          "url": "https://www.pei-privaterealestate.com/credit/pere-credit-awards-2026-last-chance-to-make-a-submission/",
+          "url": "https://www.pei-privaterealestate.com/equity/invesco-closes-fifth-and-largest-asia-value-add-fund-with-1-35bn/",
           "code": "insufficient_evidence",
           "error": "Article body unavailable or too short"
         },
         {
           "url": "https://www.pei-privaterealestate.com/credit/us-affordable-housing-lenders-are-rewriting-the-playbook-as-costs-soar/",
+          "code": "insufficient_evidence",
+          "error": "Article body unavailable or too short"
+        },
+        {
+          "url": "https://www.pei-privaterealestate.com/credit/tristan-raises-1-85bn-for-european-real-estate-credit-strategy/",
           "code": "insufficient_evidence",
           "error": "Article body unavailable or too short"
         },
@@ -7802,7 +7893,7 @@
       "family": "multifamily-dive",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.multifamilydive.com/feeds/news/"
@@ -7815,8 +7906,8 @@
       "latest_published_at": 1795622298000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -7832,7 +7923,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -7845,7 +7936,7 @@
       "family": "connect-cre",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.connectcre.com/feed/"
@@ -7872,7 +7963,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -7885,7 +7976,7 @@
       "family": "rebusiness-online",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://rebusinessonline.com/feed/"
@@ -7895,7 +7986,7 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795699800000,
+      "latest_published_at": 1795783560000,
       "recent_in_issue": 1,
       "coverage": null,
       "status": "ok",
@@ -7908,11 +7999,11 @@
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1795615541000,
+      "earliest_dated": 1795615665000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 20,
         "dropped_undated": 0,
@@ -7925,7 +8016,7 @@
       "family": "nrhc",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.rentalhomecouncil.org/feed/"
@@ -7938,8 +8029,8 @@
       "latest_published_at": 1795471020000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -7956,7 +8047,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -7969,7 +8060,7 @@
       "family": "pretium-partners",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://pretium.com/feed/"
@@ -7982,8 +8073,8 @@
       "latest_published_at": 1795090981000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 12,
@@ -7999,7 +8090,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 12,
         "dropped_undated": 0,
@@ -8013,7 +8104,7 @@
       "research": false,
       "required": false,
       "required_for_section": "btr",
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001687229&type=8-K&dateb=&owner=include&count=20&output=atom",
@@ -8037,8 +8128,8 @@
       "latest_published_at": 1794432600000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -8054,7 +8145,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -8068,7 +8159,7 @@
       "research": false,
       "required": false,
       "required_for_section": "btr",
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0001562401&type=8-K&dateb=&owner=include&count=20&output=atom",
@@ -8092,8 +8183,8 @@
       "latest_published_at": 1794431400000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -8109,7 +8200,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -8122,7 +8213,7 @@
       "family": "btrlist",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://news.btrlist.com/archive"
@@ -8135,8 +8226,8 @@
       "latest_published_at": 1795604700000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 12,
@@ -8154,7 +8245,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 12,
         "dropped_undated": 0,
@@ -8167,7 +8258,7 @@
       "family": "google-news-btr",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=%22build-to-rent%22+OR+%22single-family+rental%22+OR+%22Invitation+Homes%22+OR+%22American+Homes+4+Rent%22+OR+Tricon+OR+Pretium+OR+%22Progress+Residential%22+OR+Roofstock+OR+%22Main+Street+Renewal%22+OR+%22FirstKey+Homes%22+OR+%22Home+Partners%22&hl=en-US&gl=US&ceid=US:en"
@@ -8177,28 +8268,28 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1795642901000,
-      "recent_in_issue": 1,
+      "latest_published_at": 1794384000000,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
-      "discovered": 31,
-      "articles": 31,
+      "discovered": 77,
+      "articles": 77,
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 1,
+      "recent": 0,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1579075200000,
+      "earliest_dated": 1223449200000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
-        "dated": 31,
+        "dated": 77,
         "dropped_undated": 0,
-        "dropped_short": 6
+        "dropped_short": 21
       }
     },
     {
@@ -8207,7 +8298,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -8217,12 +8308,12 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1795712400000,
-      "recent_in_issue": 6,
+      "latest_published_at": 1795968000000,
+      "recent_in_issue": 7,
       "coverage": null,
       "status": "ok",
-      "discovered": 100,
-      "articles": 100,
+      "discovered": 93,
+      "articles": 93,
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
@@ -8230,15 +8321,15 @@
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1478466013000,
+      "earliest_dated": 1478462047000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
-        "dated": 100,
+        "dated": 93,
         "dropped_undated": 0,
-        "dropped_short": 18
+        "dropped_short": 16
       }
     },
     {
@@ -8247,7 +8338,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -8257,8 +8348,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1795712400000,
-      "recent_in_issue": 6,
+      "latest_published_at": 1795614780000,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 100,
@@ -8266,19 +8357,19 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 12,
+      "recent": 1,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1478466013000,
+      "earliest_dated": 1482220800000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 18
+        "dropped_short": 17
       }
     },
     {
@@ -8287,7 +8378,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -8314,11 +8405,11 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 12
+        "dropped_short": 11
       }
     },
     {
@@ -8327,7 +8418,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -8337,48 +8428,8 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1795636980000,
-      "recent_in_issue": 0,
-      "coverage": null,
-      "status": "ok",
-      "discovered": 87,
-      "articles": 87,
-      "article_budget": 0,
-      "fallback_bodies": 0,
-      "undated": 0,
-      "recent": 4,
-      "recent_insufficient": 0,
-      "unreadable_recent": 0,
-      "access_limited": 0,
-      "earliest_dated": 1478442790000,
-      "coverage_basis": "full_listing",
-      "changed_without_new_date": [],
-      "versions": {},
-      "last_success": 1795729038674,
-      "capture_counts": {
-        "dated": 87,
-        "dropped_undated": 0,
-        "dropped_short": 23
-      }
-    },
-    {
-      "id": "austin-bj-cre",
-      "name": "Austin Business Journal — Commercial RE",
-      "family": "bizjournals",
-      "research": false,
-      "required": false,
-      "checked_at": 1795729038674,
-      "mode": "discovery_only",
-      "attempted_urls": [
-        "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
-      ],
-      "attempt_errors": [],
-      "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
-      "used_alternate": false,
-      "primary_error": null,
-      "route_kind": "aggregator",
-      "latest_published_at": 1795630920000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795901735000,
+      "recent_in_issue": 2,
       "coverage": null,
       "status": "ok",
       "discovered": 100,
@@ -8388,17 +8439,57 @@
       "undated": 0,
       "recent": 3,
       "recent_insufficient": 0,
-      "unreadable_recent": 0,
+      "unreadable_recent": 2,
       "access_limited": 0,
-      "earliest_dated": 1579075200000,
+      "earliest_dated": 912931200000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 4
+        "dropped_short": 15
+      }
+    },
+    {
+      "id": "austin-bj-cre",
+      "name": "Austin Business Journal — Commercial RE",
+      "family": "bizjournals",
+      "research": false,
+      "required": false,
+      "checked_at": 1795988235421,
+      "mode": "discovery_only",
+      "attempted_urls": [
+        "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
+      ],
+      "attempt_errors": [],
+      "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
+      "used_alternate": false,
+      "primary_error": null,
+      "route_kind": "aggregator",
+      "latest_published_at": 1795935639000,
+      "recent_in_issue": 3,
+      "coverage": null,
+      "status": "ok",
+      "discovered": 84,
+      "articles": 84,
+      "article_budget": 0,
+      "fallback_bodies": 0,
+      "undated": 0,
+      "recent": 7,
+      "recent_insufficient": 0,
+      "unreadable_recent": 1,
+      "access_limited": 0,
+      "earliest_dated": 1270450800000,
+      "coverage_basis": "full_listing",
+      "changed_without_new_date": [],
+      "versions": {},
+      "last_success": 1795988235421,
+      "capture_counts": {
+        "dated": 84,
+        "dropped_undated": 0,
+        "dropped_short": 16
       }
     },
     {
@@ -8407,7 +8498,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -8434,11 +8525,11 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 9
+        "dropped_short": 7
       }
     },
     {
@@ -8447,7 +8538,7 @@
       "family": "har-research",
       "research": true,
       "required": true,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.har.com/content/department/newsroom?pid=640"
@@ -8457,32 +8548,120 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795021200000,
+      "latest_published_at": null,
       "recent_in_issue": 0,
-      "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
-      },
-      "status": "ok",
+      "coverage": null,
+      "status": "unreadable",
       "discovered": 134,
-      "articles": 2,
+      "articles": 0,
       "article_budget": 18,
-      "fetched_articles": 2,
-      "stop_reason": "date_horizon",
+      "article_errors": [
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2256",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2253",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2251",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2250",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2248",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2247",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2246",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2245",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2244",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2243",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2242",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2241",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2239",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2238",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2236",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2235",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2234",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2232",
+          "code": "http_403",
+          "error": "HTTP 403"
+        }
+      ],
+      "fetched_articles": 18,
       "discovery_truncated": true,
-      "fallback_bodies": 2,
+      "fallback_bodies": 0,
       "undated": 0,
       "recent": 0,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1794416400000,
-      "coverage_basis": "ordered_date_horizon",
+      "earliest_dated": null,
+      "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
       "last_success": 1795729038674,
       "capture_counts": {
-        "dated": 2,
+        "dated": 0,
         "dropped_undated": 0,
         "dropped_short": 0
       }
@@ -8493,7 +8672,7 @@
       "family": "zillow-research",
       "research": true,
       "required": true,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.zillow.com/research/feed/"
@@ -8504,18 +8683,18 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1795643155000,
-      "recent_in_issue": 1,
+      "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
       "articles": 10,
       "article_budget": 0,
-      "fallback_bodies": 1,
+      "fallback_bodies": 0,
       "undated": 0,
-      "recent": 1,
+      "recent": 0,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
@@ -8523,11 +8702,11 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
-        "dropped_short": 2
+        "dropped_short": 3
       }
     },
     {
@@ -8536,7 +8715,7 @@
       "family": "nar-research",
       "research": true,
       "required": true,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.nar.realtor/research-and-statistics/research-reports/research-update"
@@ -8549,8 +8728,8 @@
       "latest_published_at": 1795014000000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 13,
@@ -8568,7 +8747,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 13,
         "dropped_undated": 0,
@@ -8581,7 +8760,7 @@
       "family": "census",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.census.gov/construction/nrc/current/index.html"
@@ -8612,7 +8791,7 @@
       "versions": {
         "https://census.gov/construction/nrc/current/index.html": "b56ca626bf1e98b80851a21af8b6f603cb11e076fe7c1cc80268c97b9514a94d"
       },
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -8625,7 +8804,7 @@
       "family": "census",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.census.gov/construction/nrs/current/index.html"
@@ -8656,7 +8835,7 @@
       "versions": {
         "https://census.gov/construction/nrs/current/index.html": "d17df1178ea03ac0eec564466d9201697e8c720216e94ecea254f926efe4bf93"
       },
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -8669,7 +8848,7 @@
       "family": "fhfa-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.fhfa.gov/data/hpi"
@@ -8698,7 +8877,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -8711,7 +8890,7 @@
       "family": "fannie-esr",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.fanniemae.com/data-and-insights/forecast"
@@ -8750,7 +8929,7 @@
       "family": "freddie-mac",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.freddiemac.com/pmms"
@@ -8781,7 +8960,7 @@
       "versions": {
         "https://freddiemac.com/pmms": "c8f79f93e748a9dd7e9d0e310e654ec5881257548cc6adbb0e6f5eb6af6d8bb0"
       },
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -8794,7 +8973,7 @@
       "family": "freddie-mac",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.freddiemac.com/research-and-perspectives"
@@ -8808,7 +8987,7 @@
       "recent_in_issue": 0,
       "coverage": {
         "lower": 1793180442798,
-        "upper": 1795726800000
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 6,
@@ -8826,7 +9005,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 3,
@@ -8839,7 +9018,7 @@
       "family": "texas-realtors",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.texasrealestate.com/about-us/newsroom"
@@ -8852,8 +9031,8 @@
       "latest_published_at": 1792497613000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 3,
@@ -8871,7 +9050,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 0,
@@ -8884,7 +9063,7 @@
       "family": "metrotex-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.mymetrotex.com/post-sitemap2.xml"
@@ -8897,8 +9076,8 @@
       "latest_published_at": 1792171798000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 13,
@@ -8916,7 +9095,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 13,
         "dropped_undated": 0,
@@ -8929,7 +9108,7 @@
       "family": "unlock-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.unlockmls.com/news"
@@ -8942,8 +9121,8 @@
       "latest_published_at": 1794355200000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 3,
@@ -8961,7 +9140,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 0,
@@ -8974,7 +9153,7 @@
       "family": "harvard-jchs",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.jchs.harvard.edu/blog"
@@ -9013,7 +9192,7 @@
       "family": "urban-housing",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.urban.org/expertise/housing-finance"
@@ -9026,8 +9205,8 @@
       "latest_published_at": 1793361600000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 2,
@@ -9045,7 +9224,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 2,
         "dropped_undated": 0,
@@ -9058,7 +9237,7 @@
       "family": "cbre-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.cbre.com/services/property-types/multifamily"
@@ -9072,7 +9251,7 @@
       "recent_in_issue": 0,
       "coverage": {
         "lower": 1793180442798,
-        "upper": 1795726800000
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 15,
@@ -9090,7 +9269,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 13,
         "dropped_undated": 2,
@@ -9103,7 +9282,7 @@
       "family": "jll-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.jll.com/en-us/insights"
@@ -9117,7 +9296,7 @@
       "recent_in_issue": 0,
       "coverage": {
         "lower": 1793180442798,
-        "upper": 1795726800000
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 15,
@@ -9135,7 +9314,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 8,
         "dropped_undated": 7,
@@ -9148,7 +9327,7 @@
       "family": "cushman-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.cushmanwakefield.com/en/united-states/insights/us-marketbeats"
@@ -9163,15 +9342,8 @@
       "coverage": null,
       "status": "ok",
       "discovered": 87,
-      "articles": 17,
+      "articles": 18,
       "article_budget": 18,
-      "article_errors": [
-        {
-          "url": "https://www.cushmanwakefield.com/en/united-states/insights/us-marketbeats/us-industrial-marketbeat",
-          "code": "timeout",
-          "error": "This operation was aborted"
-        }
-      ],
       "fetched_articles": 18,
       "discovery_truncated": true,
       "fallback_bodies": 0,
@@ -9184,9 +9356,9 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
-        "dated": 15,
+        "dated": 16,
         "dropped_undated": 2,
         "dropped_short": 0
       }
@@ -9197,7 +9369,7 @@
       "family": "colliers-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.colliers.com/en/research"
@@ -9226,7 +9398,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -9239,7 +9411,7 @@
       "family": "realpage-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.realpage.com/analytics/feed/"
@@ -9249,20 +9421,20 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795627089000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795852809000,
+      "recent_in_issue": 4,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 1115,
       "articles": 1115,
-      "resolved_url": "https://www.realpage.com/storage/files/blog/feed/analytics20261126.xml",
+      "resolved_url": "https://www.realpage.com/storage/files/blog/feed/analytics20261129.xml",
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 4,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
@@ -9270,7 +9442,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1115,
         "dropped_undated": 0,
@@ -9283,7 +9455,7 @@
       "family": "nmhc-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.nmhc.org/research-insight/quarterly-survey/"
@@ -9296,8 +9468,8 @@
       "latest_published_at": 1792684800000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -9315,7 +9487,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -9328,7 +9500,7 @@
       "family": "naa-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://naahq.org/research"
@@ -9357,7 +9529,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 6,
         "dropped_undated": 3,
@@ -9370,7 +9542,7 @@
       "family": "uli-pwc",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.pwc.com/us/en/about-us/newsroom/press-releases/emerging-trends-in-real-estate-2027.html"
@@ -9383,8 +9555,8 @@
       "latest_published_at": 1793116800000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 1,
@@ -9404,7 +9576,7 @@
       "versions": {
         "https://pwc.com/us/en/about-us/newsroom/press-releases/emerging-trends-in-real-estate-2027.html": "a7bf9242e33b2737c672132e8a7f3e963aa1a41a770efc20ace17435f647db12"
       },
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -9417,7 +9589,7 @@
       "family": "msci-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.msci.com/research-and-insights/paper/rca-commercial-property-price-indexes-rca-cppi"
@@ -9448,7 +9620,7 @@
       "versions": {
         "https://msci.com/research-and-insights/paper/rca-commercial-property-price-indexes-rca-cppi": "24e0c820b5d480a71ab1d37d19126aeeed7f28d34c9140970480ed1461b79bd7"
       },
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -9461,7 +9633,7 @@
       "family": "john-burns",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://jbrec.com/resources/insights/"
@@ -9500,7 +9672,7 @@
       "family": "northmarq-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.northmarq.com/insights"
@@ -9529,7 +9701,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -9542,7 +9714,7 @@
       "family": "berkadia-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.berkadia.com/multifamily-reports/"
@@ -9556,7 +9728,7 @@
       "recent_in_issue": 0,
       "coverage": {
         "lower": 1793180442798,
-        "upper": 1795726800000
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 7,
@@ -9574,7 +9746,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 4,
         "dropped_undated": 3,
@@ -9587,7 +9759,7 @@
       "family": "arbor-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://arbor.com/research/latest-reports/"
@@ -9628,7 +9800,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 5,
         "dropped_undated": 0,
@@ -9641,7 +9813,7 @@
       "family": "newmark-research",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.nmrk.com/insights/market-report"
@@ -9680,7 +9852,7 @@
       "family": "cotality",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.cotality.com/insights/all-insights"
@@ -9693,8 +9865,8 @@
       "latest_published_at": 1795107600000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 13,
@@ -9712,7 +9884,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 13,
         "dropped_undated": 0,
@@ -9725,7 +9897,7 @@
       "family": "ice",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://mortgagetech.ice.com/resources/data-reports"
@@ -9738,8 +9910,8 @@
       "latest_published_at": 1793898000000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 3,
@@ -9757,7 +9929,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 0,
@@ -9770,7 +9942,7 @@
       "family": "attom",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.attomdata.com/news/category/market-trends/"
@@ -9783,8 +9955,8 @@
       "latest_published_at": 1795197732000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 7,
@@ -9802,7 +9974,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 7,
         "dropped_undated": 0,
@@ -9815,7 +9987,7 @@
       "family": "mba",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.mba.org/news-and-research/newsroom/weekly-applications-survey"
@@ -9854,7 +10026,7 @@
       "family": "apartmentlist",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.apartmentlist.com/research"
@@ -9867,8 +10039,8 @@
       "latest_published_at": 1793142000000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 3,
@@ -9886,7 +10058,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 0,
@@ -9899,7 +10071,7 @@
       "family": "costar",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.apartments.com/grow/learning-center/market-trends"
@@ -9912,8 +10084,8 @@
       "latest_published_at": 1793275200000,
       "recent_in_issue": 0,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 12,
@@ -9931,7 +10103,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 12,
         "dropped_undated": 0,
@@ -9944,41 +10116,41 @@
       "family": "sp-dow-jones",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
-        "https://press.spglobal.com/index.php?l=50&s=2429"
+        "https://press.spglobal.com/index.php?l=50&s=2429",
+        "https://www.spglobal.com/spdji/en/index-announcements/"
       ],
-      "attempt_errors": [],
-      "selected_url": "https://press.spglobal.com/index.php?l=50&s=2429",
+      "attempt_errors": [
+        {
+          "url": "https://press.spglobal.com/index.php?l=50&s=2429",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.spglobal.com/spdji/en/index-announcements/",
+          "code": "http_403",
+          "error": "HTTP 403"
+        }
+      ],
+      "selected_url": null,
       "used_alternate": false,
-      "primary_error": null,
-      "route_kind": "publisher",
-      "latest_published_at": 1795539600000,
-      "recent_in_issue": 0,
-      "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+      "primary_error": {
+        "url": "https://press.spglobal.com/index.php?l=50&s=2429",
+        "code": "http_403",
+        "error": "HTTP 403"
       },
-      "status": "ok",
-      "discovered": 3,
-      "articles": 3,
-      "article_budget": 3,
-      "fetched_articles": 3,
-      "discovery_truncated": false,
-      "fallback_bodies": 3,
-      "undated": 0,
-      "recent": 0,
-      "recent_insufficient": 0,
-      "unreadable_recent": 0,
-      "access_limited": 0,
-      "earliest_dated": 1790697600000,
-      "coverage_basis": "full_listing",
-      "changed_without_new_date": [],
-      "versions": {},
-      "last_success": 1795729038674,
+      "route_kind": null,
+      "latest_published_at": null,
+      "recent_in_issue": 0,
+      "coverage": null,
+      "status": "error",
+      "discovered": 0,
+      "articles": 0,
+      "error": "HTTP 403",
       "capture_counts": {
-        "dated": 3,
+        "dated": 0,
         "dropped_undated": 0,
         "dropped_short": 0
       }
@@ -9989,7 +10161,7 @@
       "family": "zonda",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://zondahome.com/new-home-market-update/"
@@ -10020,7 +10192,7 @@
       "versions": {
         "https://zondahome.com/new-home-market-update": "8188d90870787cba8e37f136b9983b0f63028a6d441c77ec4581c5c096df8588"
       },
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -10033,7 +10205,7 @@
       "family": "zonda",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://zondahome.com/new-home-lot-supply-index-2/"
@@ -10064,7 +10236,7 @@
       "versions": {
         "https://zondahome.com/new-home-lot-supply-index-2": "289b51009c45b8ee38cc1cb3d3d59d17ec0ccfc35017f086c5f6c2ae3b1b7ebc"
       },
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -10077,7 +10249,7 @@
       "family": "mortgage-news-daily",
       "research": true,
       "required": false,
-      "checked_at": 1795729038674,
+      "checked_at": 1795988235421,
       "mode": "active",
       "attempted_urls": [
         "https://www.mortgagenewsdaily.com/rss/rates"
@@ -10087,11 +10259,11 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1795634580000,
-      "recent_in_issue": 0,
+      "latest_published_at": 1795798260000,
+      "recent_in_issue": 1,
       "coverage": {
-        "lower": 1795640400000,
-        "upper": 1795726800000
+        "lower": 1795726800000,
+        "upper": 1795986000000
       },
       "status": "ok",
       "discovered": 10,
@@ -10099,15 +10271,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 0,
+      "recent": 1,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": 1794514620000,
+      "earliest_dated": 1794601200000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1795729038674,
+      "last_success": 1795988235421,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -10116,8 +10288,8 @@
     }
   ],
   "processed_capture": {
-    "upper": 1795726800000,
-    "fingerprint": "dcc1dcd15899bc35ad6b647690507ee852722ee6b3d3fa4f089b53027db7f037",
+    "upper": 1795986000000,
+    "fingerprint": "3824016bebfdc9b16c7a438d8ae8e31d003f52ae240ed7bf4456b81ccb02580e",
     "fingerprint_version": 2
   },
   "pending": null
