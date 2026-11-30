@@ -1632,7 +1632,8 @@ test('Round 4 regressions: benchmark forecast, hypothetical %, mislabeled foreig
       }
     );
     const preparedBundle = JSON.parse(await fs.readFile(path.join(root, 'state/issues/daily/2026-12-01/r1/prepared.json'), 'utf8'));
-    assert(preparedBundle.snapshot.items.some(it => it.id === 'mnd-40d-blocker'), '40-day backlog actually entered candidates');
+    assert(!preparedBundle.snapshot.items.some(it => it.id === 'mnd-40d-blocker'), '40-day backlog is excluded by 7-day backlog cap before prepared');
+    assert(preparedBundle.snapshot.publication_exclusions.some(x => x.id === 'mnd-40d-blocker' && x.reason === 'backlog_expired'), '40-day backlog records backlog_expired exclusion');
     const readyBundle = JSON.parse(await fs.readFile(path.join(root, 'state/issues/daily/2026-12-01/r1/ready.json'), 'utf8'));
     validateIssue(readyBundle.payload);
     assert.equal(readyBundle.payload.items[0].id, 'us-rate-3d', '40-day backlog must not block 3-day valid US post-enrich fallback');

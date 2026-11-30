@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { shouldRun, buildWindow, coverageGaps, canAttemptRecoverySchedule, recoverableRevision } from './calendar.mjs';
 import { beijingDateStr } from './dates.mjs';
 import { createCollector, hasPublicationEvidence } from './sources.mjs';
-import { sourceLower, stageCapture, mergeCheckpoints, finishCapture, stageSupplement, mergeRawItems, materialFingerprint, uniqueSourceHealth, captureCounts } from './collection-checkpoint.mjs';
+import { DAILY_BACKLOG_MAX_AGE_MS, sourceLower, stageCapture, mergeCheckpoints, finishCapture, stageSupplement, mergeRawItems, materialFingerprint, uniqueSourceHealth, captureCounts } from './collection-checkpoint.mjs';
 import { createLlmClient, ISSUE_MODEL_BUDGET_MS, LlmError } from './llm-client.mjs';
 import { SECTIONS, dedupe, itemId } from './news-core.mjs';
 import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, RATE_LEAD_MAX_AGE_MS, isFreshLeadRate, isBenchmarkRateStory, isMortgageRateStory, isObservedUsRateSentence, isQualifiedLeadRateStory, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, selectItems, writingSystem, dailyWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
@@ -233,9 +233,9 @@ export async function runPipeline(kind = 'daily', options = {}) {
       }
     }
     const cache = await readCacheJson(path.join(stateDir, 'source-cache.json'), {});
-    const lowerBySource = kind === 'daily' ? Object.fromEntries(sources.map(s => [s.id,sourceLower(checkpoint,s.id,window.lower)])) : {};
+    const lowerBySource = kind === 'daily' ? Object.fromEntries(sources.map(s => [s.id, sourceLower(checkpoint, s.id, window.lower, { maxLookbackMs: DAILY_BACKLOG_MAX_AGE_MS, upper: window.upper })])) : {};
     collector = options.collector || createCollector({ cache, sources, now: now.getTime(), upper: window.upper, lower: window.lower, lowerBySource });
-    const toCollect = kind === 'daily' ? sources.filter(s => sourceLower(checkpoint,s.id,window.lower) < window.upper) : sources;
+    const toCollect = kind === 'daily' ? sources.filter(s => lowerBySource[s.id] < window.upper) : sources;
     const collected = await collector.collect(toCollect);
     if (kind === 'daily') {
       const prior = await readJson(path.join(stateDir,'snapshots',label+'.json'),null) || (checkpoint.last_capture?.window.upper === window.upper ? checkpoint.last_capture : null);
@@ -390,7 +390,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
     }
   }
   const candidateWindow = kind === 'daily' ? { ...window, lower: eligibility.eligible.reduce((n,it)=>Math.min(n,it.published_at),window.lower) } : window;
-  prepared = prepareCandidates(eligibility.eligible, candidateWindow, kind === 'daily' ? seen : [], 72, { sectorOpportunities: kind === 'daily', sourceCounts: true });
+  prepared = prepareCandidates(eligibility.eligible, candidateWindow, kind === 'daily' ? seen : [], 72, { sectorOpportunities: kind === 'daily', sourceCounts: true, currentWindowLower: kind === 'daily' ? window.lower : null });
   const rawBySource = Map.groupBy(kind === 'daily' ? normalized : normalized.filter(item => item.published_at >= window.lower && item.published_at < window.upper),
     item => item.source_id);
   const healthBySource = new Map(health.map(row => [row.id, row]));

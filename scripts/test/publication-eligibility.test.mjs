@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { dailyPublicationEligibility, prepareCandidates, validateWriting } from '../lib/editorial.mjs';
-import { stageCapture, finishCapture, stageSupplement } from '../lib/collection-checkpoint.mjs';
+import { dailyPublicationEligibility, prepareCandidates, selectItems, validateWriting, DAILY_BACKLOG_MAX_AGE_MS } from '../lib/editorial.mjs';
+import { sourceLower, stageCapture, finishCapture, stageSupplement } from '../lib/collection-checkpoint.mjs';
 import { runPipeline } from '../lib/pipeline.mjs';
 import { sample, sandbox, fakeClient } from './helpers.mjs';
 
@@ -25,14 +25,54 @@ test('a newly found old article remains raw but cannot enter this or a retried d
   }
 });
 
-test('verified source backlog and writer-failed captures survive beyond seven days', () => {
-  const sourceLower = lower - 12 * 86400000;
-  const old = entry('delayed-research', sourceLower + 1000);
-  const staged = stageCapture({ source_upper: { a: sourceLower } }, [{ id: 'a' }], [{ items: [old], health }], window);
-  assert.deepEqual(staged.capture.items[0].acquisition_window, { lower: sourceLower, upper });
-  for (const later of [window, { lower: upper + 15 * 86400000, upper: upper + 16 * 86400000 }]) {
-    assert.deepEqual(dailyPublicationEligibility(staged.checkpoint.pending.items, later).eligible.map(x => x.id), [old.id]);
-  }
+test('verified source backlog and writer-failed captures survive within seven days and expire past seven days', () => {
+  const withinLower = upper - 5 * 86400000;
+  const freshBacklog = entry('delayed-research-5d', withinLower + 1000);
+  const staged = stageCapture({ source_upper: { a: withinLower } }, [{ id: 'a' }], [{ items: [freshBacklog], health }], window);
+  assert.deepEqual(staged.capture.items[0].acquisition_window, { lower: withinLower, upper });
+  assert.deepEqual(dailyPublicationEligibility(staged.checkpoint.pending.items, window).eligible.map(x => x.id), [freshBacklog.id]);
+  // Still eligible on the next day (6 days old), then expired past 7 days (8 days old).
+  const day6 = { lower: upper, upper: upper + 86400000 };
+  assert.deepEqual(dailyPublicationEligibility(staged.checkpoint.pending.items, day6).eligible.map(x => x.id), [freshBacklog.id]);
+  const day8 = { lower: upper + 2 * 86400000, upper: upper + 3 * 86400000 };
+  const expired = dailyPublicationEligibility(staged.checkpoint.pending.items, day8);
+  assert.equal(expired.eligible.length, 0);
+  assert.equal(expired.excluded[0].reason, 'backlog_expired');
+
+  // A 30-day-old dead source floor is clamped to 7 days so pagination can certify coverage and advance source_upper.
+  const staleFloor = upper - 30 * 86400000;
+  const clamped = sourceLower({ source_floor: { a: staleFloor } }, 'a', lower, { maxLookbackMs: DAILY_BACKLOG_MAX_AGE_MS, upper });
+  assert.equal(clamped, upper - DAILY_BACKLOG_MAX_AGE_MS);
+  const advanced = stageCapture(
+    { source_floor: { a: staleFloor } },
+    [{ id: 'a' }],
+    [{ items: [freshBacklog], health: { ...health, coverage: { lower: clamped, upper } } }],
+    window
+  );
+  assert.equal(advanced.checkpoint.source_upper.a, upper);
+});
+
+test('backlog prioritization favors current-window stories and ranks 7-day backlog by importance', () => {
+  const freshItem = entry('fresh-routine', lower + 3600000, { source_id: 's1', source_family: 's1', source_weight: 5, title: 'Local housing listings steady this week' });
+  const hiBacklog = entry('backlog-research', lower - 2 * 86400000, { source_id: 's2', source_family: 's2', source_weight: 9, is_research: true, late_discovery: true, title: 'National institutional multifamily cap rate survey' });
+  const loBacklog = entry('backlog-routine', lower - 2 * 86400000, { source_id: 's3', source_family: 's3', source_weight: 4, late_discovery: true, title: 'Minor neighborhood open house note' });
+  const candWindow = { lower: lower - 3 * 86400000, upper };
+  const prepared = prepareCandidates([loBacklog, hiBacklog, freshItem], candWindow, [], 3, { currentWindowLower: lower });
+  assert.deepEqual(prepared.candidates.map(x => x.id), ['fresh-routine', 'backlog-research', 'backlog-routine']);
+
+  // In selectItems: importance wins (4-star backlog beats 3-star fresh/backlog), and fresh beats backlog at equal importance.
+  const selItems = [
+    { ...entry('fresh-4', lower + 1000, { source_id: 'f1', source_family: 'f1' }), score: 10 },
+    { ...entry('late-4', lower - 2 * 86400000, { source_id: 'f2', source_family: 'f2', late_discovery: true }), score: 20 },
+    { ...entry('fresh-3', lower + 2000, { source_id: 'f3', source_family: 'f3' }), score: 10 },
+    { ...entry('late-3', lower - 2 * 86400000, { source_id: 'f4', source_family: 'f4', late_discovery: true }), score: 20 },
+    { ...entry('late-5', lower - 3 * 86400000, { source_id: 'f5', source_family: 'f5', late_discovery: true }), score: 15 }
+  ];
+  const dec = (id, importance) => ({ id, keep: true, importance, section: 'national', tags: ['housing', 'national'], duplicate_of: null, reason: 'ok' });
+  const selected = selectItems(selItems, [
+    dec('fresh-4', 4), dec('late-4', 4), dec('fresh-3', 3), dec('late-3', 3), dec('late-5', 5)
+  ], { limit: 4, windowLower: lower, windowUpper: upper });
+  assert.deepEqual(selected.items.map(x => x.id), ['late-5', 'fresh-4', 'late-4', 'fresh-3']);
 });
 
 test('post-cutoff raw becomes eligible next day and remains recoverable after that writer fails', () => {

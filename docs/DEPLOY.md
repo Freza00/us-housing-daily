@@ -59,6 +59,6 @@ SEC EDGAR 来源需要配置真实 `SEC_CONTACT_EMAIL`；未设置时该来源�
 
 日报 09:00、周报 15:00、月报 16:00 是北京可读目标，不是平台承诺。GitHub 的 schedule 可排队延迟；Vercel Hobby cron 只保证小时内精度，部署前核对套餐。三类刊物均有 Vercel 主触发和 Actions 错峰补偿，同类型相同截止点的合格归档跳过重建，交付另行确认。周／月同日错开一小时首跑，各自校验归档和恢复账本，彼此成功不作为启动条件。
 
-collection-checkpoint.json 记录逐源水位和待处理原料，成功时随 state 提交；collection-cache.json 保留完整最近采集池，由 Actions cache 保存，恢复时按源合并，不覆盖已提交的更新水位；源站与模型缓存不进 Git。恢复检查点时与原始快照一起使用，不用发布成功时间替代采集水位。首次切换若没有检查点，从此前期刊截止点初始化并记录来源；已有游标不做 7 天截断。
+collection-checkpoint.json 记录逐源水位和待处理原料，成功时随 state 提交；collection-cache.json 保留完整最近采集池，由 Actions cache 保存，恢复时按源合并，不覆盖已提交的更新水位；源站与模型缓存不进 Git。恢复检查点时与原始快照一起使用，不用发布成功时间替代采集水位。首次切换若没有检查点，从此前期刊截止点初始化并记录来源；日报逐源回看与积压补采统一以截稿前 7 天封顶（`DAILY_BACKLOG_MAX_AGE_MS`），周／月报仍按完整自然周期归期。
 
 代码 push／PR 只运行 Validate Pipeline 离线测试，不携带生产密钥。生成工作流仅由 schedule、workflow_dispatch 或 repository_dispatch 触发，避免晚间部署改写当天早间期刊。

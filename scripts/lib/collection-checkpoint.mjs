@@ -17,8 +17,15 @@ export function captureFingerprint(row) {
 }
 function legacyCaptureFingerprint(row){const upper=row.cutoff_upper??row.window.upper;return createHash('sha256').update(JSON.stringify(row.items.filter(it=>it.published_at<upper).map(it=>[it.id,it.content_hash||'']).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))))).digest('hex');}
 
-export function sourceLower(checkpoint,id,fallback) {
-  return checkpoint.source_upper?.[id] ?? checkpoint.source_floor?.[id] ?? fallback;
+export const DAILY_BACKLOG_MAX_AGE_MS = 7 * 86400000;
+
+export function sourceLower(checkpoint,id,fallback,{maxLookbackMs=null,upper=null}={}) {
+  const raw = checkpoint.source_upper?.[id] ?? checkpoint.source_floor?.[id] ?? fallback;
+  if (Number.isFinite(maxLookbackMs) && maxLookbackMs > 0 && Number.isFinite(upper)) {
+    const floor = Math.min(fallback, upper - maxLookbackMs);
+    return Math.max(raw, floor);
+  }
+  return raw;
 }
 function combinePending(rows) {
   rows=rows.filter(r=>r?.items?.length);if(!rows.length)return null;
@@ -55,7 +62,7 @@ export function captureCounts(items) {
 }
 
 // The caller writes raw capture first, then this checkpoint, before invoking models.
-export function stageCapture(previous,sources,results,window,priorCapture=null,capturedAt=Date.now(),{activatePending=true}={}) {
+export function stageCapture(previous,sources,results,window,priorCapture=null,capturedAt=Date.now(),{activatePending=true,maxBacklogAgeMs=DAILY_BACKLOG_MAX_AGE_MS}={}) {
   const source_upper={...previous.source_upper},source_floor={...previous.source_floor};
   const healthById=new Map((previous.health||[]).map(h=>[h.id,h]));
   const fresh=[],observedIds=new Set(previous.observed_ids||[]),initialized=new Set(previous.initialized_sources||[]);
@@ -65,7 +72,7 @@ export function stageCapture(previous,sources,results,window,priorCapture=null,c
     if (health.route_kind === 'aggregator' || health.mode === 'discovery_only'
       || health.coverage_basis === 'unverified' || health.pagination_errors?.length || health.canary_error
       || (items.length > 0 && health.capture_counts.dated === 0)) health.coverage = null;
-    const lower=sourceLower(previous,health.id,window.lower);healthById.set(health.id,health);
+    const lower=sourceLower(previous,health.id,window.lower,{maxLookbackMs:maxBacklogAgeMs,upper:window.upper});healthById.set(health.id,health);
     // Retain observed post-cutoff items even if they disappear from tomorrow's feed.
     for(const it of items) {
       if(!Number.isFinite(it.published_at)||it.published_at<=0||!it.title||!(it.description?.length>=80))continue;
@@ -93,6 +100,6 @@ export function stageCapture(previous,sources,results,window,priorCapture=null,c
 
 // Periodic audits retain new observations without consuming the daily acquisition interval.
 export function stageSupplement(previous,sources,results,window,capturedAt=Date.now()) {
- const staged=stageCapture(previous,sources,results,window,null,capturedAt,{activatePending:false}).checkpoint;
+ const staged=stageCapture(previous,sources,results,window,null,capturedAt,{activatePending:false,maxBacklogAgeMs:null}).checkpoint;
  return {...previous,source_floor:staged.source_floor,observed_ids:staged.observed_ids,initialized_sources:staged.initialized_sources,pending:staged.pending};
 }
