@@ -2,14 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sourceHealth } from './lib/editorial-coverage.mjs';
+import { readJson } from './lib/issue-store.mjs';
 import { isGoogleNews } from './lib/sources.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const readJson = (file, fallback = null) => fs.readFile(file, 'utf8').then(JSON.parse, error => {
-  if (error.code === 'ENOENT') return fallback;
-  throw error;
-});
 const names = directory => fs.readdir(directory).catch(error => {
   if (error.code === 'ENOENT') return [];
   throw error;

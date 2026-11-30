@@ -63,6 +63,7 @@ export function stageCapture(previous,sources,results,window,priorCapture=null,c
   for(const {items,health: observation} of results) {
     const health = { ...observation, capture_counts: captureCounts(items) };
     if (health.route_kind === 'aggregator' || health.mode === 'discovery_only'
+      || health.coverage_basis === 'unverified' || health.pagination_errors?.length || health.canary_error
       || (items.length > 0 && health.capture_counts.dated === 0)) health.coverage = null;
     const lower=sourceLower(previous,health.id,window.lower);healthById.set(health.id,health);
     // Retain observed post-cutoff items even if they disappear from tomorrow's feed.
@@ -74,7 +75,7 @@ export function stageCapture(previous,sources,results,window,priorCapture=null,c
         ...(it.published_at<lower?{late_discovery:true}: {})});
     }
     if(health.status==='ok')initialized.add(health.id);
-    if(health.status==='ok'&&!health.undated&&!health.capture_counts.dropped_undated&&health.coverage?.lower<=lower&&health.coverage?.upper>=window.upper&&!health.article_errors?.length)source_upper[health.id]=Math.max(source_upper[health.id]||0,window.upper);
+    if(health.status==='ok'&&!health.undated&&!health.capture_counts.dropped_undated&&health.coverage?.lower<=lower&&health.coverage?.upper>=window.upper&&!health.article_errors?.length&&!health.pagination_errors?.length&&!health.canary_error)source_upper[health.id]=Math.max(source_upper[health.id]||0,window.upper);
   }
   const raw=mergeRawItems([...(previous.pending?.items||[]),...(priorCapture?.items||[]),...fresh]).map(it=>
     activatePending&&it.published_at>=window.lower&&it.published_at<window.upper

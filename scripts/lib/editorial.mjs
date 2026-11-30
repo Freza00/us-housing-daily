@@ -1,20 +1,119 @@
 import { dedupe, scoreItem, classify, SECTIONS, detectCreSubcategory, itemId, headlineAsset } from './news-core.mjs';
 import { LlmError } from './llm-client.mjs';
 import { policyEventKeys } from './event-groups.mjs';
-import { EDITORIAL_PROTOCOL, PRIMARY_EVENTS, MARKET_ROLES, geographyEvidenceMatches, editorEvidenceReferences, editorialEvidenceProblems, bindEditorialEvidence, assertEditorialEvidence } from './editor-evidence.mjs';
+import { EDITORIAL_PROTOCOL, PRIMARY_EVENTS, MARKET_ROLES, geographyEvidenceMatches, editorEvidenceReferences, editorialEvidenceProblems, bindEditorialEvidence, assertEditorialEvidence, stripComparativeClauses, contradictsUsScope, hasPositiveUsRateSubject } from './editor-evidence.mjs';
 import { buildDefaultOutlook, releaseCalendarPrompt, releaseCalendarEvidence, referenceDateForItems, outlookAllowedDates, outlookDateMentions } from './release-calendar.mjs';
 import { hasPublicationEvidence } from './sources.mjs';
 export { geographyEvidenceMatches } from './editor-evidence.mjs';
 
+export const RATE_LEAD_MAX_AGE_MS = 10 * 86400000;
+
+export function isFreshLeadRate(item, upper) {
+  if (!item || !Number.isFinite(item.published_at) || item.published_at <= 0) return false;
+  if (!Number.isFinite(upper)) return true;
+  return item.published_at < upper && (upper - item.published_at) <= RATE_LEAD_MAX_AGE_MS;
+}
+
+const RATE_TOPIC_HEADLINE = /\b(?:mortgage\s+rates?|30[-\s]?year\s+(?:fixed\s+)?(?:mortgage|rate)|15[-\s]?year\s+(?:fixed\s+)?(?:mortgage|rate)|primary\s+mortgage\s+market\s+survey|\bpmms\b|refinance\s+rates?)\b/i;
+const RATE_SPECULATIVE_HEADLINE = /\b(?:forecasts?|predict(?:s|ed|ing|ion|ions)?|project(?:s|ed|ing|ion|ions)?|outlook|expectations?|expected\s+to|likely\s+to|unlikely\s+to|poised\s+to|set\s+to|could|might|would|should|won't|may\s+(?:not\s+)?(?:stay|remain|fall|drop|rise|climb|hit|reach|ease|average|hover|hold|keep|tick|edge|dip|move|be|see|continue|head|push|pull)|will\s+(?:not\s+)?(?:stay|remain|fall|drop|rise|climb|hit|reach|ease|average|hover|hold|keep|tick|edge|dip|move|be|see|continue|head|push|pull)|where\s+(?:will|are)|when\s+will|what\s+to\s+expect|what\s+if|if\s+(?:mortgage\s+)?rates|hypothetical|scenarios?|suppose|assuming|next\s+year|coming\s+(?:months?|years?)|later\s+this\s+year|by\s+year[-\s]?end|higher\s+for\s+longer|how\s+to|guide(?:\s+to)?|explained|explainer|glossary|basics|primer|handbook|faq|checklist|definition|101|what\s+(?:is|are)|best\s+mortgage\s+rates?|compare\s+mortgage\s+rates?|what\s+[^:?]{0,40}\bmean(?:s)?\s+for|(?:sees?|expects?|projects?|anticipates?)\s+(?:(?:30[-\s]?year|15[-\s]?year|fixed|u\.?s\.?)\s+)*mortgage\s+rates?|economists?\s+(?:see|expect|say|think|warn|project)|analysts?\s+(?:see|expect|say|think|warn|project))\b|\?\s*$/i;
+const RATE_OBSERVATION_HEADLINE = /\b(?:fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|declin(?:e[sd]?|ing)|slip(?:s|ped|ping)?|dip(?:s|ped|ping)?|edg(?:e[sd]?|ing)|tick(?:s|ed|ing)?|trickl(?:e[sd]?|ing)|jump(?:s|ed|ing)?|surg(?:e[sd]?|ing)|ris(?:e[sn]?|ing)|rose|climb(?:s|ed|ing)?|spik(?:e[sd]?|ing)?|skyrocket(?:s|ed|ing)?|hold(?:s|ing)?|held|steady|unchanged|averag(?:e[sd]?|ing)|hit(?:s|ting)?|reach(?:e[sd]|ing)?|lows?|lowest|highs?|highest|slid(?:e[sd]?|ing)?|retreat(?:s|ed|ing)?|eas(?:e[sd]?|ing)|rebound(?:s|ed|ing)?|mov(?:e[sd]?|ing)|shift(?:s|ed|ing)?|shed(?:s|ding)?|stabiliz(?:e[sd]?|ing)|whiplash|lower|higher|primary\s+mortgage\s+market\s+survey|pmms|rate\s+watch)\b/i;
+const SPECULATIVE_SENTENCE_RE = /\b(?:forecasts?|predict(?:s|ed|ing|ion|ions)?|project(?:s|ed|ing|ion|ions)?|outlook|expectations?|expected\s+to|likely\s+to|unlikely\s+to|poised\s+to|set\s+to|could|might|would|should|won't|can(?:\s+not|'t)?\s+(?:[a-z]+\s+){0,2}(?:rise|fall|drop|move|change|fluctuate|vary|climb|jump|spike|ease|dip|slip|stay|remain|hold|average|hit|reach|be)|may\s+(?:not\s+)?(?:stay|remain|fall|drop|rise|climb|hit|reach|ease|average|hover|hold|keep|tick|edge|dip|move|be|see|continue|head|push|pull)|will\s+(?:not\s+)?(?:stay|remain|fall|drop|rise|climb|hit|reach|ease|average|hover|hold|keep|tick|edge|dip|move|be|see|continue|head|push|pull)|if\b|hypothetical|scenarios?|suppose|assuming|is\s+a\s+(?:home\s+)?loan|for\s+the\s+life\s+of\s+the\s+loan|refers?\s+to|defined\s+as|glossary|no\s+(?:evidence|proof|indication|sign|signs|data|confirmation|report|reports)\s+(?:that|of|showing)|not\s+(?:true|accurate|confirmed|verified|clear|certain)\s+(?:that|whether)|false\s+(?:that|claim|claims|report|reports)|unconfirmed|unverified|unclear\s+(?:whether|if)|whether\s+(?:u\.?s\.?\s+)?(?:(?:30|15)[-\s]?(?:year|yr\.?)\s+)?(?:fixed\s+)?(?:mortgage\s+)?rates?|rumors?\s+(?:that|of)|speculation\s+(?:that|about|over)|(?:denied|denies|refuted|refutes|disputed|disputes|debunked|debunks|rejected|rejects|dismissed|dismisses)\s+(?:(?:the\s+)?(?:claim|claims|report|reports|suggestion|idea|rumor|rumors)\s+)?that|(?:did\s+not|didn['’]t|do\s+not|don['’]t|does\s+not|doesn['’]t|have\s+not|haven['’]t|has\s+not|hasn['’]t|failed\s+to|cannot|can['’]t|could\s+not|couldn['’]t)\s+(?:show|prove|confirm|find|indicate|report|say|verify|support)\s+that|without\s+(?:any\s+)?evidence|contrary\s+to\s+(?:reports?|claims?))\b/i;
+const NEGATED_RATE_VERB_RE = /\b(?:did\s+not|didn['’]t|do\s+not|don['’]t|does\s+not|doesn['’]t|have\s+not|haven['’]t|has\s+not|hasn['’]t|had\s+not|hadn['’]t|failed\s+to|never|not\s+yet)\s+(?:[a-z]+\s+){0,2}(?:fall|fell|fallen|drop|dropped|decline|declined|slip|slipped|dip|dipped|edge|edged|tick|ticked|trickle|trickled|jump|jumped|surge|surged|rise|rose|risen|climb|climbed|spike|spiked|hit|reach|reached|ease|eased|slide|slid|retreat|retreated|rebound|rebounded|move|moved|average|averaged|settle|settled|hold|held|shed|stabilize|stabilized)\b|\b(?:was\s+not|wasn['’]t|were\s+not|weren['’]t|is\s+not|isn['’]t|are\s+not|aren['’]t)\s+(?:[a-z]+\s+){0,1}(?:falling|dropping|declining|slipping|dipping|edging|ticking|jumping|surging|rising|climbing|spiking|holding|averaging|sliding|retreating|easing|rebounding|moving|shedding|lower|higher|down|up|at\s+\d|below\s+\d|above\s+\d)\b/i;
+const CLAUSE_SPLIT_RE = /\s*;\s*|\s*,\s+(?=(?:and|but|while|whereas|although|though|after|before|as|because|since|which|with)\b)|\s+\b(?:reported|reports|said|says|noted|notes\s+that|found|finds|showed|shows|indicated|indicates|stated|states\s+that|wrote|explained|added|warned|suggested|saw|sees|tracked|tracks|cited|cites)(?:\s+that)?\b\s+|\s+\b(?:after|before|as|because|since|although|though)\b\s+(?=(?:the\s+)?(?:10[-\s]?(?:year|yr)|treasury|bond|stock|mortgage\s+applications?|refinance\s+applications?|purchase\s+applications?|home\s+sales|buyers|homebuyers|lenders|builders))/i;
+const ALLOWED_RATE_PROPER_SRC = String.raw`(?:The|A|An|This|That|These|Those|Our|Its|Their|Here|There|After|Before|With|At|In|On|By|For|As|But|And|While|Although|Though|Since|Because|According|Still|Meanwhile|However|Separately|Additionally|Overall|Today['’]s|Average|National|Weekly|Daily|Monthly|Fixed|Conforming|Jumbo|Conventional|Standard|Typical|Current|Recent|New|Top|Primary|Home|Residential|Housing|Benchmark|Headline|Prevailing|Long|Short|Lower|Higher|Rising|Falling|Steady|Stubborn|Elevated|Mortgage|Refinance|Rate|Rates|Purchase|U\.?S\.?|US|USA|United|States|America|American|Federal|Freddie|Mac|Fannie|Mae|PMMS|MBA|NAR|FHFA|FHA|VA|Ginnie|News|HousingWire|Realtor|Redfin|Zillow|CNBC|NAHB|January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Q[1-4]|Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New\s+Hampshire|New\s+Jersey|New\s+Mexico|New\s+York|North\s+Carolina|North\s+Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode\s+Island|South\s+Carolina|South\s+Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West\s+Virginia|Wisconsin|Wyoming)`;
+const NON_US_RATE_PLACE_RE = new RegExp(
+  `(?:\\b(?:mortgage\\s+rates?|refinance\\s+rates?|fixed\\s+rates?|rates?)\\s+(?:in|across|throughout)\\s+(?!(?:the\\s+)?${ALLOWED_RATE_PROPER_SRC}\\b)[A-Z][a-z]+)`
+  + `|(?:\\b(?!${ALLOWED_RATE_PROPER_SRC}\\b)[A-Z][a-z]+(?:['’]s)?\\s+(?:(?:30|15)[-\\s]?(?:year|yr\\.?)\\s+)?(?:fixed[-\\s]?rate\\s+|fixed\\s+)?(?:mortgage|refinance)\\s+rates?\\b)`
+);
+const RATE_NP_SRC = String.raw`(?:(?:average|top[-\s]?tier|u\.?s\.?|national|weekly|daily|today['’]s|their|initial|opening|starting|current|morning|afternoon|conforming|jumbo|fha|va|fixed[-\s]?rate|(?:30|15)[-\s]?(?:year|yr\.?)(?:\s+fixed)?|mortgage|refinance)\s+)*(?:mortgage\s+rates?|refinance\s+rates?|fixed\s+rates?|rate\s+index|primary\s+mortgage\s+market\s+survey|\bpmms\b|(?:30|15)[-\s]?(?:year|yr\.?)(?:\s+fixed)?(?:\s+(?:conforming|jumbo|fha|va|mortgage))?\s+rates?|(?:30|15)[-\s]?(?:year|yr\.?)\s+fixed[-\s]?rate\s+mortgage|rates?\s+for\s+(?:30|15)[-\s]?(?:year|yr\.?)(?:\s+(?:fixed|conforming|jumbo|fha|va))?(?:\s+loans?)?|(?:today['’]s|their\s+(?:initial|opening|starting|current|morning|afternoon|daily)|initial|opening)\s+rates?)`;
+const RATE_MOD_SRC = String.raw`(?:\s+(?:(?:only|just|now|again|largely|barely|mostly|slightly|modestly|sharply|further|much|still|also|already|gradually|steadily|briefly|quickly|rapidly|dramatically|nationwide)\b|(?:in|across|throughout)\s+(?:the\s+)?(?:u\.?s\.?|united\s+states|america|nation|country)(?=\s)|through\s+(?:the\s+)?(?:federal\s+housing\s+administration(?:\s+\(fha\))?|fha|va|usda|freddie\s+mac|fannie\s+mae)(?=\s)|(?:for|on)\s+(?:(?:30|15)[-\s]?(?:year|yr\.?)\s+)?(?:fixed[-\s]?rate\s+|fixed\s+|conforming\s+|jumbo\s+|fha\s+|va\s+|conventional\s+|purchase\s+|refinance\s+|home\s+)+(?:mortgages?|loans?)\b|(?:this|last)\s+(?:week|month|morning|afternoon|quarter)\b|(?:today|yesterday)\b|on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|in\s+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan\.?|feb\.?|mar\.?|apr\.?|jun\.?|jul\.?|aug\.?|sep\.?|sept\.?|oct\.?|nov\.?|dec\.?)(?=\s))){0,2}`;
+const RATE_PRED_SRC = String.raw`(?:(?:fell|dropped|declined|slipped|dipped|edged|ticked|trickled|jumped|surged|rose|climbed|spiked|skyrocketed|averaged|hit|reached|slid|retreated|eased|rebounded|moved|shed|settled|stood|stabilized|falls|drops|declines|slips|dips|edges|ticks|trickles|jumps|surges|rises|climbs|spikes|hits|reaches|slides|retreats|eases|rebounds|moves|sheds|stabilizes)\b|averages?\s+(?:(?:about|around|near|roughly|nearly|just|slightly|over|under|below|above|more\s+than|less\s+than)\s+)?\d+(?:\.\d+)?\s*(?:%|percent\b)|(?:remained|remains|stayed|stays|stay|held|holds|hold)\s+(?:(?:steady|unchanged|flat|firm|little\s+changed|elevated)\b|(?:near|around|at|below|above)\s+(?:\d+(?:\.\d+)?\s*(?:%|percent\b)|(?:multi[-\s]?(?:week|month|year)|[a-z0-9-]+[-\s]?(?:week|month|year)|recent|record|historic|fresh|new)?\s*(?:lows?|highs?)\b))|(?:dropping|rising|falling)\s+\d+(?:\.\d+)?\s*(?:%|(?:percent|bps)\b)|(?:are|is|were|was|have\s+been|had\s+been)\s+(?:(?:only|just|now|still|slightly|modestly|sharply|much|near|around|at)\s+)?(?:(?:falling|dropping|declining|slipping|dipping|edging|ticking|jumping|surging|rising|climbing|spiking|holding|averaging|sliding|retreating|easing|rebounding|moving|shedding|coming\s+down|going\s+up|unchanged|steady|flat|lower|higher)\b|\d+(?:\.\d+)?\s*(?:%|percent\b))|(?:fall|drop|decline|slip|dip|edge|tick|trickle|jump|surge|rise|climb|spike|slide|retreat|ease|rebound|move|shed|stabilize)\b)(?!-)`;
+const ATOMIC_RATE_CLAUSE_RE = new RegExp(
+  `(?:\\b${RATE_NP_SRC}(?!\\s*(?:applications?|originations?|volume|borrowers?|lenders?|buyers?|homebuyers?|shoppers?|yields?|treasur(?:y|ies)|sales|listings)\\b)${RATE_MOD_SRC}\\s+${RATE_PRED_SRC})`
+  + `|(?:\\b(?:at|averaging)\\s+\\d+(?:\\.\\d+)?\\s*(?:%|percent\\b)(?!\\s+of\\b|\\s+(?:surveyed|respondents|buyers|homebuyers|shoppers|owners|homes|sales|listings|applications|lenders|markets|builders)\\b),?\\s+(?:the\\s+)?${RATE_NP_SRC})`
+  + `|(?:\\b(?:set|pushed|sent|drove|kept|brought|pulled|lifted)\\s+${RATE_NP_SRC}\\s+(?:a\\s+bit\\s+|slightly\\s+|modestly\\s+|much\\s+|sharply\\s+)?(?:(?:lower|higher|down|up|unchanged|steady)\\b|to\\s+\\d+(?:\\.\\d+)?\\s*(?:%|percent\\b)))`,
+  'i'
+);
+
+function observedRateClauses(sentence) {
+  const subject = stripComparativeClauses(sentence).trim();
+  if (!subject || SPECULATIVE_SENTENCE_RE.test(subject)) return [];
+  const clauses = subject.split(CLAUSE_SPLIT_RE).map(c => c.trim()).filter(Boolean);
+  return clauses.filter(clause => !NEGATED_RATE_VERB_RE.test(clause) && ATOMIC_RATE_CLAUSE_RE.test(clause));
+}
+
+export function isObservedRateSentence(sentence) {
+  return observedRateClauses(sentence).length > 0;
+}
+
+export function isObservedUsRateSentence(sentence, { benchmark = false } = {}) {
+  const subject = stripComparativeClauses(sentence).trim();
+  if (!subject || SPECULATIVE_SENTENCE_RE.test(subject)) return false;
+  const clauses = observedRateClauses(subject);
+  if (!clauses.length) return false;
+  return clauses.some(clause => {
+    if (contradictsUsScope({ evidence: clause }) || NON_US_RATE_PLACE_RE.test(clause)) return false;
+    if (benchmark) return true;
+    return hasPositiveUsRateSubject({ evidence: clause });
+  });
+}
+
+function isSpeculativeRateHeadline(item) {
+  const title = String(item?.title || '');
+  if (RATE_SPECULATIVE_HEADLINE.test(title)) return true;
+  if (Number.isFinite(item?.published_at) && item.published_at > 0) {
+    const pubYear = new Date(item.published_at).getUTCFullYear();
+    if ([...title.matchAll(/\b(20\d{2})\b/g)].some(m => Number(m[1]) > pubYear)) return true;
+  }
+  return false;
+}
+
 export function isBenchmarkRateStory(item) {
-  return !!item && (item.rate_benchmark === true || item.source_id === 'mnd-rates' || item.source_id === 'freddie-pmms');
+  if (!item || !(item.rate_benchmark === true || item.source_id === 'mnd-rates' || item.source_id === 'freddie-pmms')) return false;
+  const title = String(item.title || '');
+  if (!RATE_TOPIC_HEADLINE.test(title)) return false;
+  return !isSpeculativeRateHeadline(item);
 }
 
 export function isMortgageRateStory(item) {
   if (!item) return false;
+  if (isSpeculativeRateHeadline(item)) return false;
   if (isBenchmarkRateStory(item)) return true;
   const title = String(item.title || '');
-  return /\b(?:mortgage\s+rates?|30[-\s]?year\s+(?:fixed\s+)?(?:mortgage|rate)|15[-\s]?year\s+(?:fixed\s+)?(?:mortgage|rate)|primary\s+mortgage\s+market\s+survey|\bpmms\b|refinance\s+rates?)\b/i.test(title);
+  if (!RATE_TOPIC_HEADLINE.test(title)) return false;
+  return RATE_OBSERVATION_HEADLINE.test(title);
+}
+
+export function isQualifiedLeadRateStory(item, { upper = null, requireBody = true } = {}) {
+  if (!item || !isMortgageRateStory(item)) return false;
+  if (!isFreshLeadRate(item, upper)) return false;
+  if (requireBody && !hasPublicationEvidence(item)) return false;
+  const windowDesc = String(item.description || '').slice(0, item.is_research ? 1200 : 1000);
+  const marketEvidence = typeof item.market_evidence === 'string' && item.market_evidence.trim() ? item.market_evidence : '';
+  const evidence = marketEvidence || windowDesc;
+  const anchor = item.geo_evidence ?? null;
+  if (contradictsUsScope({ title: item.title, evidence, anchor })) return false;
+  if (windowDesc && contradictsUsScope({ title: item.title, evidence: windowDesc, anchor })) return false;
+  const bench = isBenchmarkRateStory(item);
+  const refs = windowDesc ? editorEvidenceReferences(item, item.editorial_protocol || EDITORIAL_PROTOCOL) : [];
+  const bodySentences = refs.filter(r => r.id !== 'title').map(r => r.text);
+  if (requireBody && !bodySentences.length) return false;
+  const sentences = requireBody
+    ? bodySentences
+    : [...new Set([
+        ...(marketEvidence ? [marketEvidence] : []),
+        ...bodySentences
+      ])];
+  if (sentences.length) {
+    if (!bench) {
+      const firstBody = refs.find(r => r.id === 'body-1')?.text || '';
+      if (firstBody && !hasPositiveUsRateSubject({ title: item.title }) && contradictsUsScope({ evidence: firstBody })) return false;
+    }
+    if (!sentences.some(s => isObservedUsRateSentence(s, { benchmark: bench }))) return false;
+  } else if (!bench && !isObservedUsRateSentence(item.title, { benchmark: false })) {
+    return false;
+  }
+  return true;
 }
 
 export function normalizeChinese(value) {
@@ -122,8 +221,15 @@ export function prepareCandidates(items, window, seen = [], limit = 72, { sector
   // Required research and each publisher get an initial opportunity before high-volume media.
   const add = (it, cap) => { const n = counts.get(it.source_family) || 0; if (selected.length >= limit || selected.includes(it) || n >= cap) return; selected.push(it); counts.set(it.source_family, n + 1); };
   if (sectorOpportunities) {
-    const rateLead = ranked.find(it => isMortgageRateStory(it));
-    if (rateLead) add(rateLead, 3);
+    const rateLeads = eligible
+      .filter(it => isQualifiedLeadRateStory(it, { upper: window?.upper }))
+      .sort((a, b) => (isBenchmarkRateStory(b) ? 1 : 0) - (isBenchmarkRateStory(a) ? 1 : 0)
+        || (b.published_at || 0) - (a.published_at || 0)
+        || b.score - a.score || a.id.localeCompare(b.id));
+    if (rateLeads[0]) add(rateLeads[0], 3);
+    const backupBenchmark = rateLeads.slice(1).find(it => isBenchmarkRateStory(it) && it.source_id !== rateLeads[0]?.source_id)
+      || rateLeads.slice(1).find(it => isBenchmarkRateStory(it));
+    if (backupBenchmark) add(backupBenchmark, 3);
     const sectors = new Set();
     for (let round = 0; round < 3; round++) for (const bucket of ['btr', 'institutional', 'cre:']) {
       const available = ranked.filter(it => !selected.includes(it) && (counts.get(it.source_family) || 0) < 3 && candidateSector(it).startsWith(bucket));
@@ -140,11 +246,12 @@ export function prepareCandidates(items, window, seen = [], limit = 72, { sector
   for (const it of ranked) add(it, limit);
   const sector_counts = {};
   if (sectorOpportunities) for (const item of eligible) {
+    if (item.rate_fallback_origin === 'archive') continue;
     const bucket = candidateSector(item);
     sector_counts[bucket] = (sector_counts[bucket] || 0) + 1;
   }
   const eligibleBySource = {};
-  if (sourceCounts) for (const item of eligible) eligibleBySource[item.source_id] = (eligibleBySource[item.source_id] || 0) + 1;
+  if (sourceCounts) for (const item of eligible) if (item.rate_fallback_origin !== 'archive') eligibleBySource[item.source_id] = (eligibleBySource[item.source_id] || 0) + 1;
   return { candidates: selected, eligible_count: eligible.length, initial_count, limit, ...(sectorOpportunities ? { sector_counts } : {}),
     ...(sourceCounts ? { eligible_by_source: eligibleBySource } : {}) };
 }
@@ -334,45 +441,65 @@ export function validateDecisions(data, items, tagConfig = null, { scriptRouting
   }
   return data;
 }
-export function selectItems(items, decisions, { limit = 20, sourceCap = 3, pinMortgageRate = false } = {}) {
+export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spareSourceCap = sourceCap, spareTarget = limit, spareMinFamilies = 3, liveWindowFamilies = null, windowLower = null, windowUpper = null, pinMortgageRate = false } = {}) {
   const byId = new Map(decisions.map(d => [d.id, d]));
   const pool = items.map(it => { const d = byId.get(it.id) || {}; return { ...it, keep: d.keep, importance: d.importance, section: d.section, tags: d.tags, ...(typeof d.capital_focus === 'boolean' ? { capital_focus: d.capital_focus, geo_evidence: d.geo_evidence } : {}),
     ...(d.novelty_evidence !== undefined ? { novelty_evidence: d.novelty_evidence } : {}),
     ...(d.editorial_protocol ? Object.fromEntries(['editorial_protocol', 'primary_event', 'event_evidence_id', 'event_evidence', 'market_evidence_id', 'market_role'].map(key => [key, d[key]])) : {}),
     ...(d.market_scope !== undefined ? { market_scope: d.market_scope, market_evidence: d.market_evidence ?? null } : {}), duplicate_of: d.duplicate_of, selector_reason: d.reason }; })
     .filter(it => it.keep && !it.duplicate_of && it.importance >= 3);
-  const picked = [], family = new Map(), section = new Map(), assets = new Map(), exceptions = [], exclusions = [];
+  const picked = [], family = new Map(), section = new Map(), assets = new Map(), exceptions = [], exclusions = [], cappedPool = [];
   const eventKeys = policyEventKeys(items), admittedEvents = new Set();
   const assetTags = new Set(['housing', 'multifamily', 'btr-sfr', 'office', 'industrial', 'data-center', 'hotel', 'retail', 'self-storage', 'senior-housing', 'life-sciences']);
   const assetOf = it => (Array.isArray(it.tags) ? it.tags : []).find(tag => assetTags.has(tag));
   const assetUse = it => { const asset = assetOf(it); return asset && !assets.has(asset) ? 0 : 1; };
   const sectionUse = it => (section.get(it.section) || 0) / Math.max(1, SECTIONS.find(s => s.id === it.section)?.quota || 0);
-  const add = it => {
-    if (picked.length >= limit || picked.includes(it)) return;
-    const event = eventKeys.get(it.id);
-    if (event && admittedEvents.has(event)) { exclusions.push({ id: it.id, reason: 'duplicate_event' }); return; }
+  const admit = (it, exceptionReason = null) => {
     const n = family.get(it.source_family) || 0, count = section.get(it.section) || 0;
-    const exception = n === sourceCap && it.required_source && it.is_research && it.importance === 5;
-    if (n >= sourceCap && !exception) { exclusions.push({ id: it.id, reason: 'source_limit', family: it.source_family }); return; }
-    if (exception) exceptions.push({ id: it.id, family: it.source_family, reason: 'Major original research from required publisher' });
+    const event = eventKeys.get(it.id);
+    if (exceptionReason) exceptions.push({ id: it.id, family: it.source_family, reason: exceptionReason });
     picked.push(it); family.set(it.source_family, n + 1); section.set(it.section, count + 1);
     if (event) admittedEvents.add(event);
     const asset = assetOf(it);
     if (asset) assets.set(asset, (assets.get(asset) || 0) + 1);
   };
+  const add = it => {
+    if (picked.length >= limit || picked.includes(it)) return;
+    const event = eventKeys.get(it.id);
+    if (event && admittedEvents.has(event)) { exclusions.push({ id: it.id, reason: 'duplicate_event' }); return; }
+    const n = family.get(it.source_family) || 0;
+    const exception = n === sourceCap && it.required_source && it.is_research && it.importance === 5;
+    if (n >= sourceCap && !exception) { cappedPool.push(it); return; }
+    admit(it, exception ? 'Major original research from required publisher' : null);
+  };
+  const rateReserves = [];
   if (pinMortgageRate) {
     const rateCandidates = pool
-      .filter(it => isMortgageRateStory(it) && (it.section || 'national') === 'national')
+      .filter(it => isQualifiedLeadRateStory(it, { upper: windowUpper }) && (it.section || 'national') === 'national')
       .sort((a, b) => (isBenchmarkRateStory(b) ? 1 : 0) - (isBenchmarkRateStory(a) ? 1 : 0)
-        || b.importance - a.importance
         || (b.published_at || 0) - (a.published_at || 0)
+        || b.importance - a.importance
         || (b.score || 0) - (a.score || 0)
         || a.id.localeCompare(b.id));
     if (rateCandidates.length) {
       const lead = rateCandidates[0];
       pool.splice(pool.indexOf(lead), 1);
-      add(lead);
+      if (lead.rate_reserve_only) {
+        const { rate_reserve_only: _promoted, ...promotedLead } = lead;
+        add(promotedLead);
+      } else {
+        add(lead);
+      }
     }
+    for (let i = pool.length - 1; i >= 0; i--) {
+      if (pool[i].rate_reserve_only) {
+        const reserve = pool.splice(i, 1)[0];
+        if (isQualifiedLeadRateStory(reserve, { upper: windowUpper })) rateReserves.push(reserve);
+      }
+    }
+    rateReserves.sort((a, b) => (isBenchmarkRateStory(b) ? 1 : 0) - (isBenchmarkRateStory(a) ? 1 : 0)
+      || (b.published_at || 0) - (a.published_at || 0)
+      || b.importance - a.importance || a.id.localeCompare(b.id));
   }
   // Re-rank after each admission: importance wins, then current section and asset coverage.
   // Consume blocked candidates too, so publisher caps cannot stall the selection loop.
@@ -382,7 +509,42 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, pinMo
       || b.score - a.score || a.id.localeCompare(b.id));
     add(pool.shift());
   }
-  return { items: picked, source_counts: Object.fromEntries(family), exceptions, exclusions: [...exclusions, ...pool.map(it => ({ id: it.id, reason: 'selection_limit' }))] };
+  // In sparse issues (below spareTarget) with genuine multi-publisher current-window coverage,
+  // admit bounded spillover from already-qualified publisher-capped items, prioritizing
+  // required research first and preserving importance ordering for all remaining items.
+  const spilloverLimit = Math.min(limit, spareTarget);
+  const isCurrentWindowLive = it => !it.rate_fallback_origin && !it.late_discovery
+    && (windowLower == null || (Number.isFinite(it.published_at) && it.published_at >= windowLower));
+  const livePickedFamilies = new Set(picked.filter(isCurrentWindowLive).map(it => it.source_family).filter(Boolean));
+  const frozenLiveEligible = liveWindowFamilies === null || (Array.isArray(liveWindowFamilies) && liveWindowFamilies.length >= spareMinFamilies);
+  const spilloverEligible = spareSourceCap > sourceCap && frozenLiveEligible && livePickedFamilies.size >= spareMinFamilies;
+  const sparseBeforeSpillover = picked.length < spilloverLimit;
+  let spilloverAdmitted = false;
+  if (spilloverEligible && sparseBeforeSpillover && cappedPool.length) {
+    while (cappedPool.length && picked.length < spilloverLimit) {
+      cappedPool.sort((a, b) => (b.required_source && b.is_research ? 1 : 0) - (a.required_source && a.is_research ? 1 : 0)
+        || b.importance - a.importance || sectionUse(a) - sectionUse(b)
+        || assetUse(a) - assetUse(b) || (b.is_research ? 1 : 0) - (a.is_research ? 1 : 0)
+        || b.score - a.score || a.id.localeCompare(b.id));
+      const it = cappedPool.shift();
+      const event = eventKeys.get(it.id);
+      if (event && admittedEvents.has(event)) { exclusions.push({ id: it.id, reason: 'duplicate_event' }); continue; }
+      if ((family.get(it.source_family) || 0) >= spareSourceCap) { exclusions.push({ id: it.id, reason: 'source_limit', family: it.source_family }); continue; }
+      admit(it, it.required_source && it.is_research ? 'Required research from capped publisher in sparse issue' : 'Sparse-issue spare capacity spillover');
+      spilloverAdmitted = true;
+    }
+  }
+  for (const it of cappedPool) exclusions.push({ id: it.id, reason: 'source_limit', family: it.source_family });
+  const primaryCount = Math.min(picked.length, spareTarget);
+  if (rateReserves.length) {
+    const toAppend = rateReserves.slice(0, 1);
+    while (picked.length + toAppend.length > limit && picked.length > primaryCount) {
+      const displaced = picked.pop();
+      exclusions.push({ id: displaced.id, reason: 'selection_limit' });
+    }
+    for (const reserve of toAppend) if (picked.length < limit) picked.push(reserve);
+  }
+  return { items: picked, primary_count: primaryCount, spillover_allowed: spilloverAdmitted, source_counts: Object.fromEntries(family), exceptions, exclusions: [...exclusions, ...pool.map(it => ({ id: it.id, reason: 'selection_limit' }))] };
 }
 
 
@@ -546,12 +708,12 @@ export function validateWriting(data, selected, kind = 'daily', context = {}) {
   }
   return { validation_notes: { discarded_output_ids: discardedIds }, items: cards, ...validateWritingMetadata(data, selected, kind, context) };
 }
-const summaryTargets = (selected, fixedEvidence) => fixedEvidence ? selected.slice(0, 20) : selected;
+const summaryTargets = (selected, fixedEvidence) => fixedEvidence ? selected.filter((it, index) => index < 20 && !it.rate_reserve_only) : selected;
 
 export function validateWritingMetadata(data, selected, kind, { requireEnglish = false, fixedEvidence = false, issueDate = null, strictOutlookDates = false } = {}) {
   const targets = summaryTargets(selected, fixedEvidence);
   const source = new Map(targets.map(it => [it.id, it]));
-  const reserveIds = fixedEvidence ? new Set(selected.slice(targets.length).map(it => it.id)) : null;
+  const reserveIds = fixedEvidence ? new Set(selected.filter(it => !source.has(it.id)).map(it => it.id)) : null;
   const sentences = data.executive_summary?.sentences;
   if (!Array.isArray(sentences) || sentences.length < 1 || sentences.length > 4) throw new LlmError('Missing executive summary');
   for (const sentence of sentences) {
@@ -664,7 +826,7 @@ export function prepareWriting(data, selected, kind = 'daily', context = {}) {
 }
 
 export function writingPrompt(kind, items, { fixedEvidence = false, reserveIds = null, issueDate = null } = {}) {
-  const reserves = fixedEvidence ? reserveIds ?? new Set(items.slice(20).map(it => it.id)) : null;
+  const reserves = fixedEvidence ? reserveIds ?? new Set(items.filter((it, index) => index >= 20 || it.rate_reserve_only).map(it => it.id)) : null;
   const calendarTargets = fixedEvidence ? items.filter(it => !reserves?.has(it.id)) : items;
   return JSON.stringify({
     kind,
@@ -690,7 +852,8 @@ export function createWritingRepair(data, selected, kind, validate, validationCo
   const errors = new Map();
   const fixedEvidence = validationContext.fixedEvidence;
   const summaryItems = summaryTargets(selected, fixedEvidence);
-  const reserveIds = fixedEvidence ? new Set(selected.slice(summaryItems.length).map(it => it.id)) : null;
+  const summaryIds = new Set(summaryItems.map(it => it.id));
+  const reserveIds = fixedEvidence ? new Set(selected.filter(it => !summaryIds.has(it.id)).map(it => it.id)) : null;
   const system = fixedEvidence ? dailyWritingSystem : writingSystem;
   const prompt = items => JSON.parse(writingPrompt(kind, items, { ...validationContext, reserveIds }));
   const invalid = selected.filter(it => {

@@ -391,18 +391,18 @@ test('daily pins latest mortgage rate report to items[0] within 20-item quota an
 
 test('assembleDailyEdition protects primary[0] mortgage rate lead unless replaced by a validated mortgage-rate reserve', () => {
   const primary = Array.from({ length: 20 }, (_, index) => article(String(index + 1)));
-  primary[0] = { ...article('1', 'national', 'housing', 4), source_id: 'mnd-rates', rate_benchmark: true, title: '30-Year Fixed Mortgage Rates Fall' };
+  primary[0] = { ...article('1', 'national', 'housing', 4), source_id: 'mnd-rates', rate_benchmark: true, published_at: 2000, title: '30-Year Fixed Mortgage Rates Fall' };
   const nonRateReserve = article('21', 'national', 'housing', 3);
-  const rateReserve = { ...article('22', 'national', 'housing', 3), source_id: 'freddie-pmms', rate_benchmark: true, title: 'Freddie Mac PMMS Mortgage Rates' };
+  const olderRateReserve = { ...article('22', 'national', 'housing', 5), source_id: 'freddie-pmms', rate_benchmark: true, published_at: 1000, title: 'Freddie Mac PMMS Mortgage Rates' };
+  const newerRateReserve = { ...article('23', 'national', 'housing', 4), source_id: 'mnd-rates', rate_benchmark: true, published_at: 1500, title: 'Mortgage News Daily 30-Year Fixed Rate' };
   const withoutLead = primary.slice(1);
+  // Neither full seal nor allowPartial degradation may drop primary[0] mortgage rate without a rate reserve.
   assert.equal(assembleDailyEdition(primary, [...primary, nonRateReserve], [...withoutLead, nonRateReserve], null, { allowPartial: false }), null);
-  const partialWithoutLead = assembleDailyEdition(primary, [...primary, nonRateReserve], [...withoutLead, nonRateReserve], null, { allowPartial: true });
-  assert.equal(partialWithoutLead.items.length, 19);
-  assert.equal(partialWithoutLead.writing.shortfall, 1);
-  const replaced = assembleDailyEdition(primary, [...primary, nonRateReserve, rateReserve], [...withoutLead, rateReserve], null);
+  assert.equal(assembleDailyEdition(primary, [...primary, nonRateReserve], [...withoutLead, nonRateReserve], null, { allowPartial: true }), null);
+  const replaced = assembleDailyEdition(primary, [...primary, nonRateReserve, olderRateReserve, newerRateReserve], [...withoutLead, olderRateReserve, newerRateReserve], null);
   assert.equal(replaced.items.length, 20);
-  assert.equal(replaced.items[0].id, '22');
-  assert.deepEqual(replaced.writing.replacements, [{ deferred_id: '1', published_id: '22' }]);
+  assert.equal(replaced.items[0].id, '23'); // newer benchmark beats older 5-star benchmark
+  assert.deepEqual(replaced.writing.replacements, [{ deferred_id: '1', published_id: '23' }]);
   primary[3] = article('4', 'national', 'housing', 4);
   const withoutImportantNonLead = primary.filter(it => it.id !== '4');
   assert.equal(assembleDailyEdition(primary, [...primary, nonRateReserve], withoutImportantNonLead, null, { allowPartial: true }), null);

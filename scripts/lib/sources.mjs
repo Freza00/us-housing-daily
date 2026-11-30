@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { etMidnight } from './calendar.mjs';
-import { parseFeed, makeItem, decode, canonicalUrl, itemId } from './news-core.mjs';
+import { detectXmlFeedType, parseFeedDetailed, makeItem, decode, canonicalUrl, itemId } from './news-core.mjs';
 import { nativeFetch } from './source-http.mjs';
 
 export async function mapLimit(values, limit, fn) {
@@ -18,13 +18,14 @@ const errorMessage = e => e.message + (e.cause?.code ? ' (' + e.cause.code + ')'
 const hostname = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 export const isGoogleNews = url => hostname(url) === 'news.google.com';
 const scopedPublisher = url => /^(?:resiclubanalytics\.com|news\.btrlist\.com|pei-privaterealestate\.com|perenews\.com)$/.test(hostname(url));
-const googleShellTitle = title => /^(?:redirect(?:ing)? (?:via|to) )?google news(?:\s*[-|:]\s*(?:redirect|headlines))?$/i.test(title || '');
+const googleShellTitle = title => /^(?:redirect(?:ing)? (?:via|to) )?google news(?:\s*[-|:]\s*(?:redirect|headlines))?$/i.test(typeof title === 'string' ? title : '');
 export function hasPublicationEvidence(item) {
+  if (!item || typeof item !== 'object' || typeof item.description !== 'string') return false;
   const scoped = scopedPublisher(item.final_url || item.link);
   const minimum = scoped || item.extraction === 'rss' || item.evidence_status === 'feed_excerpt' ? 160 : 80;
   return item.mode !== 'discovery_only' && item.mode !== 'disabled' && !item.google_news_shell
     && !isGoogleNews(item.final_url || item.link) && !googleShellTitle(item.title)
-    && item.access !== 'paywalled' && item.evidence_status !== 'insufficient' && item.description?.trim().length >= minimum
+    && item.access !== 'paywalled' && item.evidence_status !== 'insufficient' && item.description.trim().length >= minimum
     && (!scoped || item.extraction === 'publisher_body');
 }
 
@@ -156,19 +157,96 @@ async function pdfText(bytes) {
   });
 }
 
+const AWS_WAF_HTML_RE = /\baws(?:[-_]?waf|wafintegration)\b|token\.awswaf\.com|awswaf\.com\/[^"']*challenge\.js|AwsWafIntegration|gokuProps|window\.awsWaf/i;
+
+function isXmlFeedDocument(text) {
+  return detectXmlFeedType(text) !== null;
+}
+
+function isDescendingDated(rows) {
+  return Array.isArray(rows) && rows.length > 0 && rows.every((it, idx) =>
+    Number.isFinite(it.published_at) && it.published_at > 0 && (!idx || it.published_at <= rows[idx - 1].published_at));
+}
+
+function hasValidUniqueLinks(rows) {
+  if (!Array.isArray(rows) || !rows.length) return { valid: false, reason: 'empty_page' };
+  if (rows.some(it => typeof it?.link !== 'string' || !it.link.trim())) return { valid: false, reason: 'invalid_entry_link' };
+  const links = rows.map(it => canonicalUrl(it.link));
+  if (new Set(links).size !== links.length) return { valid: false, reason: 'duplicate_links_in_page' };
+  return { valid: true, reason: null, links };
+}
+
+function checkContinuousSuffixOverlap(prevItems, nextItems, priorSeenLinks) {
+  const prevCheck = hasValidUniqueLinks(prevItems);
+  const nextCheck = hasValidUniqueLinks(nextItems);
+  if (!nextCheck.valid) return { valid: false, reason: nextCheck.reason };
+  if (!prevCheck.valid) return { valid: false, reason: prevCheck.reason };
+  const prevLinks = prevCheck.links;
+  const nextLinks = nextCheck.links;
+  let prefixLen = 0;
+  while (prefixLen < nextLinks.length && priorSeenLinks.has(nextLinks[prefixLen])) prefixLen++;
+  for (let i = prefixLen; i < nextLinks.length; i++) {
+    if (priorSeenLinks.has(nextLinks[i])) return { valid: false, reason: 'overlap_mismatch' };
+  }
+  if (prefixLen === 0) return { valid: true, reason: null };
+  if (prefixLen > prevItems.length) return { valid: false, reason: 'overlap_mismatch' };
+  const suffixStart = prevItems.length - prefixLen;
+  for (let i = 0; i < prefixLen; i++) {
+    const prev = prevItems[suffixStart + i];
+    const next = nextItems[i];
+    if (nextLinks[i] !== prevLinks[suffixStart + i]) return { valid: false, reason: 'overlap_mismatch' };
+    if (!Number.isFinite(prev.published_at) || prev.published_at <= 0 || prev.published_at !== next.published_at) {
+      return { valid: false, reason: 'overlap_timestamp_mismatch' };
+    }
+  }
+  return { valid: true, reason: null };
+}
+
+function feedItemQuality(item) {
+  if (!item) return -1;
+  let score = 0;
+  if (Number.isFinite(item.published_at) && item.published_at > 0) score += 2000;
+  if (hasPublicationEvidence(item)) score += 1000;
+  if (item.evidence_status === 'article') score += 200;
+  else if (item.evidence_status === 'preview') score += 100;
+  else if (item.evidence_status === 'feed_excerpt') score += 50;
+  return score + Math.min(500, item.description?.trim().length || 0);
+}
+
+function preferBetterFeedItem(existing, incoming) {
+  if (!existing) return incoming;
+  const incomingBetter = feedItemQuality(incoming) > feedItemQuality(existing);
+  const base = incomingBetter ? { ...existing, ...incoming } : { ...incoming, ...existing };
+  return {
+    ...base,
+    published_at: existing.published_at > 0 && incoming.published_at > 0
+      ? (incomingBetter ? incoming.published_at : existing.published_at)
+      : (existing.published_at || incoming.published_at || 0),
+    title: (existing.title?.trim().length || 0) >= (incoming.title?.trim().length || 0) ? existing.title : incoming.title,
+    description: (existing.description?.trim().length || 0) >= (incoming.description?.trim().length || 0) ? existing.description : incoming.description
+  };
+}
+
 export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl = fetchImpl === fetch ? nativeFetch : fetchImpl, sources = [], now = Date.now(), upper = now, lower = upper - 7 * 86400000, lowerBySource = {} } = {}) {
   const docs = cache.docs ||= {}, sourcesState = cache.sources ||= {};
   const sourceById = new Map(sources.map(source => [source.id, source]));
-  async function request(url, source) {
+  async function request(url, source, { conditional: allowConditional = true, paginationRunId = null } = {}) {
     const old = docs[url];
-    const conditional = old?.final_url ? old : null;
+    const isLegacyUnverifiedRss = Array.isArray(old?.items) && (!Array.isArray(old?.raw_entries) || old?.well_formed !== true);
+    const conditional = allowConditional && old?.final_url && !isLegacyUnverifiedRss ? old : null;
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
     try {
       const fetchSource = source.http_client === 'https' ? nativeFetchImpl : fetchImpl;
       const res = await fetchSource(url, { signal: ctrl.signal, headers: { 'User-Agent': source.ua_style === 'sec' && /(^|\.)sec\.gov$/i.test(new URL(url).hostname) ? `US-Housing-Research ${process.env.SEC_CONTACT_EMAIL || 'research-contact-not-configured'}` : 'Mozilla/5.0 (compatible; HousingResearch/1.0)',
         Accept: 'text/html,application/rss+xml,application/atom+xml,application/xml,application/pdf;q=0.8,*/*;q=0.5',
         ...(conditional?.etag ? { 'If-None-Match': conditional.etag } : {}), ...(conditional?.last_modified ? { 'If-Modified-Since': conditional.last_modified } : {}) } });
-      if (res.status === 304 && old) return { ...old, cached: true };
+      if (res.status === 304 && conditional) {
+        const revalidatedUrl = res.url || old.final_url || url;
+        if (isGoogleNews(revalidatedUrl) && !isGoogleNews(old.final_url || url)) {
+          return { ...old, final_url: revalidatedUrl, cached: false, revalidated: false };
+        }
+        return { ...old, final_url: revalidatedUrl, cached: true, revalidated: true };
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const reader = res.body.getReader(), chunks = []; let size = 0;
       for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 20 * 1024 * 1024) { await reader.cancel(); throw new Error('Source exceeds 20 MiB limit'); } chunks.push(value); }
@@ -179,12 +257,38 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
       if (pdf) { const body = await pdfText(bytes); const date = body.slice(0, 2500).match(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+20\d{2}\b/i)?.[0]; document = { article: { title: clean(body.split('\n').filter(x => x.trim().length > 12).slice(0, 2).join(' ')), description: body.slice(0, 6000), ...dateFields(date), canonical: canonicalUrl(url), content_hash: hash(body), access: 'public' } }; }
       else {
         const text = bytes.toString();
-        if (/<rss\b|<feed\b/i.test(text)) document = { items: parseFeed(text, source).flatMap(item => {
-          try { const link = new URL(item.link, finalUrl); return /^https?:$/.test(link.protocol) ? [{ ...item, link: link.href, extraction: 'rss', date_precision: 'timestamp' }] : []; } catch { return []; }
-        }) };
+        const xmlFeed = isXmlFeedDocument(text);
+        if (res.status === 202) {
+          if (res.headers.get('x-amzn-waf-action')) {
+            throw Object.assign(new Error('HTTP 202 WAF challenge'), { sourceCode: 'waf_challenge' });
+          }
+          if (!xmlFeed) {
+            if (AWS_WAF_HTML_RE.test(text)) {
+              throw Object.assign(new Error('HTTP 202 WAF challenge'), { sourceCode: 'waf_challenge' });
+            }
+            throw Object.assign(new Error('HTTP 202 Accepted (unverified non-content response)'), { sourceCode: 'http_202' });
+          }
+        }
+        if (xmlFeed) {
+          const parsed = parseFeedDetailed(text, source);
+          const normalizeFeedLink = rawLink => {
+            try { const link = new URL(rawLink, finalUrl); return /^https?:$/.test(link.protocol) ? link.href : null; } catch { return null; }
+          };
+          document = {
+            well_formed: parsed.well_formed,
+            items: parsed.items.flatMap(item => {
+              const link = normalizeFeedLink(item.link);
+              return link ? [{ ...item, link, extraction: 'rss', date_precision: 'timestamp' }] : [];
+            }),
+            raw_entries: parsed.raw_entries.map(entry => ({
+              ...entry,
+              link: entry.link ? normalizeFeedLink(entry.link) : null
+            }))
+          };
+        }
         else document = { article: extractArticle(text, finalUrl, source), links: discoverLinks(text, finalUrl, source), embedded_pdfs: [...text.matchAll(/<(?:iframe|embed|object)\b[^>]*(?:src|data)=["']([^"']+\.pdf(?:\?[^"']*)?)["']/gi)].map(m => new URL(m[1], finalUrl).href) };
       }
-      const value = { ...document, final_url: finalUrl, first_seen_at: old?.first_seen_at || now, etag: res.headers.get('etag'), last_modified: res.headers.get('last-modified'), checked_at: now };
+      const value = { ...document, final_url: finalUrl, first_seen_at: old?.first_seen_at || now, etag: res.headers.get('etag'), last_modified: res.headers.get('last-modified'), checked_at: now, ...(paginationRunId ? { pagination_run_id: paginationRunId } : {}) };
       docs[url] = value; return value;
     } finally { clearTimeout(timer); }
   }
@@ -196,15 +300,17 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
       mode, attempted_urls: [], attempt_errors: [], selected_url: null, used_alternate: false, primary_error: null, route_kind: null,
       latest_published_at: null, recent_in_issue: 0, coverage: null, status: 'error', discovered: 0, articles: 0 };
     if (mode === 'disabled') { health.status = 'disabled'; sourcesState[source.id] = health; return { items: [], health }; }
+    const paginationRunId = `${source.id}:${now}:${Math.random().toString(36).slice(2, 10)}`;
     let document, selectedUrl, singlePage = false;
     for (const url of [source.url, ...(source.alternates || [])]) {
       health.attempted_urls.push(url);
       try {
-        const value = await request(url, source);
+        const value = await request(url, source, { paginationRunId });
         const page = source.type === 'page' && (url === source.url || !source.include);
         if ((Array.isArray(value.items) && !value.items.length) || (!value.items && !page && !['html', 'page'].includes(source.type) && !source.is_research)) throw Object.assign(new Error('Feed contained no parsed items'), { sourceCode: 'empty_feed' });
         if (!value.items && !page && !value.links?.length) throw Object.assign(new Error('Directory contained no matching links'), { sourceCode: 'no_matching_links' });
-        document = value; selectedUrl = url; singlePage = page; break;
+        document = value; selectedUrl = url; singlePage = page;
+        break;
       } catch (e) {
         const failure = attemptError(url, e);
         health.attempt_errors.push(failure);
@@ -220,7 +326,171 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
     if (document.final_url !== selectedUrl) health.resolved_url = document.final_url;
     health.used_alternate = selectedUrl !== source.url;
     health.route_kind = isGoogleNews(selectedUrl) || isGoogleNews(document.final_url) ? 'aggregator' : health.used_alternate ? 'official_alternate' : 'publisher';
-    let items = document.items || [];
+    let items = [];
+    let rssCoverageProven = false;
+    if (document.items) {
+      const itemsByLink = new Map();
+      const mergePageItems = pageRows => {
+        let added = 0, upgraded = 0;
+        const freshRows = [];
+        for (const it of pageRows) {
+          const key = canonicalUrl(it.link);
+          if (!itemsByLink.has(key)) {
+            itemsByLink.set(key, it);
+            added++;
+            freshRows.push(it);
+          } else {
+            const existing = itemsByLink.get(key);
+            const better = preferBetterFeedItem(existing, it);
+            if (better.description !== existing.description || better.published_at !== existing.published_at || better.title !== existing.title) {
+              itemsByLink.set(key, better);
+              upgraded++;
+            }
+          }
+        }
+        return { added, upgraded, freshRows };
+      };
+      const page1Items = document.items;
+      const page1Raw = Array.isArray(document.raw_entries) ? document.raw_entries : page1Items;
+      const page1StructuralOk = Array.isArray(document.raw_entries) && document.well_formed === true;
+      const page1Merge = mergePageItems(page1Items);
+      const page1LinkCheck = hasValidUniqueLinks(page1Raw);
+      const page1Ordered = page1StructuralOk && page1LinkCheck.valid && isDescendingDated(page1Raw);
+      const page1Earliest = page1Raw.reduce((m, it) => it.published_at > 0 ? Math.min(m, it.published_at) : m, Infinity);
+      const page1Latest = page1Raw.reduce((m, it) => it.published_at > 0 ? Math.max(m, it.published_at) : m, 0);
+      const seenRawLinks = new Set(page1Raw.filter(it => typeof it?.link === 'string' && it.link.trim()).map(it => canonicalUrl(it.link)));
+      let prevPageRaw = page1Raw;
+      let prevPageRevalidated = Boolean(document.revalidated);
+      let prevPaginationRunId = document.pagination_run_id || null;
+      let prevPageTail = page1Ordered && page1Raw.length ? page1Raw.at(-1).published_at : null;
+      let allPagesOrdered = page1Ordered;
+      let crossPageConsistent = true;
+      let reachedOrderedHorizon = page1Ordered && page1Raw.length > 0 && page1Raw.at(-1).published_at < sourceLower;
+      let stopReason = !page1StructuralOk ? (document.well_formed === false ? 'truncated_feed' : 'legacy_cache_unverified')
+        : !page1LinkCheck.valid ? page1LinkCheck.reason
+        : !page1Ordered ? (page1Raw.some(it => !it.published_at) ? 'undated_items' : 'out_of_order')
+        : reachedOrderedHorizon ? 'date_horizon' : null;
+      health.page_trace = [{
+        page: 1,
+        url: selectedUrl,
+        status: 'ok',
+        cached: !!document.cached,
+        revalidated: !!document.revalidated,
+        raw_entries: page1Raw.length,
+        total_items: page1Items.length,
+        new_items: page1Merge.added,
+        upgraded_items: page1Merge.upgraded,
+        ordered: page1Ordered,
+        earliest_published_at: Number.isFinite(page1Earliest) ? page1Earliest : null,
+        latest_published_at: page1Latest || null
+      }];
+      health.pages_fetched = 1;
+
+      const maxPages = mode !== 'discovery_only' && health.route_kind !== 'aggregator' && Number(source.rss_max_pages) > 1
+        ? Math.min(5, Math.floor(Number(source.rss_max_pages)))
+        : 1;
+      if (maxPages > 1 && !reachedOrderedHorizon) {
+        for (let page = 2; page <= maxPages; page++) {
+          let nextUrl;
+          try { const u = new URL(selectedUrl); u.searchParams.set('paged', String(page)); nextUrl = u.href; } catch { stopReason ||= 'invalid_page_url'; break; }
+          const priorNextDoc = docs[nextUrl];
+          // Only allow conditional 304 on page >= 2 when page p-1 itself returned 304 and
+          // both cached pages originated from the exact same collection run.
+          const sameSnapshotCache = prevPageRevalidated && Boolean(prevPaginationRunId) && priorNextDoc?.pagination_run_id === prevPaginationRunId;
+          let nextDoc;
+          try {
+            nextDoc = await request(nextUrl, source, { conditional: sameSnapshotCache, paginationRunId });
+          } catch (e) {
+            const failure = { ...attemptError(nextUrl, e), page };
+            health.attempt_errors.push(failure);
+            (health.pagination_errors ||= []).push(failure);
+            health.page_trace.push({ page, url: nextUrl, status: 'error', cached: false, code: failure.code, error: failure.error });
+            stopReason = 'pagination_error';
+            reachedOrderedHorizon = false;
+            break;
+          }
+          const nextRaw = Array.isArray(nextDoc.raw_entries) ? nextDoc.raw_entries : (Array.isArray(nextDoc.items) ? nextDoc.items : []);
+          const nextItems = Array.isArray(nextDoc.items) ? nextDoc.items : [];
+          if (isGoogleNews(nextDoc.final_url || nextUrl)) {
+            health.route_kind = 'aggregator';
+            health.pages_fetched = page;
+            health.page_trace.push({ page, url: nextUrl, resolved_url: nextDoc.final_url, status: 'aggregator_redirect', cached: !!nextDoc.cached, revalidated: !!nextDoc.revalidated, raw_entries: nextRaw.length, total_items: nextItems.length, new_items: 0, upgraded_items: 0, ordered: false });
+            stopReason = 'aggregator_redirect';
+            reachedOrderedHorizon = false;
+            allPagesOrdered = false;
+            break;
+          }
+          if (!nextRaw.length) {
+            health.pages_fetched = page;
+            health.page_trace.push({ page, url: nextUrl, status: 'empty', cached: !!nextDoc.cached, revalidated: !!nextDoc.revalidated, raw_entries: 0, total_items: 0, new_items: 0, upgraded_items: 0, ordered: false });
+            stopReason = 'empty_page';
+            reachedOrderedHorizon = false;
+            break;
+          }
+          const priorSeenRawLinks = new Set(seenRawLinks);
+          const overlapCheck = checkContinuousSuffixOverlap(prevPageRaw, nextRaw, priorSeenRawLinks);
+          const overlapValid = overlapCheck.valid;
+          const nextFreshRawRows = nextRaw.filter(it => !it?.link || !priorSeenRawLinks.has(canonicalUrl(it.link)));
+          for (const it of nextRaw) if (typeof it?.link === 'string' && it.link.trim()) seenRawLinks.add(canonicalUrl(it.link));
+          const nextStructuralOk = Array.isArray(nextDoc.raw_entries) && nextDoc.well_formed === true;
+          const nextMerge = mergePageItems(Array.isArray(nextDoc.items) ? nextDoc.items : []);
+          const nextOrdered = nextStructuralOk && isDescendingDated(nextRaw);
+          const nextFreshOrdered = nextOrdered && overlapValid && prevPageTail !== null
+            && nextFreshRawRows.every(it => it.published_at > 0 && it.published_at < prevPageTail);
+          const nextEarliest = nextRaw.reduce((m, it) => it.published_at > 0 ? Math.min(m, it.published_at) : m, Infinity);
+          const nextLatest = nextRaw.reduce((m, it) => it.published_at > 0 ? Math.max(m, it.published_at) : m, 0);
+          const pageConsistent = !nextDoc.cached || sameSnapshotCache;
+          if (!pageConsistent) crossPageConsistent = false;
+          health.page_trace.push({
+            page,
+            url: nextUrl,
+            status: 'ok',
+            cached: !!nextDoc.cached,
+            revalidated: !!nextDoc.revalidated,
+            raw_entries: nextRaw.length,
+            total_items: Array.isArray(nextDoc.items) ? nextDoc.items.length : 0,
+            new_items: nextMerge.added,
+            upgraded_items: nextMerge.upgraded,
+            ordered: nextOrdered,
+            overlap_valid: overlapValid,
+            ...(overlapCheck.reason ? { overlap_reason: overlapCheck.reason } : {}),
+            cross_page_ordered: allPagesOrdered ? nextFreshOrdered : false,
+            boundary_consistent: pageConsistent,
+            earliest_published_at: Number.isFinite(nextEarliest) ? nextEarliest : null,
+            latest_published_at: nextLatest || null
+          });
+          health.pages_fetched = page;
+          if (!nextFreshRawRows.length && !nextMerge.added) {
+            stopReason ||= 'duplicate_page';
+            reachedOrderedHorizon = false;
+            break;
+          }
+          if (!nextOrdered || !nextFreshOrdered) {
+            allPagesOrdered = false;
+            stopReason ||= !nextStructuralOk ? (nextDoc.well_formed === false ? 'truncated_feed' : 'legacy_cache_unverified')
+              : !overlapValid ? (overlapCheck.reason || 'overlap_mismatch')
+              : nextRaw.some(it => !it.published_at) ? 'undated_items'
+              : (nextOrdered && prevPageTail !== null && nextFreshRawRows.some(it => it.published_at === prevPageTail)) ? 'timestamp_tie_boundary'
+              : 'out_of_order';
+          }
+          prevPageRaw = nextRaw;
+          prevPageRevalidated = Boolean(nextDoc.revalidated);
+          prevPaginationRunId = nextDoc.pagination_run_id || null;
+          prevPageTail = nextOrdered && nextRaw.length ? nextRaw.at(-1).published_at : null;
+          if (allPagesOrdered && crossPageConsistent && prevPageTail !== null && prevPageTail < sourceLower) {
+            reachedOrderedHorizon = true;
+            stopReason = 'date_horizon';
+            break;
+          }
+          if (page === maxPages && !reachedOrderedHorizon) stopReason ||= 'page_cap_exhausted';
+        }
+      } else if (maxPages === 1 && !reachedOrderedHorizon && !stopReason) {
+        stopReason = 'date_horizon_not_reached';
+      }
+      if (stopReason) health.stop_reason = stopReason;
+      items = [...itemsByLink.values()];
+      rssCoverageProven = reachedOrderedHorizon && allPagesOrdered && crossPageConsistent && !health.pagination_errors?.length;
+    }
     if (document.items && mode !== 'discovery_only' && health.route_kind !== 'aggregator') {
       const needing = items.filter(it => (!it.published_at || it.published_at >= sourceLower) && (it.description.length < 160 || !it.published_at)).slice(0, source.max_articles || 4);
       const hydrated = new Map((await mapLimit(needing, 2, async it => { const result = await enrich({ ...it, ...{ mutable: !!source.mutable } }); return [it.link, result]; })));
@@ -235,35 +505,92 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
       discoveredLinks = [...new Map([...discoveredLinks, ...nested.flat()].filter(x => !follow.test(x.link)).map(x => [x.link, x])).values()];
     }
     const links = singlePage ? [{ link: selectedUrl, title: document.article?.title }] : discoveredLinks.slice(0, source.max_articles || (source.is_research ? 18 : 5));
-    health.discovered = singlePage ? 1 : document.items?.length || discoveredLinks.length || links.length;
+    health.discovered = singlePage ? 1 : document.items ? items.length : discoveredLinks.length || links.length;
     health.article_budget = mode === 'discovery_only' ? 0 : links.length;
     if (!document.items) {
       items = [];
+      health.live_articles = 0;
+      health.revalidated_articles = 0;
+      health.cached_articles = 0;
+      health.canary_error = null;
+      let processedArticles = 0;
+      let networkArticleAttempts = 0;
+      let consecutiveBlocked = 0;
       if (mode === 'discovery_only') {
         items = links.map(link => makeItem(source, link.title, link.link, '', ''));
+        processedArticles = links.length;
       } else {
-        for (let offset = 0; offset < links.length; offset += 2) {
-          const batch = await mapLimit(links.slice(offset, offset + 2), 2, async link => {
+        const reusableCachedArticle = url => {
+          if (source.mutable || health.canary_error) return null;
+          const cached = docs[url];
+          if (!cached?.article || !Number.isFinite(cached.checked_at) || now - cached.checked_at >= 7 * 86400000) return null;
+          if (!Number.isFinite(cached.article.published_at) || cached.article.published_at <= 0 || cached.article.published_at >= sourceLower - 86400000) return null;
+          if (cached.article.description?.length < 160 || !hasPublicationEvidence({ ...cached.article, final_url: cached.final_url || url })) return null;
+          return { ...cached, cached: true, revalidated: false, reused_cache: true };
+        };
+        for (let offset = 0; offset < links.length; ) {
+          // Run index 0 alone as a liveness canary when subsequent links could reuse cache,
+          // and reduce batch size to 1 at consecutiveBlocked === 2 so the 3rd consecutive
+          // block trips the circuit breaker without issuing extra requests.
+          const step = (offset === 0 && !singlePage && links.length > 1 && reusableCachedArticle(links[1].link))
+            || consecutiveBlocked >= 2 ? 1 : 2;
+          const slice = links.slice(offset, offset + step);
+          const batchResults = await mapLimit(slice, step, async (link, batchIdx) => {
+            const index = offset + batchIdx;
+            const cachedDoc = index > 0 ? reusableCachedArticle(link.link) : null;
+            const isReusedCache = Boolean(cachedDoc);
             try {
-              let doc = link.link === selectedUrl ? document : await request(link.link, source);
+              let doc = link.link === selectedUrl ? document : (cachedDoc || await request(link.link, source));
               if ((!doc.article || doc.article.description.length < 160) && doc.embedded_pdfs?.length) doc = await request(doc.embedded_pdfs[0], source);
               if (!doc.article) throw new Error('Article body unavailable');
-              if (doc.article.description.length < 160 || !hasPublicationEvidence({ ...doc.article, final_url: doc.final_url })) (health.article_errors ||= []).push({
-                url: link.link, code: 'insufficient_evidence', error: 'Article body unavailable or too short' });
               const title = source.prefer_link_title && link.title?.length > 20 ? link.title : doc.article.title || link.title;
               let description = doc.article.description;
               if (source.prefer_link_title) { const at = description.toLowerCase().indexOf(title.toLowerCase()); if (at >= 0) description = description.slice(at); }
               const item = { ...makeItem(source, title, link.link, description, ''), ...doc.article, title, description, content_hash: hash(description), link: doc.article.canonical || link.link, final_url: doc.final_url };
-              return { ...item, evidence_status: description.length >= 160 && hasPublicationEvidence(item) ? item.access === 'preview' ? 'preview' : 'article' : 'insufficient' };
-            } catch (e) { (health.article_errors ||= []).push(attemptError(link.link, e)); return null; }
+              const built = { ...item, evidence_status: description.length >= 160 && hasPublicationEvidence(item) ? item.access === 'preview' ? 'preview' : 'article' : 'insufficient' };
+              const evidenceProblem = built.evidence_status === 'insufficient' || built.description.length < 160 || !hasPublicationEvidence(built)
+                ? { url: link.link, code: 'insufficient_evidence', error: 'Article body unavailable or too short' } : null;
+              const fetchKind = isReusedCache ? 'cached' : doc.revalidated ? 'revalidated' : 'live';
+              return { index, link, ok: true, item: built, fetchKind, evidenceProblem };
+            } catch (e) {
+              return { index, link, ok: false, error: attemptError(link.link, e), fetchKind: isReusedCache ? 'cached' : 'live' };
+            }
           });
-          items.push(...batch.filter(Boolean));
-          health.fetched_articles = offset + batch.length;
+          let circuitBroken = false;
+          for (const result of batchResults) {
+            processedArticles++;
+            if (result.fetchKind !== 'cached' && result.link.link !== selectedUrl) networkArticleAttempts++;
+            if (result.ok) {
+              if (result.evidenceProblem) {
+                (health.article_errors ||= []).push(result.evidenceProblem);
+                if (result.index === 0) health.canary_error = result.evidenceProblem;
+              } else if (result.fetchKind === 'cached') health.cached_articles++;
+              else if (result.fetchKind === 'revalidated') health.revalidated_articles++;
+              else health.live_articles++;
+              items.push(result.item);
+              consecutiveBlocked = 0;
+            } else {
+              (health.article_errors ||= []).push(result.error);
+              if (result.index === 0) health.canary_error = result.error;
+              if (['http_403', 'http_429', 'waf_challenge'].includes(result.error.code)) consecutiveBlocked++;
+              else consecutiveBlocked = 0;
+              const readableSuccesses = health.live_articles + health.revalidated_articles + health.cached_articles;
+              if (readableSuccesses === 0 && consecutiveBlocked >= 3) {
+                health.stop_reason = 'access_blocked';
+                circuitBroken = true;
+                break;
+              }
+            }
+          }
+          offset += step;
+          health.processed_articles = processedArticles;
+          health.fetched_articles = networkArticleAttempts;
+          if (circuitBroken) break;
           const dates = items.map(it => it.published_at);
           if (source.discovery_order === 'newest_first' && !health.article_errors?.length && dates.length > 1 && dates.at(-1) <= sourceLower && dates.every((date, i) => date && (!i || date <= dates[i - 1]))) { health.stop_reason = 'date_horizon'; break; }
         }
       }
-      health.discovery_truncated = health.discovered > (health.fetched_articles || 0);
+      health.discovery_truncated = health.discovered > processedArticles;
     }
     items = items.map(it => {
       const enriched = { ...it, mode, source_family: source.family || source.id, is_research: !!source.is_research, required_source: !!source.required, ...(source.rate_benchmark ? { rate_benchmark: true } : {}), mutable: !!source.mutable, first_seen_at: docs[it.link]?.first_seen_at || now };
@@ -282,13 +609,19 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
     health.recent_insufficient = mode === 'discovery_only' ? 0 : inIssue.filter(it => it.evidence_status === 'insufficient' || it.access === 'paywalled' || it.description.length < 80).length;
     health.unreadable_recent = items.filter(it => it.published_at >= sourceLower && it.published_at < upper && (it.description.length < 80 || it.evidence_status === 'insufficient')).length;
     health.access_limited = items.filter(it => ['preview', 'paywalled'].includes(it.access)).length;
-    if (mode !== 'discovery_only' && ((health.recent && health.unreadable_recent === health.recent) || (!document.items && items.every(it => !hasPublicationEvidence(it))))) health.status = 'unreadable';
+    if (mode !== 'discovery_only' && ((health.recent && health.unreadable_recent === health.recent) || (!document.items && items.every(it => !hasPublicationEvidence(it))) || (!document.items && health.canary_error && health.live_articles === 0 && health.revalidated_articles === 0))) health.status = 'unreadable';
     health.earliest_dated = Math.min(...items.filter(it => it.published_at).map(it => it.published_at), Infinity);
     if (!Number.isFinite(health.earliest_dated)) health.earliest_dated = null;
-    const dates = items.map(it => it.published_at);
-    const orderedHorizon = source.discovery_order === 'newest_first' && dates.length > 1 && dates.every((date, i) => date && (!i || date <= dates[i - 1]));
-    health.coverage_basis = orderedHorizon ? 'ordered_date_horizon' : !health.discovery_truncated ? 'full_listing' : 'unverified';
-    if (health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && (!health.discovery_truncated || orderedHorizon) && !health.article_errors?.length && health.earliest_dated !== null && health.earliest_dated <= sourceLower) health.coverage = { lower: sourceLower, upper };
+    if (document.items) {
+      const canCertifyRss = rssCoverageProven && health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && !health.article_errors?.length && !health.undated && health.earliest_dated !== null && health.earliest_dated < sourceLower;
+      health.coverage_basis = canCertifyRss ? 'ordered_date_horizon' : 'unverified';
+      if (canCertifyRss) health.coverage = { lower: sourceLower, upper };
+    } else {
+      const dates = items.map(it => it.published_at);
+      const orderedHorizon = source.discovery_order === 'newest_first' && dates.length > 1 && dates.every((date, i) => date && (!i || date <= dates[i - 1]));
+      health.coverage_basis = orderedHorizon ? 'ordered_date_horizon' : !health.discovery_truncated ? 'full_listing' : 'unverified';
+      if (health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && (!health.discovery_truncated || orderedHorizon) && !health.article_errors?.length && !health.canary_error && health.earliest_dated !== null && health.earliest_dated <= sourceLower) health.coverage = { lower: sourceLower, upper };
+    }
     health.changed_without_new_date = items.filter(it => it.changed_without_new_date).map(it => it.link);
     health.versions = Object.fromEntries(items.filter(it => it.mutable).map(it => [it.link, it.content_hash]));
     health.last_success = health.status === 'ok' ? now : prior?.last_success || null;

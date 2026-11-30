@@ -14,7 +14,8 @@
       "weight": 9,
       "region": "national",
       "family": "housingwire",
-      "frequency": "high"
+      "frequency": "high",
+      "rss_max_pages": 3
     },
     {
       "id": "inman",
@@ -42,7 +43,8 @@
       "weight": 8,
       "region": "national",
       "family": "trd-national",
-      "frequency": "high"
+      "frequency": "high",
+      "mode": "restricted"
     },
     {
       "id": "bisnow",
@@ -119,7 +121,8 @@
       ],
       "weight": 6,
       "region": "texas",
-      "family": "houston-agent"
+      "family": "houston-agent",
+      "rss_max_pages": 3
     },
     {
       "id": "phoenix-agent",
@@ -147,7 +150,8 @@
       ],
       "weight": 6,
       "region": "georgia",
-      "family": "atlanta-agent"
+      "family": "atlanta-agent",
+      "rss_max_pages": 3
     },
     {
       "id": "miami-agent",
@@ -162,7 +166,8 @@
       "weight": 6,
       "region": "florida",
       "family": "miami-agent",
-      "frequency": "high"
+      "frequency": "high",
+      "rss_max_pages": 3
     },
     {
       "id": "google-news-sunbelt",
@@ -191,7 +196,8 @@
       "weight": 8,
       "region": "national",
       "family": "nahb-eyeonhousing",
-      "is_research": true
+      "is_research": true,
+      "rss_max_pages": 3
     },
     {
       "id": "calculated-risk",
@@ -244,7 +250,8 @@
       "weight": 9,
       "region": "national",
       "family": "housingwire",
-      "is_research": true
+      "is_research": true,
+      "rss_max_pages": 3
     },
     {
       "id": "yardi-matrix",
@@ -307,7 +314,8 @@
       "weight": 8,
       "region": "national",
       "family": "redfin-news",
-      "is_research": true
+      "is_research": true,
+      "rss_max_pages": 3
     },
     {
       "id": "trerc",
@@ -418,7 +426,8 @@
       ],
       "weight": 6,
       "region": "national",
-      "family": "rebusiness-online"
+      "family": "rebusiness-online",
+      "rss_max_pages": 3
     },
     {
       "id": "nrhc",
@@ -431,7 +440,8 @@
       ],
       "weight": 9,
       "region": "national",
-      "family": "nrhc"
+      "family": "nrhc",
+      "rss_max_pages": 3
     },
     {
       "id": "pretium-partners",
@@ -444,7 +454,8 @@
       ],
       "weight": 8,
       "region": "national",
-      "family": "pretium-partners"
+      "family": "pretium-partners",
+      "rss_max_pages": 3
     },
     {
       "id": "sec-invh-8k",

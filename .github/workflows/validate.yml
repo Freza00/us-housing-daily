@@ -2,10 +2,15 @@ name: Validate Pipeline
 on:
   push:
     branches: [main]
-    paths: ['scripts/**', 'config/**', 'public/**', 'api/**', 'package.json', '.github/workflows/**']
+    paths: ['scripts/**', 'config/**', 'public/**', 'api/**', 'data/**', 'package.json', '.github/workflows/**']
   pull_request:
-    paths: ['scripts/**', 'config/**', 'public/**', 'api/**', 'package.json', '.github/workflows/**']
+    paths: ['scripts/**', 'config/**', 'public/**', 'api/**', 'data/**', 'package.json', '.github/workflows/**']
   workflow_dispatch:
+    inputs:
+      base_ref:
+        description: 'Optional base git ref or commit SHA for archive baseline comparison (defaults to HEAD~1)'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -14,7 +19,55 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - run: npm test
+      - run: node --check public/app.js
+      - name: Verify historical archives against base contract
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          INPUT_BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          set -euo pipefail
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          BASE_SHA=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git rev-parse --verify "origin/$PR_BASE_REF" >/dev/null 2>&1 || git fetch --no-tags origin "$PR_BASE_REF"
+            BASE_SHA=$(git merge-base "origin/$PR_BASE_REF" HEAD)
+          elif [ "$EVENT_NAME" = "push" ]; then
+            if [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "$ZERO_SHA" ]; then
+              if ! git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+                git fetch --no-tags origin "$PUSH_BEFORE" >/dev/null 2>&1 || true
+              fi
+              if ! git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+                echo "::error::Push baseline commit $PUSH_BEFORE is unreachable in checkout and remote; refusing to fall back to HEAD~1" >&2
+                exit 1
+              fi
+              BASE_SHA="$PUSH_BEFORE"
+            elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+              BASE_SHA=$(git rev-parse HEAD~1)
+            fi
+          elif [ -n "$INPUT_BASE_REF" ]; then
+            git rev-parse --verify "$INPUT_BASE_REF^{commit}" >/dev/null 2>&1 || git fetch --no-tags origin "$INPUT_BASE_REF"
+            BASE_SHA=$(git rev-parse "$INPUT_BASE_REF^{commit}")
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            BASE_SHA=$(git rev-parse HEAD~1)
+          fi
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA:scripts/lib/issue-contract.mjs" 2>/dev/null; then
+            TMP_BASE=$(mktemp -d)
+            trap 'git worktree remove --force "$TMP_BASE" >/dev/null 2>&1 || rm -rf "$TMP_BASE"' EXIT
+            git worktree add --detach "$TMP_BASE" "$BASE_SHA"
+            if [ ! -f "$TMP_BASE/scripts/verify-archives.mjs" ]; then
+              cp scripts/verify-archives.mjs "$TMP_BASE/scripts/verify-archives.mjs"
+            fi
+            node "$TMP_BASE/scripts/verify-archives.mjs" --root "$TMP_BASE" --write "$TMP_BASE/baseline.json"
+            node scripts/verify-archives.mjs --baseline "$TMP_BASE/baseline.json" --allow-new-passing
+          else
+            npm run verify:archives
+          fi

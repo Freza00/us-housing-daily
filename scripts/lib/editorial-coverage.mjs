@@ -13,6 +13,15 @@ export function sourceHealth(row, source = {}, funnel, now = row.checked_at) {
   if (usedAlternate) reasons.add('used_alternate');
   if (row.route_kind === 'aggregator') reasons.add(usedAlternate ? 'aggregator_fallback' : 'aggregator');
   if (row.primary_error?.code) reasons.add(row.primary_error.code);
+  if (row.pagination_errors?.length) {
+    reasons.add('pagination_error');
+    for (const err of row.pagination_errors) if (err?.code) reasons.add(err.code);
+  }
+  if (row.canary_error) {
+    reasons.add('canary_failed');
+    if (row.canary_error.code) reasons.add(row.canary_error.code);
+  }
+  if (row.stop_reason === 'access_blocked') reasons.add('access_blocked');
   if (allUndated(row)) reasons.add('undated_all');
   if (row.mode === 'discovery_only') reasons.add('discovery_only');
   if (row.mode === 'restricted' || row.access_limited > 0) reasons.add('access_limited');
@@ -68,7 +77,7 @@ export function editorialCoverage({ candidates, decisions, selected, health, sou
   const byId = new Map(decisions.map(item => [item.id, item]));
   const assets = tagConfig?.dimensions?.asset?.tags || [];
   const assetIds = new Set(assets.map(tag => tag.id));
-  const assetOf = item => (Array.isArray(item.tags) ? item.tags : []).find(tag => assetIds.has(tag));
+  const assetOf = item => (Array.isArray(item?.tags) ? item.tags : []).find(tag => assetIds.has(tag));
   const qualified = item => item.keep && item.importance >= 3 && !item.duplicate_of;
   const rows = candidates.map(item => ({ ...item, ...byId.get(item.id), section: byId.get(item.id)?.section || classify(item) }));
   const checked = new Map(health.map(item => [item.id, item]));
@@ -98,8 +107,8 @@ export function editorialCoverage({ candidates, decisions, selected, health, sou
     candidates: rows.filter(item => assetOf(item) === tag.id).length,
     qualified: rows.filter(item => qualified(item) && assetOf(item) === tag.id).length,
     selected: selected.filter(item => assetOf(item) === tag.id).length,
-    recent_selected: recent.reduce((count, issue) => count + issue.items.filter(item => assetOf(item) === tag.id).length, 0),
-    last_selected_date: recent.filter(issue => issue.items.some(item => assetOf(item) === tag.id)).map(issue => issue.date).sort().at(-1) || null })),
+    recent_selected: recent.reduce((count, issue) => count + (Array.isArray(issue?.items) ? issue.items : []).filter(item => item && assetOf(item) === tag.id).length, 0),
+    last_selected_date: recent.filter(issue => (Array.isArray(issue?.items) ? issue.items : []).some(item => item && assetOf(item) === tag.id)).map(issue => issue.date).sort().at(-1) || null })),
     unclassified_selected: selected.filter(item => !assetOf(item)).length,
     history: { expected_dates: expected, observed_dates: observedDates.sort().reverse(), missing_dates: expected.filter(day => !observedDates.includes(day)) } };
 }

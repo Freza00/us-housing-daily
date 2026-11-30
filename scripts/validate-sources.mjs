@@ -28,7 +28,11 @@ export async function main(args = process.argv.slice(2)) {
   if (ids?.some(id => !sources.some(source => source.id === id))) throw new Error('Unknown or excluded source ID');
   const strict = args.includes('--strict');
   const enrich = strict || args.includes('--enrich');
-  const now = Date.now(), collector = createCollector({ sources, now });
+  const now = Date.now();
+  const lowerAt = args.indexOf('--lower');
+  const lower = lowerAt >= 0 ? (Number(args[lowerAt + 1]) || Date.parse(args[lowerAt + 1])) : now - 7 * 86400000;
+  if (!Number.isFinite(lower)) throw new Error('Invalid --lower timestamp');
+  const collector = createCollector({ sources, now, upper: now, lower });
   const results = await collector.collect(sources);
   const selected = results.map(result => sourceProbeSamples(result.items));
   const enrichable = selected.flat().filter(item => !['discovery_only', 'disabled'].includes(item.mode));
@@ -50,9 +54,11 @@ export async function main(args = process.argv.slice(2)) {
       url: failedDetail.url, published_at: null, body_length: 0, access: 'unknown', date_precision: null,
       evidence_ok: false, error: failedDetail.error
     });
-    return { ...health, samples: sampleRows };
+    const sample_ok = sampleRows.some(sample => sample.evidence_ok && sample.published_at);
+    const coverage_verified = Boolean(health.coverage && health.coverage.lower <= lower && health.coverage.upper >= now);
+    return { ...health, sample_ok, coverage_verified, samples: sampleRows };
   });
-  const report = { checked_at: new Date(now).toISOString(), sources: observed };
+  const report = { checked_at: new Date(now).toISOString(), coverage_lower: new Date(lower).toISOString(), sources: observed };
   await fs.mkdir(path.dirname(output), { recursive: true });
   await fs.writeFile(output, JSON.stringify(report, null, 2));
   const prefix = output.replace(/\.json$/, '');
@@ -61,9 +67,13 @@ export async function main(args = process.argv.slice(2)) {
     items: results.flatMap(result => result.items.map(item => enriched.get(item.id) || item)), source_health: observed.map(({ samples, ...health }) => health)
   }, null, 2));
   await fs.writeFile(prefix + '-cache.json', JSON.stringify(collector.cache));
-  console.log(JSON.stringify({ output, attempted: observed.filter(row => row.status !== 'disabled').length,
-    ok: observed.filter(row => row.status === 'ok').length, attention: observed.filter(row => row.effective_status !== 'ok')
-      .map(row => ({ id: row.id, status: row.status, effective_status: row.effective_status, reasons: row.health_reasons, error: row.error })) }, null, 2));
+  console.log(JSON.stringify({ output, coverage_lower: report.coverage_lower,
+    attempted: observed.filter(row => row.status !== 'disabled').length,
+    ok: observed.filter(row => row.status === 'ok').length,
+    sample_ok: observed.filter(row => row.sample_ok).length,
+    coverage_verified: observed.filter(row => row.coverage_verified).length,
+    attention: observed.filter(row => row.effective_status !== 'ok')
+      .map(row => ({ id: row.id, status: row.status, effective_status: row.effective_status, sample_ok: row.sample_ok, coverage_verified: row.coverage_verified, coverage_basis: row.coverage_basis, stop_reason: row.stop_reason || null, reasons: row.health_reasons, error: row.error })) }, null, 2));
   return sourceProbeFailed(observed, { strict }) ? 1 : 0;
 }
 

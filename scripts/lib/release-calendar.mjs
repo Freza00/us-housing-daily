@@ -1,6 +1,10 @@
-// Deterministic US Housing & Macro 30-Day Official Release Schedule.
+// Deterministic US Housing & Macro 30-Day Official Release Schedule
+// and US Federal / Market-Light Holiday Calendar.
 // Provides grounded dates and descriptions for the daily executive summary's
-// trailing 30-day outlook paragraph so the model never guesses dates from memory.
+// trailing 30-day outlook paragraph so the model never guesses dates from memory,
+// and identifies US holiday windows honestly without static per-year JSON files.
+
+import { etMidnight } from './calendar.mjs';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -320,4 +324,70 @@ export function outlookDateMentions(text) {
   for (const m of value.matchAll(/(?<!\d)(1[0-2]|0?[1-9])\s*月\s*(3[01]|[12]\d|0?[1-9])\s*日/g)) out.push([Number(m[1]), Number(m[2])]);
   for (const m of value.matchAll(EN_MONTH_DAY)) out.push([MONTH_SHORT.indexOf(m[1].slice(0, 3)) + 1, Number(m[2])]);
   return out;
+}
+
+function observedWeekday(year, month1, day) {
+  const ms = Date.UTC(year, month1 - 1, day);
+  const wd = new Date(ms).getUTCDay();
+  if (wd === 6) return new Date(ms - DAY_MS).toISOString().slice(0, 10);
+  if (wd === 0) return new Date(ms + DAY_MS).toISOString().slice(0, 10);
+  return formatIsoDate(year, month1, day);
+}
+
+// Pure deterministic US federal holidays + Day After Thanksgiving (Black Friday),
+// when US real-estate media and research desks are largely paused or light.
+export function usFederalHolidaysForYear(year) {
+  const holidays = [];
+  const addFixed = (month1, day, name, name_zh) => {
+    const actual = formatIsoDate(year, month1, day);
+    const observed = observedWeekday(year, month1, day);
+    holidays.push({ date: observed, name, name_zh, ...(observed !== actual ? { actual_date: actual } : {}) });
+  };
+  addFixed(1, 1, "New Year's Day", '美国元旦假期');
+  holidays.push({ date: formatIsoDate(year, 1, nthWeekdayOfMonth(year, 1, 1, 3)), name: 'Martin Luther King Jr. Day', name_zh: '马丁·路德·金纪念日' });
+  holidays.push({ date: formatIsoDate(year, 2, nthWeekdayOfMonth(year, 2, 1, 3)), name: "Presidents' Day", name_zh: '美国总统日' });
+  holidays.push({ date: formatIsoDate(year, 5, lastWeekdayOfMonth(year, 5, 1)), name: 'Memorial Day', name_zh: '美国阵亡将士纪念日' });
+  addFixed(6, 19, 'Juneteenth', '美国六月节');
+  addFixed(7, 4, 'Independence Day', '美国独立日');
+  holidays.push({ date: formatIsoDate(year, 9, nthWeekdayOfMonth(year, 9, 1, 1)), name: 'Labor Day', name_zh: '美国劳工节' });
+  holidays.push({ date: formatIsoDate(year, 10, nthWeekdayOfMonth(year, 10, 1, 2)), name: 'Columbus Day', name_zh: '美国哥伦布日' });
+  addFixed(11, 11, 'Veterans Day', '美国退伍军人节');
+  const thanksgivingDay = nthWeekdayOfMonth(year, 11, 4, 4);
+  holidays.push({ date: formatIsoDate(year, 11, thanksgivingDay), name: 'Thanksgiving Day', name_zh: '美国感恩节' });
+  holidays.push({ date: formatIsoDate(year, 11, thanksgivingDay + 1), name: 'Day After Thanksgiving (Black Friday)', name_zh: '感恩节次日（黑色星期五）' });
+  addFixed(12, 25, 'Christmas Day', '美国圣诞节');
+  // Next year's Jan 1 may be observed on Dec 31 of this year.
+  const nextNewYearObserved = observedWeekday(year + 1, 1, 1);
+  if (nextNewYearObserved.startsWith(`${year}-`)) {
+    holidays.push({ date: nextNewYearObserved, name: "New Year's Day (Observed)", name_zh: '美国元旦补休', actual_date: `${year + 1}-01-01` });
+  }
+  return holidays.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Match a US holiday only when the issue window covers its ET daytime business core (12:00 ET),
+// preventing false positives when a subsequent regular workday only touches the prior holiday evening.
+export function usHolidaysInWindow(window) {
+  if (!window || !Number.isFinite(window.lower) || !Number.isFinite(window.upper) || window.lower >= window.upper) return null;
+  const startYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric' }).format(window.lower));
+  const endYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric' }).format(window.upper));
+  const years = new Set([startYear - 1, startYear, endYear, endYear + 1]);
+  const seen = new Set();
+  const matched = [];
+  for (const year of years) {
+    for (const holiday of usFederalHolidaysForYear(year)) {
+      if (seen.has(holiday.date)) continue;
+      const noonEt = etMidnight(holiday.date) + 12 * 3600000;
+      if (window.lower <= noonEt && noonEt < window.upper) {
+        seen.add(holiday.date);
+        matched.push({ date: holiday.date, name: holiday.name, name_zh: holiday.name_zh });
+      }
+    }
+  }
+  if (!matched.length) return null;
+  matched.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    holidays: matched,
+    label_zh: matched.map(row => row.name_zh).join('、'),
+    label_en: matched.map(row => row.name).join(', ')
+  };
 }

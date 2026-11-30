@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | [Mortgage News Daily — Rate Watch](https://www.mortgagenewsdaily.com/rss/rates) | rss | 可读 15 条 | 每日更新美国 30Y／15Y／FHA／Jumbo 按揭利率追踪，带完整发布时间戳与正文（2026-11-18 实测 HTTP 200，正文 3,476 字符）。 |
 | [NAHB Eye on Housing](https://eyeonhousing.org/feed/) | undefined | 可读 18 条 | 每次运行继续核对日期、正文和窗口。 |
-| [Calculated Risk (Bill McBride)](https://calculatedrisk.substack.com/feed) | rss | 2026-11-25 本机取得有效时间戳及正文 | 2026-11-24 的 FHFA 和 Case-Shiller 样本通过，部分内容仅公开预览。 |
+| [Calculated Risk (Bill McBride)](https://calculatedrisk.substack.com/feed) | rss | 2026-11-30 本机 HTTP 200（20 条）；生产 Actions runner 11/26--11/30 连续 HTTP 403 | 原 Blogger／FeedBurner 已于 2026-01-12 正式停更，不可作备用；Substack 受 Cloudflare 机房 IP 策略影响，保留官方入口并持续观察 runner 实况。 |
 | [Lance Lambert / ResiClub](https://www.resiclubanalytics.com/archive) | html | 2026-11-25 本机取得免费正文及时间戳 | 11 月 25 日免费稿正文 5,321 字符。11 月 23 日 D.R. Horton PRO 稿仅有订阅入口，正文为 0，拒绝送审。 |
 | [Logan Mohtashami (HousingWire)](https://www.housingwire.com/author/logan-mohtashami/feed/) | undefined | 可读 10 条 | 与 HousingWire 合并计算出版机构限额。 |
 | [Yardi Matrix Blog](https://www.yardimatrix.com/publications/) | html | 可读 3 条 | 本轮未检出最近 7 天新稿；部分全文需登记，只使用公开内容。 |
@@ -56,7 +56,8 @@
 
 ## 本轮新闻源定向复核
 
-- South Florida Agent Magazine 和 BTR List 的官方入口通过本机严格抽样。BTR List 两条公开正文分别有 3,122 和 2,859 字符，采集路径已切到出版商。The Real Deal National RSS 在本机通过，历史 Actions 观测曾失败。[South Florida Agent Magazine](https://southfloridaagentmagazine.com/feed/) · [BTR List](https://news.btrlist.com/archive) · [The Real Deal](https://therealdeal.com/national/feed/)。
+- South Florida Agent Magazine 和 BTR List 的官方入口通过本机严格抽样。BTR List 两条公开正文分别有 3,122 和 2,859 字符，采集路径已切到出版商。The Real Deal National RSS 2026-11-30 实测被 CloudFront AWS WAF 返回 HTTP 202 挑战页，已识别为 `waf_challenge` 并标为 `restricted`（不绕过 WAF）。[South Florida Agent Magazine](https://southfloridaagentmagazine.com/feed/) · [BTR List](https://news.btrlist.com/archive) · [The Real Deal](https://therealdeal.com/national/feed/)。
+- 2026-11-30 为 10 个 WordPress 活跃源（`housingwire`、`logan-mohtashami`、`rebusiness-online`、`houston-agent`、`atlanta-agent`、`miami-agent`、`nahb-eyeonhousing`、`redfin-news`、`nrhc`、`pretium-partners`）配置 `rss_max_pages: 3` 按水位按需翻页（避免周一 72 小时至周日 16:00 ET 或高发稿日滚出）。本机抽查确认上述 10 源 `?paged=2` 可返回更早 RSS 列表；其中 `housingwire` 与 `rebusiness-online` 经 `validate-sources.mjs --enrich` 完整翻页 3 页实测，分别取得 30 条与 60 条；其余 8 源的完整多页日期边界及全部 10 源在生产 Actions runner 的实况留待上线后连续观察至少 2 期。
 - Inman 与 Multi-Housing News 出版商 RSS 均返回 403，已撤除聚合备用。六个 Houston／Dallas／Austin Business Journal 直连频道均返回 403，和两个 Google News 主题源一同保留为仅发现。PEI 新站能采到有日期的线索，但本轮抽样正文容器为空，标为受限。[Inman](https://www.inman.com/feed/) · [Multi-Housing News](https://www.multihousingnews.com/feed/) · [PERE 新站](https://www.pei-privaterealestate.com/)。
 - SEC 两个主入口本机可读，样本为有日期的申报索引。Invitation Homes 和 AMH 两条公司 IR 备用也通过正文及日期的独立抽样。主 SEC 失败而官方 IR 可用时，面板记录首错与回退，不因回退本身降级。[Invitation Homes IR](https://www.invh.com/rss/PressRelease.aspx?LanguageId=1) · [AMH IR](https://investors.amh.com/rss/PressRelease.aspx?LanguageId=1)。
 

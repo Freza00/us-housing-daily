@@ -24,50 +24,366 @@ const firstMatch = (s, re) => {
   return m ? m[1] : "";
 };
 
-function parseFeed(xml, source) {
-  const isAtom = /<feed[\s>]/i.test(xml);
-  const items = [];
-  if (isAtom) {
-    const re = /<entry\b[\s\S]*?<\/entry>/gi;
-    let m;
-    while ((m = re.exec(xml)) !== null) {
-      const b = m[0];
-      const title = decode(firstMatch(b, /<title[^>]*>([\s\S]*?)<\/title>/i));
-      const atomLinks = [...b.matchAll(/<link\b[^>]*>/gi)].map(m => ({ href: firstMatch(m[0], /\bhref=["']([^"']+)["']/i), rel: firstMatch(m[0], /\brel=["']([^"']+)["']/i), type: firstMatch(m[0], /\btype=["']([^"']+)["']/i) }));
-      const link = atomLinks.find(x => x.rel === 'alternate' && (!x.type || x.type === 'text/html'))?.href || atomLinks.find(x => !x.rel)?.href || firstMatch(b, /<link[^>]*>([\s\S]*?)<\/link>/i);
-      const desc = decode(
-        firstMatch(b, /<summary[^>]*>([\s\S]*?)<\/summary>/i) ||
-          firstMatch(b, /<content[^>]*>([\s\S]*?)<\/content>/i),
-      );
-      const pub = decode(
-        firstMatch(b, /<published[^>]*>([\s\S]*?)<\/published>/i) ||
-          firstMatch(b, /<updated[^>]*>([\s\S]*?)<\/updated>/i),
-      );
-      if (!title || !link) continue;
-      if (isMetaTitle(title)) continue;
-      items.push(makeItem(source, title, link, desc, pub));
-    }
-  } else {
-    const re = /<item\b[\s\S]*?<\/item>/gi;
-    let m;
-    while ((m = re.exec(xml)) !== null) {
-      const b = m[0];
-      const title = decode(firstMatch(b, /<title[^>]*>([\s\S]*?)<\/title>/i));
-      const link = decode(firstMatch(b, /<link[^>]*>([\s\S]*?)<\/link>/i));
-      const desc = decode(
-        firstMatch(b, /<description[^>]*>([\s\S]*?)<\/description>/i) ||
-          firstMatch(b, /<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i),
-      );
-      const pub = decode(
-        firstMatch(b, /<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
-          firstMatch(b, /<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i),
-      );
-      if (!title || !link) continue;
-      if (isMetaTitle(title)) continue;
-      items.push(makeItem(source, title, link, desc, pub));
+function stripXmlComments(xml) {
+  return String(xml || '').replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--(?:[\s\S]*?-->|[\s\S]*$)/g, match => match.startsWith('<![CDATA[') ? match : '');
+}
+
+function parseXmlAttrs(raw) {
+  const attrs = {};
+  const re = /([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  let m;
+  while ((m = re.exec(raw)) !== null) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? '';
+  return attrs;
+}
+
+function validateXmlStartTag(inner) {
+  const m = inner.match(/^([A-Za-z_][\w:.-]*)([\s\S]*)$/);
+  if (!m) return null;
+  const rawTag = m[1];
+  let rest = m[2];
+  let selfClosing = false;
+  if (/\/$/.test(rest)) {
+    selfClosing = true;
+    rest = rest.slice(0, -1);
+  }
+  let pos = 0;
+  const seen = new Set();
+  while (pos < rest.length) {
+    const ws = rest.slice(pos).match(/^\s+/);
+    if (!ws) return { rawTag, selfClosing, rest: m[2], attrsValid: false };
+    pos += ws[0].length;
+    if (pos >= rest.length) break;
+    const attr = rest.slice(pos).match(/^([A-Za-z_][\w:.-]*)\s*=\s*(?:"[^"<]*"|'[^'<]*')/);
+    if (!attr) return { rawTag, selfClosing, rest: m[2], attrsValid: false };
+    if (seen.has(attr[1])) return { rawTag, selfClosing, rest: m[2], attrsValid: false };
+    seen.add(attr[1]);
+    pos += attr[0].length;
+  }
+  return { rawTag, selfClosing, rest: m[2], attrsValid: true };
+}
+
+function readXmlTagEnd(str, start) {
+  let quote = '';
+  for (let i = start; i < str.length; i++) {
+    const ch = str[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return i;
     }
   }
-  return items;
+  return -1;
+}
+
+function detectXmlFeedType(xml) {
+  const s = String(xml || '');
+  let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) return null;
+    if (s.startsWith('<!--', i)) {
+      const end = s.indexOf('-->', i + 4);
+      if (end < 0) return null;
+      i = end + 3;
+      continue;
+    }
+    if (s.startsWith('<?', i)) {
+      const end = s.indexOf('?>', i + 2);
+      if (end < 0) return null;
+      i = end + 2;
+      continue;
+    }
+    if (/^<!DOCTYPE\b/i.test(s.slice(i, i + 12))) {
+      let depth = 0, quote = '', j = i + 9;
+      for (; j < s.length; j++) {
+        const ch = s[j];
+        if (quote) { if (ch === quote) quote = ''; }
+        else if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '[') depth++;
+        else if (ch === ']' && depth > 0) depth--;
+        else if (ch === '>' && depth === 0) break;
+      }
+      if (j >= s.length) return null;
+      i = j + 1;
+      continue;
+    }
+    if (s[i] !== '<') return null;
+    const end = readXmlTagEnd(s, i + 1);
+    if (end < 0) return null;
+    const tagMatch = s.slice(i + 1, end).match(/^([A-Za-z_][\w:.-]*)(?=[\s/>]|$)/);
+    if (!tagMatch) return null;
+    const root = tagMatch[1].toLowerCase();
+    if (root === 'feed') return 'atom';
+    if (root === 'rss' || root === 'rdf:rdf') return 'rss';
+    return null;
+  }
+  return null;
+}
+
+function parseFeedDetailed(xml, source) {
+  const s = String(xml || '').replace(/^\uFEFF/, '');
+  const feedType = detectXmlFeedType(s);
+  if (!feedType) return { feed_type: null, well_formed: false, raw_entries: [], items: [] };
+  const isAtom = feedType === 'atom';
+  const entryTag = isAtom ? 'entry' : 'item';
+  const fieldTags = isAtom
+    ? new Set(['title', 'link', 'summary', 'content', 'published', 'updated'])
+    : new Set(['title', 'link', 'description', 'content:encoded', 'pubdate', 'dc:date']);
+  const raw_entries = [];
+  const items = [];
+  const rootStack = [];
+  let rootClosed = false;
+  let doctypeSeen = false;
+  let well_formed = true;
+  let inEntry = false;
+  let entryRawTag = null;
+  let entry = null;
+  let currentField = null;
+  let currentFieldRaw = null;
+  let fieldStack = [];
+  let nestedSkip = [];
+
+  const isAtEntryParent = () => {
+    const lowerStack = rootStack.map(t => t.toLowerCase());
+    if (isAtom) return lowerStack.length === 1 && lowerStack[0] === 'feed';
+    return (lowerStack.length === 2 && lowerStack[0] === 'rss' && lowerStack[1] === 'channel')
+      || (lowerStack.length === 1 && (lowerStack[0] === 'rss' || lowerStack[0] === 'rdf:rdf'));
+  };
+
+  const finalizeEntry = () => {
+    if (!entry) return;
+    const title = decode(entry.fields.title || '');
+    const link = isAtom
+      ? (entry.atomLinks.find(x => x.rel === 'alternate' && (!x.type || x.type === 'text/html'))?.href
+        || entry.atomLinks.find(x => !x.rel)?.href
+        || decode(entry.fields.link || ''))
+      : decode(entry.fields.link || '');
+    const desc = isAtom
+      ? (decode(entry.fields.summary || '') || decode(entry.fields.content || ''))
+      : (decode(entry.fields.description || '') || decode(entry.fields['content:encoded'] || ''));
+    const pub = isAtom
+      ? (decode(entry.fields.published || '') || decode(entry.fields.updated || ''))
+      : (decode(entry.fields.pubdate || '') || decode(entry.fields['dc:date'] || ''));
+    const parsedTime = pub ? Date.parse(pub) : NaN;
+    const published_at = Number.isNaN(parsedTime) ? 0 : parsedTime;
+    const skipped_reason = !title || !link ? 'missing_title_or_link' : isMetaTitle(title) ? 'meta_title' : null;
+    raw_entries.push({ title, link: link.trim(), published_at, ...(skipped_reason ? { skipped_reason } : {}) });
+    if (!skipped_reason) items.push(makeItem(source, title, link, desc, pub));
+    if (rootStack.at(-1) === entryRawTag) rootStack.pop();
+    else if (rootStack.length && rootStack.at(-1).toLowerCase() === entryTag) { well_formed = false; rootStack.pop(); }
+    inEntry = false;
+    entryRawTag = null;
+    entry = null;
+    currentField = null;
+    currentFieldRaw = null;
+    fieldStack = [];
+    nestedSkip = [];
+  };
+
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    const chunk = lt < 0 ? s.slice(i) : s.slice(i, lt);
+    if (chunk.includes(']]>')) well_formed = false;
+    if (currentField && chunk) entry.fields[currentField] += chunk;
+    else if (!inEntry && (rootClosed || rootStack.length === 0) && /\S/.test(chunk)) well_formed = false;
+    if (lt < 0) break;
+    i = lt;
+    if (s.startsWith('<!--', i)) {
+      const end = s.indexOf('-->', i + 4);
+      if (end < 0) { well_formed = false; break; }
+      const commentBody = s.slice(i + 4, end);
+      if (commentBody.includes('--') || commentBody.endsWith('-')) well_formed = false;
+      i = end + 3;
+      continue;
+    }
+    if (s.startsWith('<![CDATA[', i)) {
+      const end = s.indexOf(']]>', i + 9);
+      if (end < 0) { well_formed = false; break; }
+      const token = s.slice(i, end + 3);
+      if (currentField) entry.fields[currentField] += token;
+      else if (!inEntry && (rootClosed || rootStack.length === 0)) well_formed = false;
+      i = end + 3;
+      continue;
+    }
+    if (s.startsWith('<?', i)) {
+      const end = s.indexOf('?>', i + 2);
+      if (end < 0) { well_formed = false; break; }
+      const piBody = s.slice(i + 2, end);
+      const piMatch = piBody.match(/^([A-Za-z_][\w:.-]*)(?:$|\s([\s\S]*)$)/);
+      if (!piMatch) {
+        well_formed = false;
+      } else if (piMatch[1].toLowerCase() === 'xml') {
+        const xmlDeclRest = piMatch[2] || '';
+        const xmlDeclOk = i === 0 && piMatch[1] === 'xml'
+          && /^\s*version\s*=\s*(?:"1\.[0-9]+"|'1\.[0-9]+')(?:\s+encoding\s*=\s*(?:"[A-Za-z][A-Za-z0-9._-]*"|'[A-Za-z][A-Za-z0-9._-]*'))?(?:\s+standalone\s*=\s*(?:"(?:yes|no)"|'(?:yes|no)'))?\s*$/.test(xmlDeclRest);
+        if (!xmlDeclOk) well_formed = false;
+      }
+      i = end + 2;
+      continue;
+    }
+    if (s.startsWith('<!', i)) {
+      if (s.startsWith('<!DOCTYPE', i) && (i + 9 >= s.length || /\s/.test(s[i + 9]))) {
+        let depth = 0, quote = '', j = i + 9;
+        for (; j < s.length; j++) {
+          const ch = s[j];
+          if (quote) { if (ch === quote) quote = ''; }
+          else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === '[') depth++;
+          else if (ch === ']' && depth > 0) depth--;
+          else if (ch === '>' && depth === 0) break;
+        }
+        if (j >= s.length || quote || depth !== 0) { well_formed = false; break; }
+        const doctypeBody = s.slice(i + 9, j);
+        const doctypeHeaderOk = /^\s+[A-Za-z_][\w:.-]*(?:\s+(?:SYSTEM\s+(?:"[^"]*"|'[^']*')|PUBLIC\s+(?:"[^"]*"|'[^']*')\s+(?:"[^"]*"|'[^']*')))?\s*(?:\[[\s\S]*\]\s*)?$/.test(doctypeBody);
+        if (doctypeSeen || inEntry || rootClosed || rootStack.length > 0 || !doctypeHeaderOk) {
+          well_formed = false;
+        }
+        doctypeSeen = true;
+        i = j + 1;
+        continue;
+      }
+      const end = readXmlTagEnd(s, i + 2);
+      well_formed = false;
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    if (s.startsWith('</', i)) {
+      const end = s.indexOf('>', i + 2);
+      if (end < 0) { well_formed = false; break; }
+      const closeMatch = s.slice(i + 2, end).match(/^([A-Za-z_][\w:.-]*)\s*$/);
+      const rawToken = s.slice(i, end + 1);
+      i = end + 1;
+      if (!closeMatch) { well_formed = false; continue; }
+      const closeTag = closeMatch[1];
+      const closeName = closeTag.toLowerCase();
+      if (!inEntry) {
+        if (!rootStack.length || rootStack.at(-1) !== closeTag) {
+          well_formed = false;
+          const idx = rootStack.lastIndexOf(closeTag);
+          if (idx >= 0) rootStack.length = idx;
+          else {
+            const ciIdx = rootStack.findLastIndex(t => t.toLowerCase() === closeName);
+            if (ciIdx >= 0) rootStack.length = ciIdx;
+          }
+          if (rootStack.length === 0) rootClosed = true;
+        } else {
+          rootStack.pop();
+          if (rootStack.length === 0) rootClosed = true;
+        }
+        continue;
+      }
+      if (currentField) {
+        if (fieldStack.length) {
+          if (fieldStack.at(-1) === closeTag) {
+            fieldStack.pop();
+            entry.fields[currentField] += rawToken;
+            continue;
+          }
+          well_formed = false;
+          const idx = fieldStack.lastIndexOf(closeTag);
+          const ciIdx = idx >= 0 ? idx : fieldStack.findLastIndex(t => t.toLowerCase() === closeName);
+          if (ciIdx >= 0) {
+            fieldStack.length = ciIdx;
+            entry.fields[currentField] += rawToken;
+          } else if (closeTag === currentFieldRaw || closeName === currentField) {
+            currentField = null;
+            currentFieldRaw = null;
+            fieldStack = [];
+          } else if (closeTag === entryRawTag || closeName === entryTag) {
+            finalizeEntry();
+          } else {
+            entry.fields[currentField] += rawToken;
+          }
+          continue;
+        }
+        if (closeTag === currentFieldRaw) { currentField = null; currentFieldRaw = null; continue; }
+        well_formed = false;
+        if (closeName === currentField) { currentField = null; currentFieldRaw = null; }
+        else if (closeTag === entryRawTag || closeName === entryTag) finalizeEntry();
+        else entry.fields[currentField] += rawToken;
+        continue;
+      }
+      if (nestedSkip.length) {
+        if (nestedSkip.at(-1) === closeTag) {
+          nestedSkip.pop();
+          continue;
+        }
+        well_formed = false;
+        const idx = nestedSkip.lastIndexOf(closeTag);
+        const ciIdx = idx >= 0 ? idx : nestedSkip.findLastIndex(t => t.toLowerCase() === closeName);
+        if (ciIdx >= 0) nestedSkip.length = ciIdx;
+        else if (closeTag === entryRawTag || closeName === entryTag) finalizeEntry();
+        continue;
+      }
+      if (closeTag === entryRawTag) finalizeEntry();
+      else {
+        well_formed = false;
+        if (closeName === entryTag) finalizeEntry();
+      }
+      continue;
+    }
+    const end = readXmlTagEnd(s, i + 1);
+    if (end < 0) { well_formed = false; break; }
+    const inner = s.slice(i + 1, end);
+    const rawToken = s.slice(i, end + 1);
+    i = end + 1;
+    const parsedTag = validateXmlStartTag(inner);
+    if (!parsedTag) { well_formed = false; if (currentField) entry.fields[currentField] += rawToken; continue; }
+    if (!parsedTag.attrsValid) well_formed = false;
+    const { rawTag, selfClosing, rest } = parsedTag;
+    const tagName = rawTag.toLowerCase();
+    if (currentField) {
+      if (!selfClosing) fieldStack.push(rawTag);
+      entry.fields[currentField] += rawToken;
+      continue;
+    }
+    if (!inEntry) {
+      if (tagName === entryTag && isAtEntryParent()) {
+        if (selfClosing) raw_entries.push({ title: '', link: '', published_at: 0, skipped_reason: 'empty_entry' });
+        else { inEntry = true; entryRawTag = rawTag; rootStack.push(rawTag); entry = { fields: Object.create(null), atomLinks: [] }; currentField = null; currentFieldRaw = null; fieldStack = []; nestedSkip = []; }
+      } else if (!selfClosing) {
+        if (rootClosed) well_formed = false;
+        rootStack.push(rawTag);
+      } else if (rootStack.length === 0) {
+        if (rootClosed) well_formed = false;
+        rootClosed = true;
+      }
+      continue;
+    }
+    if (nestedSkip.length) {
+      if (!selfClosing) nestedSkip.push(rawTag);
+      continue;
+    }
+    if (isAtom && tagName === 'link') {
+      const attrs = parseXmlAttrs(rest);
+      if (attrs.href) entry.atomLinks.push({ href: decode(attrs.href), rel: (attrs.rel || '').toLowerCase(), type: (attrs.type || '').toLowerCase() });
+      if (!selfClosing) {
+        if (!Object.hasOwn(entry.fields, 'link')) { entry.fields.link = ''; currentField = 'link'; currentFieldRaw = rawTag; fieldStack = []; }
+        else nestedSkip.push(rawTag);
+      }
+    } else if (fieldTags.has(tagName)) {
+      if (!selfClosing) {
+        if (!Object.hasOwn(entry.fields, tagName)) { entry.fields[tagName] = ''; currentField = tagName; currentFieldRaw = rawTag; fieldStack = []; }
+        else nestedSkip.push(rawTag);
+      }
+    } else if (!selfClosing) {
+      nestedSkip.push(rawTag);
+    }
+  }
+  if (inEntry) {
+    well_formed = false;
+    raw_entries.push({ title: '', link: '', published_at: 0, skipped_reason: 'truncated_entry' });
+  }
+  if (!rootClosed || rootStack.length !== 0) well_formed = false;
+  return { feed_type: feedType, well_formed, raw_entries, items };
+}
+
+function parseFeed(xml, source) {
+  return parseFeedDetailed(xml, source).items;
 }
 
 // 质量 filter：排除 RSS 偶尔抛出的 meta / 归档 / 分类索引页面（不是新闻）
@@ -278,6 +594,6 @@ function detectCreSubcategory(it) {
 
 export function canonicalUrl(value) { try { const u=new URL(value);u.hash='';u.hostname=u.hostname.toLowerCase().replace(/^www\./,'');for(const key of [...u.searchParams.keys()])if(/^(utm_|fbclid$|gclid$|mc_)/i.test(key))u.searchParams.delete(key);for (const key of new Set(u.searchParams.keys())) { const values=[...new Set(u.searchParams.getAll(key))]; u.searchParams.delete(key); for(const value of values)u.searchParams.append(key,value); }u.searchParams.sort();return u.toString().replace(/\/$/,''); }catch{return String(value||'').trim();} }
 export function itemId(it) { return createHash('sha256').update(canonicalUrl(it.link)+(it.mutable ? '|'+[it.published_at || '', it.content_hash || ''].join('|') : '')).digest('hex').slice(0,16); }
-export function isSameStory(a,b) { if(canonicalUrl(a.link)===canonicalUrl(b.link))return !a.mutable||!b.mutable||itemId(a)===itemId(b);const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();return norm(a.title).length>35&&norm(a.title)===norm(b.title); }
-export function dedupe(items) { const out=[];for(const it of items){const i=out.findIndex(x=>isSameStory(x,it));if(i<0)out.push(it);else if((it.is_research?20:0)+(it.source_weight||0)>(out[i].is_research?20:0)+(out[i].source_weight||0))out[i]=it;}return out; }
-export { parseFeed, makeItem, decode, scoreItem, classify, detectCreSubcategory, SECTIONS };
+export function isSameStory(a,b) { if(canonicalUrl(a.link)===canonicalUrl(b.link))return !a.mutable||!b.mutable||itemId(a)===itemId(b);if(a.rate_benchmark&&b.rate_benchmark)return false;const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();return norm(a.title).length>35&&norm(a.title)===norm(b.title); }
+export function dedupe(items) { const out=[];for(const it of items){const i=out.findIndex(x=>isSameStory(x,it));if(i<0)out.push(it);else{const nextScore=(it.is_research?20:0)+(it.source_weight||0),prevScore=(out[i].is_research?20:0)+(out[i].source_weight||0);if(nextScore>prevScore||(nextScore===prevScore&&(it.published_at||0)>(out[i].published_at||0)))out[i]=it;}}return out; }
+export { stripXmlComments, detectXmlFeedType, parseFeedDetailed, parseFeed, makeItem, decode, scoreItem, classify, detectCreSubcategory, SECTIONS };

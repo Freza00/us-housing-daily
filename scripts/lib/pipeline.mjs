@@ -8,20 +8,111 @@ import { createCollector, hasPublicationEvidence } from './sources.mjs';
 import { sourceLower, stageCapture, mergeCheckpoints, finishCapture, stageSupplement, mergeRawItems, materialFingerprint, uniqueSourceHealth, captureCounts } from './collection-checkpoint.mjs';
 import { createLlmClient, ISSUE_MODEL_BUDGET_MS, LlmError } from './llm-client.mjs';
 import { SECTIONS, dedupe, itemId } from './news-core.mjs';
-import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, isBenchmarkRateStory, isMortgageRateStory, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, selectItems, writingSystem, dailyWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
-import { assembleDailyEdition, isDailyUSStory, DAILY_WRITING_LIMIT, DAILY_WRITING_POLICY } from './daily-edition.mjs';
+import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, RATE_LEAD_MAX_AGE_MS, isFreshLeadRate, isBenchmarkRateStory, isMortgageRateStory, isObservedUsRateSentence, isQualifiedLeadRateStory, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, selectItems, writingSystem, dailyWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
+import { assembleDailyEdition, isDailyUSStory, DAILY_WRITING_LIMIT, DAILY_WRITING_POLICY, LEGACY_DAILY_WRITING_POLICY, MANDATORY_LEAD_RATE_DATE } from './daily-edition.mjs';
 import { createModelBatch } from './model-references.mjs';
-import { EDITORIAL_PROTOCOL, freezeEditorEvidence, bindEditorialEvidence, editorEvidenceReferences } from './editor-evidence.mjs';
+import { EDITORIAL_PROTOCOL, freezeEditorEvidence, bindEditorialEvidence, editorEvidenceReferences, contradictsUsScope, FOREIGN_SCOPE_RE } from './editor-evidence.mjs';
 import { editorialCoverage, coverageDates, requiredSourceProblem, sourceHealth, sourceHealthSummary } from './editorial-coverage.mjs';
-import { validArchive, periodKey, validateIssue, assertExpectedIssue } from './issue-contract.mjs';
-import { openIssueStore, ruleDigest, revisionSeed, readDerivedJson, loadWindowSnapshots } from './issue-store.mjs';
+import { validArchive, periodKey, validateIssue, assertExpectedIssue, assertDailyLeadRate } from './issue-contract.mjs';
+import { openIssueStore, ruleDigest, revisionSeed, readJson, readDerivedJson, writeJson, loadWindowSnapshots } from './issue-store.mjs';
+import { usHolidaysInWindow } from './release-calendar.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-async function readJson(file, fallback) { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } }
-async function readCacheJson(file, fallback) { try { return await readJson(file, fallback); } catch (e) { if (e instanceof SyntaxError) return fallback; throw e; } }
-async function writeJson(file, value) { await fs.mkdir(path.dirname(file), { recursive: true }); const temp = file + '.tmp'; await fs.writeFile(temp, JSON.stringify(value, null, 2)); await fs.rename(temp, file); }
+const readCacheJson = (file, fallback) => readDerivedJson(file, fallback);
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const RATE_FALLBACK_MAX_AGE_MS = 10 * 86400000;
+const RATE_FALLBACK_MAX_AGE_MS = RATE_LEAD_MAX_AGE_MS;
+const RAW_RATE_FIELDS = ['id', 'source_id', 'source_name', 'source_tier', 'source_weight', 'source_tags', 'region', 'rate_benchmark', 'title', 'link', 'canonical', 'final_url', 'description', 'published_at', 'date_precision', 'published_date', 'modified_at', 'extraction', 'content_hash', 'access', 'evidence_status', 'source_family', 'is_research', 'required_source', 'mutable', 'first_seen_at'];
+
+function evidenceRank(item) {
+  if (!item) return -1;
+  let score = 0;
+  if (hasPublicationEvidence(item)) score += 1000;
+  if (item.evidence_status === 'article') score += 200;
+  else if (item.evidence_status === 'preview') score += 100;
+  else if (item.evidence_status === 'feed_excerpt') score += 50;
+  if (Number.isFinite(item.published_at) && item.published_at > 0) score += 100;
+  return score + Math.min(500, item.description?.trim().length || 0);
+}
+
+async function loadRecentBenchmarkRates(dataDir, label, cutoffUpper, sources = [], maxAgeMs = RATE_FALLBACK_MAX_AGE_MS) {
+  const sourceById = new Map(sources.map(src => [src.id, src]));
+  const names = await fs.readdir(dataDir).catch(e => e.code === 'ENOENT' ? [] : Promise.reject(e));
+  const recentFiles = names
+    .filter(name => /^\d{4}-\d{2}-\d{2}\.json$/.test(name) && name.slice(0, 10) < label)
+    .sort()
+    .reverse()
+    .slice(0, 10);
+  const found = new Map();
+  const skipped_archives = [];
+  const rejected = [];
+  for (const name of recentFiles) {
+    const fileDate = name.slice(0, 10);
+    let issue;
+    try {
+      issue = JSON.parse(await fs.readFile(path.join(dataDir, name), 'utf8'));
+    } catch (error) {
+      skipped_archives.push({ file: name, reason: 'invalid_json', error: error.message });
+      continue;
+    }
+    if (!issue || typeof issue !== 'object' || Array.isArray(issue)) {
+      skipped_archives.push({ file: name, reason: 'invalid_object' });
+      continue;
+    }
+    if ((issue.kind || 'daily') !== 'daily' || issue.date !== fileDate) {
+      skipped_archives.push({ file: name, reason: 'identity_mismatch' });
+      continue;
+    }
+    if (!Array.isArray(issue.items)) {
+      skipped_archives.push({ file: name, reason: 'invalid_items' });
+      continue;
+    }
+    for (const item of issue.items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.id !== 'string' || !item.id.trim()) continue;
+      if (typeof item.title !== 'string' || typeof item.link !== 'string' || typeof item.description !== 'string' || typeof item.source_id !== 'string') {
+        if (item.rate_benchmark === true || item.source_id === 'mnd-rates' || item.source_id === 'freddie-pmms') {
+          rejected.push({ id: item.id, source_id: typeof item.source_id === 'string' ? item.source_id : null, archive_date: fileDate, reason: 'malformed_item' });
+        }
+        continue;
+      }
+      if (!isBenchmarkRateStory(item)) continue;
+      const src = sourceById.get(item.source_id);
+      if (!src) {
+        rejected.push({ id: item.id, source_id: item.source_id, archive_date: fileDate, reason: 'unconfigured_source' });
+        continue;
+      }
+      const mode = src.mode || 'active';
+      if (mode === 'disabled' || mode === 'discovery_only') {
+        rejected.push({ id: item.id, source_id: item.source_id, archive_date: fileDate, reason: 'source_' + mode });
+        continue;
+      }
+      if (!src.rate_benchmark) {
+        rejected.push({ id: item.id, source_id: item.source_id, archive_date: fileDate, reason: 'not_benchmark_in_config' });
+        continue;
+      }
+      if (!Number.isFinite(item.published_at) || item.published_at <= 0 || item.published_at >= cutoffUpper || item.published_at < cutoffUpper - maxAgeMs) {
+        rejected.push({ id: item.id, source_id: item.source_id, archive_date: fileDate, reason: 'outside_fallback_window' });
+        continue;
+      }
+      const raw = {
+        ...Object.fromEntries(RAW_RATE_FIELDS.filter(key => item[key] !== undefined).map(key => [key, item[key]])),
+        mode,
+        source_family: src.family || item.source_family || item.source_id,
+        is_research: !!src.is_research,
+        required_source: !!src.required,
+        rate_benchmark: true,
+        rate_fallback_origin: 'archive',
+        rate_fallback_archive_date: fileDate
+      };
+      if (!hasPublicationEvidence(raw)) {
+        rejected.push({ id: item.id, source_id: item.source_id, archive_date: fileDate, reason: 'insufficient_evidence' });
+        continue;
+      }
+      const existing = found.get(raw.id);
+      if (!existing || evidenceRank(raw) > evidenceRank(existing)) found.set(raw.id, raw);
+    }
+  }
+  return { rates: [...found.values()], skipped_archives, rejected };
+}
 
 export async function runPipeline(kind = 'daily', options = {}) {
   const env = options.env || process.env, now = options.now || new Date(env.PUBLISH_NOW || Date.now());
@@ -109,6 +200,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
   let allItems = [], health = [], snapshots = [], inputProvenance = 'live', collector;
   let normalized, eligibility, prepared, candidates, snapshot;
   let fallbackRateId = frozen?.snapshot?.fallback_rate_id || null;
+  let fallbackRateIds = new Set(frozen?.snapshot?.fallback_rate_ids || (fallbackRateId ? [fallbackRateId] : []));
   let collectionFinishedAt = frozen?.collection_finished_at || Date.now();
   if (frozen) {
     snapshot = frozen.snapshot; window = snapshot.window; candidates = snapshot.items; seen = snapshot.initial_seen;
@@ -185,22 +277,115 @@ export async function runPipeline(kind = 'daily', options = {}) {
     ? dailyPublicationEligibility(items, window, deferEvidence ? legacySnapshots : [], { deferEvidence })
     : periodicPublicationEligibility(items, window, { deferEvidence });
   eligibility = qualify(normalized, true);
-  const pickFallbackRate = (minDescLen, skip = new Set(), checkEvidence = false) => [...normalized]
-    .filter(it => isMortgageRateStory(it) && it.mode !== 'discovery_only' && it.mode !== 'disabled' && Number.isFinite(it.published_at) && it.published_at > 0 && it.published_at < window.upper && it.published_at >= window.upper - RATE_FALLBACK_MAX_AGE_MS && !skip.has(it.id) && it.title && it.description?.length >= minDescLen && !it.changed_without_new_date && it.evidence_status !== 'insufficient' && (!checkEvidence || hasPublicationEvidence(it)))
-    .sort((a, b) => (isBenchmarkRateStory(b) ? 1 : 0) - (isBenchmarkRateStory(a) ? 1 : 0) || b.published_at - a.published_at || a.id.localeCompare(b.id))[0];
+  let archivedRatesResult = null;
+  const rateFallbackAudit = { admitted: [], skipped_archives: [], rejected: [] };
+  const loadArchivedOnce = async () => {
+    if (archivedRatesResult === null) {
+      archivedRatesResult = kind === 'daily' && !replay
+        ? await loadRecentBenchmarkRates(dataDir, label, window.upper, sources)
+        : { rates: [], skipped_archives: [], rejected: [] };
+      rateFallbackAudit.skipped_archives.push(...archivedRatesResult.skipped_archives);
+      rateFallbackAudit.rejected.push(...archivedRatesResult.rejected);
+    }
+    return archivedRatesResult;
+  };
+  const fallbackRatePool = async () => {
+    const archived = await loadArchivedOnce();
+    const byId = new Map();
+    for (const it of normalized) {
+      const existing = byId.get(it.id);
+      if (!existing || evidenceRank(it) > evidenceRank(existing)) byId.set(it.id, it);
+    }
+    for (const rate of archived.rates) {
+      const existing = byId.get(rate.id);
+      // Merge same-ID candidates by evidence quality so a weak pending copy never
+      // shadows a verified benchmark body from a prior daily archive.
+      if (!existing || evidenceRank(rate) > evidenceRank(existing)) byId.set(rate.id, rate);
+    }
+    return [...byId.values()];
+  };
+  const pickFallbackRates = async (minDescLen, skip = new Set(), checkEvidence = false, { benchmarkOnly = false } = {}) => (await fallbackRatePool())
+    .filter(it => {
+      if (benchmarkOnly && !isBenchmarkRateStory(it)) return false;
+      if (it.mode === 'discovery_only' || it.mode === 'disabled') return false;
+      if (skip.has(it.id) || !it.title || (it.description?.length || 0) < minDescLen) return false;
+      if (it.changed_without_new_date || it.evidence_status === 'insufficient') return false;
+      if (!isQualifiedLeadRateStory(it, { upper: window.upper })) return false;
+      return !checkEvidence || hasPublicationEvidence(it);
+    })
+    .sort((a, b) => (isBenchmarkRateStory(b) ? 1 : 0) - (isBenchmarkRateStory(a) ? 1 : 0)
+      || b.published_at - a.published_at
+      || evidenceRank(b) - evidenceRank(a)
+      || a.id.localeCompare(b.id));
+  const admitFallbackEligible = (rate, { reserveOnly = false, reason }) => {
+    const rateWithWindow = {
+      ...rate,
+      ...(reserveOnly ? { rate_reserve_only: true } : {}),
+      acquisition_window: { lower: Math.min(window.lower, rate.published_at), upper: window.upper }
+    };
+    const existingIdx = eligibility.eligible.findIndex(it => it.id === rate.id);
+    if (existingIdx >= 0) eligibility.eligible[existingIdx] = rateWithWindow;
+    else if (reserveOnly) eligibility.eligible.push(rateWithWindow);
+    else eligibility.eligible.unshift(rateWithWindow);
+    eligibility.excluded = eligibility.excluded.filter(it => it.id !== rate.id);
+    seen = seen.filter(x => x.id !== rate.id);
+    if (!reserveOnly) fallbackRateId ||= rate.id;
+    fallbackRateIds.add(rate.id);
+    rateFallbackAudit.admitted.push({
+      id: rate.id,
+      source_id: rate.source_id,
+      origin: rate.rate_fallback_origin || 'normalized',
+      archive_date: rate.rate_fallback_archive_date || null,
+      published_at: rate.published_at,
+      reserve_only: reserveOnly,
+      reason
+    });
+  };
   if (kind === 'daily') {
     const seenIds = new Set(seen.map(x => x.id));
-    const hasFreshRate = eligibility.eligible.some(it => isMortgageRateStory(it) && !seenIds.has(it.id) && it.title && it.description?.length >= 160);
-    if (!hasFreshRate) {
-      const fallbackRate = pickFallbackRate(80);
-      if (fallbackRate) {
-        fallbackRateId = fallbackRate.id;
-        const rateWithWindow = { ...fallbackRate, acquisition_window: { lower: Math.min(window.lower, fallbackRate.published_at), upper: window.upper } };
-        const existingIdx = eligibility.eligible.findIndex(it => it.id === fallbackRate.id);
-        if (existingIdx >= 0) eligibility.eligible[existingIdx] = rateWithWindow;
-        else eligibility.eligible.unshift(rateWithWindow);
-        eligibility.excluded = eligibility.excluded.filter(it => it.id !== fallbackRate.id);
-        seen = seen.filter(x => x.id !== fallbackRate.id);
+    // Only current-window verified benchmarks count as fresh; older unpublished backlog
+    // (e.g., 40 days old) must not block admitting a recent 10-day archived benchmark,
+    // and two observations from one benchmark publisher must still admit an independent backup.
+    const freshBenchmarks = () => eligibility.eligible.filter(it =>
+      isBenchmarkRateStory(it) && isQualifiedLeadRateStory(it, { upper: window.upper }) && !seenIds.has(it.id)
+      && Number.isFinite(it.published_at) && it.published_at >= window.lower && it.published_at < window.upper
+      && it.title && it.description?.length >= 160 && hasPublicationEvidence(it));
+    const distinctSources = list => new Set(list.map(it => it.source_id).filter(Boolean));
+    if (distinctSources(freshBenchmarks()).size < 2) {
+      const archived = await loadArchivedOnce();
+      const archivedById = new Map(archived.rates.map(r => [r.id, r]));
+      for (let i = 0; i < eligibility.eligible.length; i++) {
+        const cur = eligibility.eligible[i];
+        const better = archivedById.get(cur.id);
+        if (better && evidenceRank(better) > evidenceRank(cur)) {
+          eligibility.eligible[i] = { ...better, acquisition_window: { lower: Math.min(window.lower, better.published_at), upper: window.upper } };
+          fallbackRateIds.add(better.id);
+          rateFallbackAudit.admitted.push({
+            id: better.id, source_id: better.source_id, origin: 'archive', archive_date: better.rate_fallback_archive_date || null,
+            published_at: better.published_at, reserve_only: false, reason: 'upgraded_weak_same_id'
+          });
+        }
+      }
+      const currentBenchmarks = freshBenchmarks();
+      const currentSources = distinctSources(currentBenchmarks);
+      if (currentBenchmarks.length === 0) {
+        const benchmarkFallbacks = await pickFallbackRates(80, new Set(), false, { benchmarkOnly: true });
+        if (benchmarkFallbacks.length) {
+          admitFallbackEligible(benchmarkFallbacks[0], { reason: 'missing_fresh_benchmark' });
+          const backup = benchmarkFallbacks.slice(1).find(it => hasPublicationEvidence(it) && it.source_id !== benchmarkFallbacks[0].source_id)
+            || benchmarkFallbacks.slice(1).find(it => hasPublicationEvidence(it));
+          if (backup) admitFallbackEligible(backup, { reserveOnly: true, reason: 'benchmark_rate_reserve' });
+        } else if (!eligibility.eligible.some(it => isQualifiedLeadRateStory(it, { upper: window.upper }) && !seenIds.has(it.id) && Number.isFinite(it.published_at) && it.published_at >= window.lower && it.published_at < window.upper && it.title && it.description?.length >= 160)) {
+          const genericFallback = (await pickFallbackRates(80))[0];
+          if (genericFallback) admitFallbackEligible(genericFallback, { reason: 'missing_fresh_rate' });
+        }
+      } else if (currentSources.size === 1) {
+        const soleSourceId = [...currentSources][0];
+        const existingIds = new Set(currentBenchmarks.map(it => it.id));
+        const backupCandidates = await pickFallbackRates(160, existingIds, true, { benchmarkOnly: true });
+        const independentBackup = backupCandidates.find(it => it.source_id !== soleSourceId);
+        const backup = independentBackup || (currentBenchmarks.length === 1 ? backupCandidates[0] : null);
+        if (backup) admitFallbackEligible(backup, { reserveOnly: true, reason: 'benchmark_rate_reserve' });
       }
     }
   }
@@ -217,75 +402,169 @@ export async function runPipeline(kind = 'daily', options = {}) {
       not_attempted: prepared.eligible_by_source[id] || 0, selected: 0, published: 0 }];
   }));
   candidates = [];
-  let attempted = 0;
+  let cursor = 0, attempted = 0, liveLoopAccepted = 0;
   const sectorCounts = {};
   const insufficientIds = new Set();
   if (kind === 'daily') for (const [bucket, available] of Object.entries(prepared.sector_counts)) {
     sectorCounts[bucket] = { available, attempted: 0, accepted: 0, readable: 0, rejected_reasons: {} };
   }
-  while (attempted < prepared.candidates.length && attempted < prepared.limit && candidates.length < prepared.limit) {
-    const slots = attempted === 0 ? prepared.initial_count : prepared.limit - candidates.length;
-    const batch = prepared.candidates.slice(attempted, attempted + Math.min(slots, prepared.limit - attempted));
-    attempted += batch.length;
-    if (kind === 'daily') for (const item of batch) sectorCounts[candidateSector(item)].attempted++;
-    const enriched = collector ? await collector.enrich(batch) : batch;
-    const checked = qualify(enriched);
-    for (const item of batch) if (Object.hasOwn(sourceFunnel, item.source_id)) {
+  while (cursor < prepared.candidates.length && attempted < prepared.limit && candidates.length < prepared.limit) {
+    const slots = cursor === 0 ? prepared.initial_count : prepared.limit - candidates.length;
+    const batch = prepared.candidates.slice(cursor, cursor + Math.min(slots, prepared.limit - attempted));
+    cursor += batch.length;
+    const archiveBatch = batch.filter(it => it.rate_fallback_origin === 'archive');
+    const liveBatch = batch.filter(it => it.rate_fallback_origin !== 'archive');
+    attempted += liveBatch.length;
+    if (kind === 'daily') for (const item of liveBatch) sectorCounts[candidateSector(item)].attempted++;
+    const enrichedLive = collector && liveBatch.length ? await collector.enrich(liveBatch) : liveBatch;
+    const enrichedById = new Map([...enrichedLive, ...archiveBatch].map(it => [it.id, it]));
+    const orderedBatch = batch.map(it => enrichedById.get(it.id) || it);
+    const checked = qualify(orderedBatch);
+    for (const item of liveBatch) if (Object.hasOwn(sourceFunnel, item.source_id)) {
       const row = sourceFunnel[item.source_id];
       row.not_attempted--;
       if (collector) row.enrich_attempted++;
     }
-    for (const item of enriched) if (Object.hasOwn(sourceFunnel, item.source_id)) {
+    for (const item of enrichedLive) if (Object.hasOwn(sourceFunnel, item.source_id)) {
       if (hasPublicationEvidence(item)) sourceFunnel[item.source_id].evidence_ok++;
       else sourceFunnel[item.source_id].evidence_insufficient++;
     }
+    for (const item of archiveBatch) if (Object.hasOwn(sourceFunnel, item.source_id) && checked.eligible.some(x => x.id === item.id)) {
+      sourceFunnel[item.source_id].archive_fallback_admitted = (sourceFunnel[item.source_id].archive_fallback_admitted || 0) + 1;
+    }
     for (const item of checked.excluded) if (item.reason === 'insufficient_evidence') insufficientIds.add(item.id);
     if (kind === 'daily') {
-      const originalSectors = new Map(batch.map(item => [item.id, candidateSector(item)]));
-      for (const item of enriched) if (hasPublicationEvidence(item)) sectorCounts[originalSectors.get(item.id)].readable++;
-      for (const item of checked.eligible) sectorCounts[originalSectors.get(item.id)].accepted++;
-      for (const item of checked.excluded) {
+      const liveIds = new Set(liveBatch.map(it => it.id));
+      const originalSectors = new Map(liveBatch.map(item => [item.id, candidateSector(item)]));
+      for (const item of enrichedLive) if (hasPublicationEvidence(item)) sectorCounts[originalSectors.get(item.id)].readable++;
+      for (const item of checked.eligible) if (liveIds.has(item.id)) { sectorCounts[originalSectors.get(item.id)].accepted++; liveLoopAccepted++; }
+      for (const item of checked.excluded) if (liveIds.has(item.id)) {
         const reasons = sectorCounts[originalSectors.get(item.id)].rejected_reasons;
         reasons[item.reason] = (reasons[item.reason] || 0) + 1;
       }
+    } else {
+      liveLoopAccepted += checked.eligible.filter(it => it.rate_fallback_origin !== 'archive').length;
     }
     candidates.push(...checked.eligible); eligibility.excluded.push(...checked.excluded);
   }
-  const loopAccepted = candidates.length;
-  if (kind === 'daily' && !candidates.some(it => isMortgageRateStory(it))) {
-    const fallbackRate = pickFallbackRate(160, insufficientIds, true);
-    if (fallbackRate) {
-      fallbackRateId = fallbackRate.id;
+  if (kind === 'daily' && !candidates.some(it => isBenchmarkRateStory(it) && isQualifiedLeadRateStory(it, { upper: window.upper }) && hasPublicationEvidence(it))) {
+    const skipIds = new Set([...insufficientIds, ...candidates.map(it => it.id)]);
+    const benchmarkCandidates = await pickFallbackRates(160, skipIds, true, { benchmarkOnly: true });
+    const fallbackRate = benchmarkCandidates[0]
+      || (!candidates.some(it => isQualifiedLeadRateStory(it, { upper: window.upper })) ? (await pickFallbackRates(160, skipIds, true))[0] : null);
+    if (fallbackRate && (fallbackRate.rate_fallback_origin === 'archive' || attempted < prepared.limit)) {
       const rateWithWindow = { ...fallbackRate, acquisition_window: { lower: Math.min(window.lower, fallbackRate.published_at), upper: window.upper } };
-      candidates.unshift(rateWithWindow);
-      if (Object.hasOwn(sourceFunnel, fallbackRate.source_id)) {
-        const row = sourceFunnel[fallbackRate.source_id];
-        row.evidence_ok++;
-        if (prepared.candidates.some(item => item.id === fallbackRate.id) && row.not_attempted > 0) row.not_attempted--;
+      if (candidates.length >= prepared.limit) {
+        const dropIdx = candidates.findLastIndex(it => !isQualifiedLeadRateStory(it, { upper: window.upper }));
+        if (dropIdx >= 0) candidates.splice(dropIdx, 1);
       }
-      eligibility.excluded = eligibility.excluded.filter(it => it.id !== fallbackRate.id);
-      seen = seen.filter(x => x.id !== fallbackRate.id);
+      if (candidates.length < prepared.limit) {
+        candidates.unshift(rateWithWindow);
+        fallbackRateId ||= fallbackRate.id;
+        fallbackRateIds.add(fallbackRate.id);
+        if (fallbackRate.rate_fallback_origin === 'archive') {
+          if (Object.hasOwn(sourceFunnel, fallbackRate.source_id)) {
+            sourceFunnel[fallbackRate.source_id].archive_fallback_admitted = (sourceFunnel[fallbackRate.source_id].archive_fallback_admitted || 0) + 1;
+          }
+        } else {
+          attempted++;
+          liveLoopAccepted++;
+          if (Object.hasOwn(sourceFunnel, fallbackRate.source_id)) {
+            const row = sourceFunnel[fallbackRate.source_id];
+            row.evidence_ok++;
+            if (prepared.candidates.some(item => item.id === fallbackRate.id) && row.not_attempted > 0) row.not_attempted--;
+          }
+        }
+        rateFallbackAudit.admitted.push({
+          id: fallbackRate.id, source_id: fallbackRate.source_id, origin: fallbackRate.rate_fallback_origin || 'normalized',
+          archive_date: fallbackRate.rate_fallback_archive_date || null, published_at: fallbackRate.published_at,
+          reserve_only: false, reason: 'post_enrich_benchmark_rescue'
+        });
+        eligibility.excluded = eligibility.excluded.filter(it => it.id !== fallbackRate.id);
+        seen = seen.filter(x => x.id !== fallbackRate.id);
+      }
     }
   }
-  if (fallbackRateId && !candidates.some(it => it.id === fallbackRateId)) fallbackRateId = null;
+  if (kind === 'daily') {
+    const qualifiedBenchSourcesAfter = new Set(candidates
+      .filter(it => isBenchmarkRateStory(it) && isQualifiedLeadRateStory(it, { upper: window.upper }) && hasPublicationEvidence(it))
+      .map(it => it.source_id)
+      .filter(Boolean));
+    if (qualifiedBenchSourcesAfter.size === 1) {
+      const soleSourceId = [...qualifiedBenchSourcesAfter][0];
+      const qualifiedBenchCountAfter = candidates.filter(it => isBenchmarkRateStory(it) && isQualifiedLeadRateStory(it, { upper: window.upper }) && hasPublicationEvidence(it)).length;
+      const skipIds = new Set([...insufficientIds, ...candidates.map(it => it.id)]);
+      const backupCandidates = await pickFallbackRates(160, skipIds, true, { benchmarkOnly: true });
+      const independentBackup = backupCandidates.find(it => it.source_id !== soleSourceId)
+        || (qualifiedBenchCountAfter === 1 ? backupCandidates[0] : null);
+      if (independentBackup && (independentBackup.rate_fallback_origin === 'archive' || attempted < prepared.limit)) {
+        const reserveWithWindow = {
+          ...independentBackup,
+          rate_reserve_only: true,
+          acquisition_window: { lower: Math.min(window.lower, independentBackup.published_at), upper: window.upper }
+        };
+        if (candidates.length >= prepared.limit) {
+          const dropIdx = candidates.findLastIndex(it => !isQualifiedLeadRateStory(it, { upper: window.upper }));
+          if (dropIdx >= 0) candidates.splice(dropIdx, 1);
+        }
+        if (candidates.length < prepared.limit) {
+          candidates.push(reserveWithWindow);
+          fallbackRateIds.add(independentBackup.id);
+          if (independentBackup.rate_fallback_origin === 'archive') {
+            if (Object.hasOwn(sourceFunnel, independentBackup.source_id)) {
+              sourceFunnel[independentBackup.source_id].archive_fallback_admitted = (sourceFunnel[independentBackup.source_id].archive_fallback_admitted || 0) + 1;
+            }
+          } else {
+            attempted++;
+            liveLoopAccepted++;
+            if (Object.hasOwn(sourceFunnel, independentBackup.source_id)) {
+              const row = sourceFunnel[independentBackup.source_id];
+              row.evidence_ok++;
+              if (prepared.candidates.some(item => item.id === independentBackup.id) && row.not_attempted > 0) row.not_attempted--;
+            }
+          }
+          rateFallbackAudit.admitted.push({
+            id: independentBackup.id, source_id: independentBackup.source_id, origin: independentBackup.rate_fallback_origin || 'normalized',
+            archive_date: independentBackup.rate_fallback_archive_date || null, published_at: independentBackup.published_at,
+            reserve_only: true, reason: 'post_enrich_benchmark_reserve'
+          });
+          eligibility.excluded = eligibility.excluded.filter(it => it.id !== independentBackup.id);
+          seen = seen.filter(x => x.id !== independentBackup.id);
+        }
+      }
+    }
+  }
+  const candidateIds = new Set(candidates.map(it => it.id));
+  fallbackRateIds = new Set([...fallbackRateIds].filter(id => candidateIds.has(id)));
+  if (fallbackRateId && !candidateIds.has(fallbackRateId)) fallbackRateId = [...fallbackRateIds][0] || null;
+  const liveWindowFamilies = [...new Set(candidates
+    .filter(it => !it.rate_fallback_origin && !it.late_discovery && Number.isFinite(it.published_at) && it.published_at >= window.lower && it.published_at < window.upper)
+    .map(it => it.source_family)
+    .filter(Boolean))].sort();
   health = health.map(row => sourceHealth(row, sources.find(source => source.id === row.id), sourceFunnel[row.id]));
-  const candidatePreparation = { limit: prepared.limit, initial_count: prepared.initial_count, attempted, accepted: candidates.length, rejected: attempted - loopAccepted,
+  const candidatePreparation = { limit: prepared.limit, initial_count: prepared.initial_count, attempted, accepted: candidates.length, rejected: attempted - liveLoopAccepted,
     ...(fallbackRateId ? { fallback_rate_id: fallbackRateId } : {}),
     ...(kind === 'daily' ? { sectors: sectorCounts } : {}) };
   if (collector) await writeJson(path.join(stateDir, 'source-cache.json'), collector.cache);
   if (dailyPool) candidates = candidates.map(freezeEditorEvidence);
   const recentCoverage = [];
   if (kind === 'daily') for (const date of coverageDates(label).slice(1)) {
-    const issue = await readJson(path.join(dataDir, date + '.json'), null);
+    const issue = await readDerivedJson(path.join(dataDir, date + '.json'), null);
     if (issue?.date === date && Array.isArray(issue.items)) for (const item of issue.items) {
-      if (fallbackRateId && item.id === fallbackRateId) continue;
+      if (!item || typeof item !== 'object') continue;
+      if (fallbackRateIds.has(item.id)) continue;
       const reportKey = employmentReportKey(item);
       recentCoverage.push({ date, id: item.id, title: item.title, published_at: item.published_at, summary_zh: String(item.summary_zh || '').slice(0, 160),
         ...(reportKey ? { report_key: reportKey, report_evidence: String(item.description || '').slice(0, 1800) } : {}) });
     }
   }
+  const hasRateFallbackAudit = rateFallbackAudit.admitted.length || rateFallbackAudit.skipped_archives.length || rateFallbackAudit.rejected.length;
   snapshot = { schema_version: 2, provenance: inputProvenance, generated_at: now.getTime(), kind, window, items: candidates, candidate_preparation: candidatePreparation,
-    ...(kind === 'daily' ? { recent_coverage: recentCoverage.slice(0, 80), ...(fallbackRateId ? { fallback_rate_id: fallbackRateId } : {}), ...(dailyPool ? { editorial_protocol: EDITORIAL_PROTOCOL } : {}) } : {}),
+    ...(kind === 'daily' ? { recent_coverage: recentCoverage.slice(0, 80), live_window_families: liveWindowFamilies,
+      ...(fallbackRateId ? { fallback_rate_id: fallbackRateId } : {}),
+      ...(fallbackRateIds.size ? { fallback_rate_ids: [...fallbackRateIds] } : {}),
+      ...(hasRateFallbackAudit ? { rate_fallback_audit: rateFallbackAudit } : {}),
+      ...(dailyPool ? { editorial_protocol: EDITORIAL_PROTOCOL } : {}) } : {}),
     initial_seen: seen, source_health: health, source_funnel: sourceFunnel, publication_exclusions: eligibility.excluded, coverage_snapshots: snapshots.map(s => ({ window: s.window, coverage_status: s.coverage_status || 'unverified', source_health: uniqueSourceHealth(s.source_health || []) })), pipeline_version: '3.0' };
   await writeJson(path.join(stateDir, 'inputs', kind + '-' + label + '.json'), snapshot);
   if (!candidates.length) throw new Error('No eligible dated candidates; refusing to replace last successful issue');
@@ -355,35 +634,79 @@ export async function runPipeline(kind = 'daily', options = {}) {
     });
     const byCandidateId = new Map(candidates.map(item => [item.id, item]));
     const nationalRow = row => (row.section || 'national') === 'national';
-    const hasQualifiedRate = decisions.some(row => row.keep && !row.duplicate_of && row.importance >= 3 && nationalRow(row) && isMortgageRateStory(byCandidateId.get(row.id)));
-    if (!hasQualifiedRate) {
+    const NON_US_REASON_RE = /\b(?:non[-\s]?us|overseas|foreign|international|non[-\s]?american)\b|海外|非美国|境外/i;
+    const reboundBenchmarkDecision = (rateRow, rateItem) => {
+      const protocol = rateItem.editorial_protocol || editorialProtocol;
+      const windowDesc = String(rateItem.description || '').slice(0, rateItem.is_research ? 1200 : 1000);
+      if (!isQualifiedLeadRateStory(rateItem, { upper: window.upper })) {
+        throw new LlmError('Pinned rate item failed US observed rate qualification: ' + rateItem.id);
+      }
+      if (contradictsUsScope({ title: rateItem.title }) || contradictsUsScope({ title: rateItem.title, evidence: windowDesc })) {
+        throw new LlmError('Pinned rate item contradicts US scope: ' + rateItem.id);
+      }
+      if (!isBenchmarkRateStory(rateItem) && (NON_US_REASON_RE.test(rateRow.reason || '') || FOREIGN_SCOPE_RE.test(rateRow.reason || ''))) {
+        throw new LlmError('Editor rejected non-benchmark rate item as non-US: ' + rateItem.id);
+      }
+      const refs = editorEvidenceReferences(rateItem, protocol);
+      const hasBodyRefs = refs.some(ref => ref.id !== 'title');
+      const isBoundUsRateRef = ref => isObservedUsRateSentence(ref.text, { benchmark: false });
+      const usRef = refs.find(ref => ref.id !== 'title' && isBoundUsRateRef(ref))
+        || (!hasBodyRefs ? refs.find(ref => isBoundUsRateRef(ref)) : null);
+      if (!isBenchmarkRateStory(rateItem) && !usRef) {
+        throw new LlmError('Non-benchmark rate fallback lacks same-sentence US observed rate evidence: ' + rateItem.id);
+      }
+      const benchRef = isBenchmarkRateStory(rateItem)
+        ? (refs.find(ref => ref.id !== 'title' && isObservedUsRateSentence(ref.text, { benchmark: true }))
+          || refs.find(ref => ref.id === 'body-1'))
+        : null;
+      const refId = usRef?.id || benchRef?.id || 'title';
+      const bound = bindEditorialEvidence(rateItem, { id: rateItem.id, keep: true, importance: Math.max(4, rateRow.importance || 4), primary_event: 'market_research_policy', event_evidence_id: refId,
+        market_scope: 'us', market_evidence_id: refId, market_role: 'market_policy', geo_evidence: null, tags: ['housing', 'national', 'rates'], duplicate_of: null,
+        reason: rateRow.reason || 'Pinned daily US mortgage rate benchmark' }, protocol);
+      const [checked] = validateDecisions({ decisions: [bound] }, [rateItem], tagConfig, decisionContext).decisions;
+      if (checked.section !== 'national' || !isDailyUSStory(rateItem, checked) || !isQualifiedLeadRateStory({ ...rateItem, ...checked }, { upper: window.upper })) {
+        throw new LlmError('Pinned rate row failed national US routing: ' + rateItem.id);
+      }
+      return checked;
+    };
+    const isQualifiedRateCandidate = (item, row = null) => Boolean(item && isQualifiedLeadRateStory(row ? { ...item, ...row } : item, { upper: window.upper }));
+    const hasQualifiedRate = decisions.some(row => {
+      const item = byCandidateId.get(row.id);
+      return row.keep && !row.duplicate_of && row.importance >= 3 && nationalRow(row) && isQualifiedRateCandidate(item, row);
+    });
+    const hasQualifiedBenchmark = decisions.some(row => {
+      const item = byCandidateId.get(row.id);
+      return row.keep && !row.duplicate_of && row.importance >= 3 && nationalRow(row) && isBenchmarkRateStory(item) && isQualifiedRateCandidate(item, row);
+    });
+    const hasBenchmarkCandidate = candidates.some(item => isBenchmarkRateStory(item) && isQualifiedRateCandidate(item) && !marketExclusions.has(item.id));
+    if (!hasQualifiedRate || (hasBenchmarkCandidate && !hasQualifiedBenchmark)) {
       const ranked = decisions
         .filter(row => {
           const item = byCandidateId.get(row.id);
-          return item && isMortgageRateStory(item) && !marketExclusions.has(row.id) && (nationalRow(row) || isBenchmarkRateStory(item) || item.id === fallbackRateId);
+          if (!item || marketExclusions.has(row.id) || !isQualifiedRateCandidate(item)) return false;
+          if (hasQualifiedRate && !isBenchmarkRateStory(item)) return false;
+          return (row.keep && nationalRow(row) && isQualifiedRateCandidate(item, row)) || isBenchmarkRateStory(item) || fallbackRateIds.has(item.id);
         })
         .sort((a, b) => {
           const itemA = byCandidateId.get(a.id), itemB = byCandidateId.get(b.id);
-          return (isBenchmarkRateStory(itemB) ? 1 : 0) - (isBenchmarkRateStory(itemA) ? 1 : 0) || (b.keep ? 1 : 0) - (a.keep ? 1 : 0) || (b.importance || 0) - (a.importance || 0) || (itemB.published_at || 0) - (itemA.published_at || 0);
+          return (isBenchmarkRateStory(itemB) ? 1 : 0) - (isBenchmarkRateStory(itemA) ? 1 : 0)
+            || (itemB.published_at || 0) - (itemA.published_at || 0)
+            || (b.keep ? 1 : 0) - (a.keep ? 1 : 0)
+            || (b.importance || 0) - (a.importance || 0)
+            || a.id.localeCompare(b.id);
         });
       const failures = [];
       for (const rateRow of ranked) {
         const rateItem = byCandidateId.get(rateRow.id);
-        if (rateRow.keep && nationalRow(rateRow)) {
+        if (rateRow.keep && nationalRow(rateRow) && isQualifiedRateCandidate(rateItem, rateRow)) {
           const promoted = { ...rateRow, importance: Math.max(4, rateRow.importance || 4), duplicate_of: null };
           decisions = decisions.map(row => row.id === promoted.id ? promoted : row);
           ratePin = { id: promoted.id, method: 'importance_promoted', failures };
           break;
         }
-        if (!isBenchmarkRateStory(rateItem) && rateItem.id !== fallbackRateId) continue;
+        if (!isBenchmarkRateStory(rateItem) && !fallbackRateIds.has(rateItem.id)) continue;
         try {
-          const protocol = rateItem.editorial_protocol || editorialProtocol;
-          const refId = editorEvidenceReferences(rateItem, protocol).some(ref => ref.id === 'body-1') ? 'body-1' : 'title';
-          const bound = bindEditorialEvidence(rateItem, { id: rateItem.id, keep: true, importance: Math.max(4, rateRow.importance || 4), primary_event: 'market_research_policy', event_evidence_id: refId,
-            market_scope: 'us', market_evidence_id: refId, market_role: 'market_policy', geo_evidence: null, tags: ['housing', 'national', 'rates'], duplicate_of: null,
-            reason: rateRow.reason || 'Pinned daily US mortgage rate benchmark' }, protocol);
-          const [checked] = validateDecisions({ decisions: [bound] }, [rateItem], tagConfig, decisionContext).decisions;
-          if (checked.section !== 'national' || !isDailyUSStory(rateItem, checked)) throw new LlmError('Pinned rate row failed national US routing: ' + rateItem.id);
+          const checked = reboundBenchmarkDecision(rateRow, rateItem);
           decisions = decisions.map(row => row.id === checked.id ? checked : row);
           ratePin = { id: checked.id, method: 'evidence_rebound', failures };
           break;
@@ -394,17 +717,36 @@ export async function runPipeline(kind = 'daily', options = {}) {
       }
       if (!ratePin && failures.length) ratePin = { id: null, method: 'failed', failures };
     }
+    // Keep any frozen backup benchmark reserve qualified as a national rate reserve for writer fallback.
+    for (const rateRow of decisions) {
+      const rateItem = byCandidateId.get(rateRow.id);
+      if (!rateItem?.rate_reserve_only || !isBenchmarkRateStory(rateItem) || !isQualifiedRateCandidate(rateItem) || marketExclusions.has(rateRow.id)) continue;
+      if (rateRow.keep && !rateRow.duplicate_of && rateRow.importance >= 3 && nationalRow(rateRow)) continue;
+      try {
+        const checked = reboundBenchmarkDecision(rateRow, rateItem);
+        decisions = decisions.map(row => row.id === checked.id ? checked : row);
+      } catch (error) {
+        if (!(error instanceof LlmError)) throw error;
+      }
+    }
   }
-  const selection = selectItems(candidates, decisions, dailyPool ? { limit: DAILY_WRITING_LIMIT, pinMortgageRate: true } : {});
+  const writingPolicy = dailyPool ? (label >= MANDATORY_LEAD_RATE_DATE ? DAILY_WRITING_POLICY : LEGACY_DAILY_WRITING_POLICY) : undefined;
+  const requireLeadRate = writingPolicy === DAILY_WRITING_POLICY;
+  const selection = selectItems(candidates, decisions, dailyPool ? {
+    limit: DAILY_WRITING_LIMIT, spareSourceCap: 5, spareTarget: 20,
+    liveWindowFamilies: snapshot.live_window_families ?? null, windowLower: window.lower, windowUpper: window.upper, pinMortgageRate: true
+  } : {});
   if (!selection.items.length) throw new Error('No stories met the editorial quality threshold');
-  const primary = dailyPool ? selection.items.slice(0, 20) : selection.items;
+  const primary = dailyPool ? selection.items.slice(0, selection.primary_count ?? 20) : selection.items;
+  if (requireLeadRate) assertDailyLeadRate({ kind: 'daily', date: label, window, writing_policy: writingPolicy, items: primary });
   let written;
   if (dry) written = { items: selection.items.map(it => ({ ...it, title_zh: '', summary_zh: '(离线验证，未调用模型)', impact: 'neutral' })), themes: [], executive_summary: null };
   else {
     const writerBatch = createModelBatch(selection.items);
     const selectedDigest = fingerprint(selection.items);
     let savedCards = store && await store.get('cards'), savedMetadata = store && await store.get('metadata');
-    const assemble = options => assembleDailyEdition(primary, selection.items, savedCards?.items || [], savedMetadata, { ...options, issueDate: label });
+    const spilloverAllowed = Boolean(selection.spillover_allowed);
+    const assemble = options => assembleDailyEdition(primary, selection.items, savedCards?.items || [], savedMetadata, { ...options, requireLeadRate, sourceCap: 3, spareSourceCap: 5, spilloverAllowed, issueDate: label, windowUpper: window.upper });
     if ((savedCards && savedCards.selected_digest !== selectedDigest) || (savedMetadata && savedMetadata.selected_digest !== selectedDigest)) throw new Error('Writing checkpoint selection mismatch');
     // Presence and checksums do not establish content validity. Retain only parts
     // that pass the current contract before choosing a no-request resume path.
@@ -639,8 +981,10 @@ export async function runPipeline(kind = 'daily', options = {}) {
   const { validation_notes: validationNotes, writing: writingPlan, review: reviewNotes, ...publicWritten } = written;
   const history = [];
   if (kind === 'daily') for (const date of coverageDates(label).slice(1)) {
-    const issue = await readJson(path.join(dataDir, date + '.json'), null);
-    if (issue?.date === date && Array.isArray(issue.items)) history.push(issue);
+    const issue = await readDerivedJson(path.join(dataDir, date + '.json'), null);
+    if (issue?.date === date && Array.isArray(issue.items)) {
+      history.push({ ...issue, items: issue.items.filter(item => item && typeof item === 'object') });
+    }
   }
   const editorialAudit = editorialCoverage({ candidates, decisions, selected: written.items, health, sources, tagConfig, candidatePreparation: snapshot.candidate_preparation, date: beijingDateStr(now.getTime()), history });
   const gaps = coverageGaps(snapshots, window);
@@ -658,27 +1002,31 @@ export async function runPipeline(kind = 'daily', options = {}) {
   const sourceFunnel = snapshot.source_funnel && structuredClone(snapshot.source_funnel);
   if (sourceFunnel) {
     for (const item of primary) if (Object.hasOwn(sourceFunnel, item.source_id)) sourceFunnel[item.source_id].selected++;
-    for (const item of written.items) if (Object.hasOwn(sourceFunnel, item.source_id)) sourceFunnel[item.source_id].published++;
+    for (const item of written.items) if (Object.hasOwn(sourceFunnel, item.source_id)) {
+      sourceFunnel[item.source_id].published++;
+      if (item.rate_fallback_origin === 'archive') sourceFunnel[item.source_id].archive_fallback_published = (sourceFunnel[item.source_id].archive_fallback_published || 0) + 1;
+    }
   }
   const healthDiagnostics = sourceFunnel ? { source_funnel: sourceFunnel, sources_health_summary: sourceHealthSummary({ source_health: health, source_funnel: sourceFunnel }) } : {};
+  const usHoliday = kind === 'daily' ? usHolidaysInWindow(window) : null;
   const payload = { schema_version: 2, ...(!dry ? { editorial_schema: 2 } : {}), kind, date: kind === 'daily' ? label : undefined, publish_date: beijingDateStr(now.getTime()), generated_at: (env.PUBLISH_NOW || options.now) ? now.getTime() : Date.now(),
     period_start: window.periodStart, period_end: window.periodEnd, period_label: window.label, window,
-    ...(dailyPool ? { editorial_protocol: snapshot.editorial_protocol, selection_target: 20, selection_count: primary.length, selection_shortfall: 20 - primary.length, writing_policy: DAILY_WRITING_POLICY, content_target: writingPlan.planned, summary_status: publicWritten.executive_summary ? 'available' : 'unavailable' } : {}),
+    ...(dailyPool ? { editorial_protocol: snapshot.editorial_protocol, selection_target: 20, selection_count: primary.length, selection_shortfall: 20 - primary.length, writing_policy: writingPolicy, content_target: writingPlan.planned, summary_status: publicWritten.executive_summary ? 'available' : 'unavailable' } : {}),
     publication_status: writingPlan?.shortfall ? 'degraded' : status, coverage_status: status, coverage_reasons: coverageReasons,
     ...(recoveryFromRevision ? { recovered_from_revision: recoveryFromRevision } : {}),
     content_status: dry ? 'dry_run' : writingPlan?.shortfall ? 'partial' : 'passed', delivery_state: 'ready', edition: store?.identity,
     sections: SECTIONS, ...publicWritten, sources_attempted: health.filter(h => h.status !== 'disabled').length, sources_ok: health.filter(h => h.status === 'ok').length,
     errors: health.filter(h => h.status !== 'ok' && h.status !== 'disabled').map(h => ({ source: h.name, error: h.error || h.status })),
-    _diagnostics: { timings: { cutoff: window.upper, job_started_at: runStartedAt, editor_started_at: store?.manifest.attempts.editor?.[0]?.started_at ? Date.parse(store.manifest.attempts.editor[0].started_at) : undefined, editor_finished_at: store?.manifest.phases.editor?.saved_at, writer_started_at: store?.manifest.attempts.writer?.[0]?.started_at ? Date.parse(store.manifest.attempts.writer[0].started_at) : undefined, reviewer_started_at: store?.manifest.attempts.reviewer?.[0]?.started_at ? Date.parse(store.manifest.attempts.reviewer[0].started_at) : undefined, reviewer_finished_at: store?.manifest.phases.reviewer?.saved_at, collection_finished_at: collectionFinishedAt, generation_finished_at: Date.now() }, collection_watermarks: kind === 'daily' ? checkpoint.source_upper || {} : undefined, writer_validation: validationNotes || null, ...(reviewNotes ? { review: reviewNotes } : {}), pipeline_version: '3.0', provenance: inputProvenance, window_hours: window.hours, candidate_pool_size: candidates.length, eligible_count: prepared.eligible_count, backlog_before_window: candidates.filter(it=>it.published_at<window.lower).map(it=>it.id),
+    _diagnostics: { timings: { cutoff: window.upper, job_started_at: runStartedAt, editor_started_at: store?.manifest.attempts.editor?.[0]?.started_at ? Date.parse(store.manifest.attempts.editor[0].started_at) : undefined, editor_finished_at: store?.manifest.phases.editor?.saved_at, writer_started_at: store?.manifest.attempts.writer?.[0]?.started_at ? Date.parse(store.manifest.attempts.writer[0].started_at) : undefined, reviewer_started_at: store?.manifest.attempts.reviewer?.[0]?.started_at ? Date.parse(store.manifest.attempts.reviewer[0].started_at) : undefined, reviewer_finished_at: store?.manifest.phases.reviewer?.saved_at, collection_finished_at: collectionFinishedAt, generation_finished_at: Date.now() }, collection_watermarks: kind === 'daily' ? checkpoint.source_upper || {} : undefined, writer_validation: validationNotes || null, ...(reviewNotes ? { review: reviewNotes } : {}), pipeline_version: '3.0', provenance: inputProvenance, window_hours: window.hours, ...(usHoliday ? { us_holiday: usHoliday } : {}), candidate_pool_size: candidates.length, eligible_count: prepared.eligible_count, backlog_before_window: candidates.filter(it=>it.published_at<window.lower).map(it=>it.id),
       publication_exclusions: eligibility.excluded, source_health: health, ...healthDiagnostics, research_audit: normalized.filter(x => x.is_research && x.published_at >= window.lower && x.published_at < window.upper).map(x => ({ id: x.id, source: x.source_name, title: x.title, link: x.link,
         disposition: publishedIds.has(x.id) ? 'selected' : deferredIds.has(x.id) ? 'writing_unvalidated' : marketExclusions.has(x.id) ? 'not_verified_us' : eligibility.excluded.find(it => it.id === x.id)?.reason || (decisions.find(d => d.id === x.id)?.duplicate_of ? 'merged' : candidates.some(it => it.id === x.id) ? 'editorial_not_selected' : 'candidate_budget') })),
-      ...(dailyPool ? { writing_plan: writingPlan, rate_pin: ratePin, market_exclusions: [...marketExclusions], report_exclusions: reportExclusions, selection_exclusions: selection.exclusions, editorial_dispositions: candidates.map(item => {
+      ...(dailyPool ? { writing_plan: writingPlan, rate_pin: ratePin, ...(snapshot.rate_fallback_audit ? { rate_fallback_audit: snapshot.rate_fallback_audit } : {}), market_exclusions: [...marketExclusions], report_exclusions: reportExclusions, selection_exclusions: selection.exclusions, editorial_dispositions: candidates.map(item => {
         const row = decisions.find(d => d.id === item.id);
         const reason = publishedIds.has(item.id) ? 'published' : marketExclusionReasons.get(item.id) || (reportExclusions.some(x => x.id === item.id) ? 'covered_report' : row.duplicate_of ? 'duplicate_event' : !row.keep || row.importance < 3 ? 'editorial_rejected' : selection.exclusions.find(x => x.id === item.id)?.reason || (deferredIds.has(item.id) ? 'writing_unvalidated' : 'reserve_not_needed'));
         return { id: item.id, disposition: reason, ...(reason === 'editorial_rejected' ? { reason: row.reason } : {}) };
       }) } : {}),
       editorial_coverage: editorialAudit, source_counts: dailyPool ? sourceCounts : selection.source_counts,
-      source_exceptions: selection.exceptions.filter(row => !dailyPool || publishedIds.has(row.id) && sourceCounts[row.family] > 3),
+      source_exceptions: [...selection.exceptions, ...(writingPlan?.family_exceptions || [])].filter(row => !dailyPool || publishedIds.has(row.id) && sourceCounts[row.family] > 3),
       coverage_gaps: gaps, required_source_problems: requiredProblems.map(x => x.id),
       llm: store && Object.values(store.manifest.attempts).flat().length ? [...Object.values(store.manifest.attempts).flat(), ...(client.usage || []).filter(event => event.cache_hit)].sort((a,b) => String(a.started_at || '').localeCompare(String(b.started_at || ''))) : client.usage, input_fingerprint: fingerprint(snapshot.items), summary_characters: summaryCharacterCount(written.executive_summary?.text || '') } };
   const bundle = { schema_version: 1, identity: store?.identity, payload, checkpoint, snapshot, base };

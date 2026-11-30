@@ -87,8 +87,9 @@ const I18N = {
     themes_weekly_title: '本周主线',
     themes_monthly_title: '本月主线',
     window_banner: (h) => `本期汇总 ${h} 小时内的新闻与研究；周一合并周末，截稿后的消息进入下一期。`,
-    window_banner_holiday_today: (name, n, rec) => `今天是美国联邦假期 ${name}，US 房产媒体大面积停发${rec ? `，预计 ${rec} digest 起完全恢复` : ''}。本期含 ${n} 条来自更早时间窗。`,
-    window_banner_holiday_shoulder: (name, n, rec) => `昨天是美国联邦假期 ${name}，US 房产媒体仍在恢复发稿${rec ? `，预计 ${rec} digest 完全归位` : ''}。本期含 ${n} 条来自更早时间窗。`,
+    window_banner_holiday_window: (h, label) => `本期汇总 ${h} 小时，窗口包含${label}，假日期间通常发稿较少。`,
+    window_banner_holiday_today: (name, n, rec) => `本期窗口包含美国联邦假期 ${name}，假日期间通常发稿较少${rec ? `（后续正常工作日，如 ${rec} 起通常逐步恢复）` : ''}。${n > 0 ? `本期含 ${n} 条来自更早时间窗。` : ''}`,
+    window_banner_holiday_shoulder: (name, n, rec) => `前一日为美国联邦假期 ${name}，假日期间通常发稿较少${rec ? `（后续正常工作日，如 ${rec} 起通常逐步恢复）` : ''}。${n > 0 ? `本期含 ${n} 条来自更早时间窗。` : ''}`,
     period_label_week: '周',
     period_label_month: '月',
     period_month_suffix: '',
@@ -148,8 +149,9 @@ const I18N = {
     themes_weekly_title: 'Weekly themes',
     themes_monthly_title: 'Monthly themes',
     window_banner: (h) => `This issue covers ${h} hours. Monday combines the weekend; later releases enter the next issue.`,
-    window_banner_holiday_today: (name, n, rec) => `Today is the US federal holiday ${name} — US real-estate media is largely paused${rec ? `; full digest expected to resume on ${rec}` : ''}. ${n} item(s) are pulled from an earlier window.`,
-    window_banner_holiday_shoulder: (name, n, rec) => `Yesterday was the US federal holiday ${name} — US real-estate media is still resuming${rec ? `; full digest expected by ${rec}` : ''}. ${n} item(s) are pulled from an earlier window.`,
+    window_banner_holiday_window: (h, label) => `This ${h}-hour window includes ${label}; US real-estate media and research publishing is typically lighter.`,
+    window_banner_holiday_today: (name, n, rec) => `This window includes the US federal holiday ${name}; US real-estate outlets typically publish fewer stories during holidays${rec ? ` (normal cadence typically resumes around ${rec})` : ''}.${n > 0 ? ` ${n} item(s) are pulled from an earlier window.` : ''}`,
+    window_banner_holiday_shoulder: (name, n, rec) => `The prior day was the US federal holiday ${name}; US real-estate outlets typically publish fewer stories during holidays${rec ? ` (normal cadence typically resumes around ${rec})` : ''}.${n > 0 ? ` ${n} item(s) are pulled from an earlier window.` : ''}`,
     period_label_week: 'Wk',
     period_label_month: 'Mo',
     period_month_suffix: '',
@@ -629,7 +631,12 @@ function renderWindowBanner(data) {
     const expanded = diag.window_hours > 24;
     const rec = formatBjRecoveryDate(usH.expected_recovery_bj_date);
     let msg = null;
-    if (usH.today_us_holiday) {
+    if (Array.isArray(usH.holidays) && usH.holidays.length) {
+      const label = currentLang === 'zh'
+        ? (usH.label_zh || usH.holidays.map(row => row.name_zh || row.name).join('、'))
+        : (usH.label_en || usH.holidays.map(row => row.name).join(', '));
+      msg = t().window_banner_holiday_window(diag.window_hours || data.window?.hours || 24, label);
+    } else if (usH.today_us_holiday) {
       msg = t().window_banner_holiday_today(usH.today_us_holiday, extCount, rec);
     } else if (usH.yesterday_us_holiday) {
       msg = t().window_banner_holiday_shoulder(usH.yesterday_us_holiday, extCount, rec);
@@ -987,8 +994,8 @@ function renderSourceCoverage(data, details, list) {
     ? { ok: '已检查', warning: '需关注', error: '异常', empty_listing: '未发现有效条目', unreadable: '正文暂不可读', unknown, disabled: '已停用' }
     : { ok: 'Checked', warning: 'Needs attention', error: 'Failed', empty_listing: 'No matching items', unreadable: 'Body unavailable', unknown, disabled: 'Disabled' };
   const reasonLabels = zh
-    ? { used_alternate: '已用备用', aggregator: '聚合入口', aggregator_fallback: '聚合备用', stale: '长期无新稿', undated_all: '全无有效日期', recent_insufficient: '正文不足', access_limited: '访问受限', discovery_only: '仅发现线索', tls_hostname: 'TLS 主机名校验失败', timeout: '超时', empty_feed: '订阅源为空', no_matching_links: '无匹配链接', fetch_error: '请求失败' }
-    : { used_alternate: 'Fallback used', aggregator: 'Aggregator entry', aggregator_fallback: 'Aggregator fallback', stale: 'Stale', undated_all: 'All items undated', recent_insufficient: 'Insufficient evidence', access_limited: 'Limited access', discovery_only: 'Discovery only', tls_hostname: 'TLS hostname mismatch', timeout: 'Timeout', empty_feed: 'Empty feed', no_matching_links: 'No matching links', fetch_error: 'Fetch failed' };
+    ? { used_alternate: '已用备用', aggregator: '聚合入口', aggregator_fallback: '聚合备用', stale: '长期无新稿', undated_all: '全无有效日期', recent_insufficient: '正文不足', access_limited: '访问受限', discovery_only: '仅发现线索', tls_hostname: 'TLS 主机名校验失败', timeout: '超时', empty_feed: '订阅源为空', no_matching_links: '无匹配链接', waf_challenge: 'WAF 拦截', http_202: 'HTTP 202 非正文响应', pagination_error: '分页拉取异常', canary_failed: '首篇探活失败', access_blocked: '连续受阻熔断', fetch_error: '请求失败' }
+    : { used_alternate: 'Fallback used', aggregator: 'Aggregator entry', aggregator_fallback: 'Aggregator fallback', stale: 'Stale', undated_all: 'All items undated', recent_insufficient: 'Insufficient evidence', access_limited: 'Limited access', discovery_only: 'Discovery only', tls_hostname: 'TLS hostname mismatch', timeout: 'Timeout', empty_feed: 'Empty feed', no_matching_links: 'No matching links', waf_challenge: 'WAF challenge', http_202: 'HTTP 202 non-content', pagination_error: 'Pagination error', canary_failed: 'Canary fetch failed', access_blocked: 'Access circuit broken', fetch_error: 'Fetch failed' };
   const attention = source => source.effective_status === 'error' || ['error', 'empty_listing', 'unreadable'].includes(source.status) ? 2
     : source.effective_status === 'warning' || source.used_alternate || historicalAlternate(source) || source.undated > 0 && source.undated === source.articles
       || funnel[source.id]?.evidence_insufficient > 0 || funnel[source.id]?.dropped_short > 0 ? 1 : 0;
