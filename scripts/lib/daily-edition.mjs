@@ -1,7 +1,8 @@
-import { geographyEvidenceMatches, validateWritingMetadata, isBenchmarkRateStory, isQualifiedLeadRateStory } from './editorial.mjs';
+import { geographyEvidenceMatches, validateWritingMetadata, isQualifiedLeadRateStory, compareLeadRates } from './editorial.mjs';
 import { LlmError } from './llm-client.mjs';
 import { assertEditorialEvidence } from './editor-evidence.mjs';
 import { buildDefaultOutlook, referenceDateForItems } from './release-calendar.mjs';
+import { ARCHIVED_RATE_SUMMARY_LEAD, DAILY_FACT_POLICY } from './daily-report-facts.mjs';
 
 export const LEGACY_DAILY_WRITING_POLICY = 'daily-pool-v1';
 export const DAILY_WRITING_POLICY = 'daily-pool-v2';
@@ -43,7 +44,7 @@ export function isDailyUSStory(item, decision, { strictUsScope = true } = {}) {
     geographyEvidenceMatches(text, evidence).some(match => !headquartersOverlap(text, match) || index === 0 && officeOpening));
 }
 
-export function assembleDailyEdition(primary, pool, cards, metadata, { allowPartial = false, requireSummary = false, requireLeadRate = false, sourceCap = 3, spareSourceCap = sourceCap, spilloverAllowed = false, issueDate = null, windowUpper = null } = {}) {
+export function assembleDailyEdition(primary, pool, cards, metadata, { fixedOutlook = null, allowPartial = false, requireSummary = false, requireLeadRate = false, sourceCap = 3, spareSourceCap = sourceCap, spilloverAllowed = false, issueDate = null, windowLower = null, windowUpper = null, dailyFactPolicy, onSummaryError } = {}) {
   const byId = new Map(cards.map(item => [item.id, item]));
   const primaryIds = new Set(primary.map(item => item.id));
   const baseSlots = primary.map(item => byId.get(item.id));
@@ -52,6 +53,7 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { allowPart
   const baseFamilyCount = family => !family ? 0 : baseSlots.filter(it => it && it.source_family === family).length;
   const deferred = primary.filter(item => !byId.has(item.id));
   const isQualifiedRate = item => isQualifiedLeadRateStory(item, { upper: windowUpper, requireBody: Object.hasOwn(item || {}, 'description') });
+  const compareRates = (a, b) => compareLeadRates(a, b, { lower: windowLower });
   const firstIsMortgageRate = primary.length > 0 && isQualifiedRate(primary[0]);
   const needsRateLead = firstIsMortgageRate || requireLeadRate;
 
@@ -119,15 +121,14 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { allowPart
     const shortfall = primary.length - items.length;
     if (!items.length || primary.some(item => !items.some(kept => kept.section === item.section))) return null;
     if (shortfall && (!allowPartial || shortfall > 3 || items.length < Math.ceil(primary.length * 0.8))) return null;
-    return { items, replacements, familyExceptions, shortfall, rank: leadStrategy?.rank ?? 0, benchmarkLead: isBenchmarkRateStory(items[0]) ? 1 : 0 };
+    return { items, replacements, familyExceptions, shortfall, rank: leadStrategy?.rank ?? 0 };
   };
 
   let bestPlan = null;
   if (firstIsMortgageRate && !baseSlots[0]) {
     const rateReserves = baseReserves
       .filter(reserve => isQualifiedRate(reserve) && (reserve.section || 'national') === 'national')
-      .sort((a, b) => (isBenchmarkRateStory(b) ? 1 : 0) - (isBenchmarkRateStory(a) ? 1 : 0)
-        || (b.published_at || 0) - (a.published_at || 0)
+      .sort((a, b) => compareRates(a, b)
         || (b.importance || 0) - (a.importance || 0)
         || a.id.localeCompare(b.id));
     const underCapDedicated = rateReserves.filter(r => r.rate_reserve_only && (!r.source_family || baseFamilyCount(r.source_family) < effectiveCap));
@@ -136,8 +137,7 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { allowPart
     const survivingRates = baseSlots
       .map((card, idx) => ({ card, idx }))
       .filter(({ card, idx }) => idx > 0 && card && isQualifiedRate(card) && (card.section || 'national') === 'national')
-      .sort((a, b) => (isBenchmarkRateStory(b.card) ? 1 : 0) - (isBenchmarkRateStory(a.card) ? 1 : 0)
-        || (b.card.published_at || 0) - (a.card.published_at || 0)
+      .sort((a, b) => compareRates(a.card, b.card)
         || (b.card.importance || 0) - (a.card.importance || 0)
         || a.card.id.localeCompare(b.card.id));
     const strategies = [
@@ -149,8 +149,7 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { allowPart
     const plans = strategies.map(completePlan).filter(Boolean).sort((a, b) =>
       a.shortfall - b.shortfall
       || a.familyExceptions.length - b.familyExceptions.length
-      || b.benchmarkLead - a.benchmarkLead
-      || (b.items[0].published_at || 0) - (a.items[0].published_at || 0)
+      || compareRates(a.items[0], b.items[0])
       || a.rank - b.rank
     );
     bestPlan = plans[0] || null;
@@ -160,27 +159,36 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { allowPart
   if (!bestPlan) return null;
   const { items, replacements, familyExceptions, shortfall } = bestPlan;
   const ids = new Set(items.map(item => item.id));
-  const sentences = metadata?.executive_summary?.sentences?.filter(row => row.item_ids.every(id => ids.has(id))) || [];
+  const onlyArchivedRate = dailyFactPolicy === DAILY_FACT_POLICY && items.length === 1 && items[0].rate_fallback_origin === 'archive';
+  const sentences = onlyArchivedRate ? [{ ...ARCHIVED_RATE_SUMMARY_LEAD, item_ids: [items[0].id] }]
+    : metadata?.executive_summary?.sentences?.filter(row => row.item_ids.every(id => ids.has(id))) || [];
   let executiveSummary = null;
-  let outlookFallback = metadata?.outlook_fallback;
+  let outlookFallback = metadata?.outlook_fallback, summaryError;
   if (sentences.length) {
-    const defaultOutlook = buildDefaultOutlook(referenceDateForItems(items, { issueDate }));
+    const defaultOutlook = fixedOutlook ?? buildDefaultOutlook(referenceDateForItems(items, { issueDate }));
     const candidateOutlook = metadata?.executive_summary?.outlook ? structuredClone(metadata.executive_summary.outlook) : defaultOutlook;
     try {
       executiveSummary = validateWritingMetadata({ executive_summary: { sentences: structuredClone(sentences), outlook: candidateOutlook }, themes: [] }, items, 'daily',
-        { requireEnglish: true, fixedEvidence: true, issueDate }).executive_summary;
+        { requireEnglish: true, fixedEvidence: true, issueDate, fixedOutlook, dailyFactPolicy }).executive_summary;
     } catch (error) {
       if (!(error instanceof LlmError)) throw error;
+      summaryError = error;
       if (metadata?.executive_summary?.outlook) {
         try {
           executiveSummary = validateWritingMetadata({ executive_summary: { sentences: structuredClone(sentences), outlook: defaultOutlook }, themes: [] }, items, 'daily',
-            { requireEnglish: true, fixedEvidence: true, issueDate }).executive_summary;
+            { requireEnglish: true, fixedEvidence: true, issueDate, fixedOutlook, dailyFactPolicy }).executive_summary;
           outlookFallback = error.message;
-        } catch (fallbackError) { if (!(fallbackError instanceof LlmError)) throw fallbackError; }
+        } catch (fallbackError) {
+          if (!(fallbackError instanceof LlmError)) throw fallbackError;
+          summaryError = fallbackError;
+        }
       }
     }
   }
-  if (requireSummary && !executiveSummary) return null;
+  if (requireSummary && !executiveSummary) {
+    if (summaryError) onSummaryError?.(summaryError);
+    return null;
+  }
   return {
     items,
     executive_summary: executiveSummary,

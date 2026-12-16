@@ -15,7 +15,8 @@ const response = (data, status=200) => ({ ok: status<400, status, async json() {
 const issue = (kind, period) => ({ kind, items:[{id:kind}], ...(kind==='daily'?{date:period}:kind==='weekly'?{period_start:period}:{period_label:period}) });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function harness(fetch) {
-  const ids = Object.fromEntries(['briefBlock','briefText','coverageNote','researchCoverage','researchStatus','sourcesCount'].map(id=>[id,new Element()]));
+  const ids = Object.fromEntries(['briefBlock','briefText','coverageNote','researchCoverage','researchStatus','sourcesCount',
+    'hardDataBlock','hardDataRows','hardDataQuality'].map(id=>[id,new Element()]));
   const list=new Element(), themes=new Element();themes.querySelector=()=>new Element();
   const labels={zh:{loading:'加载中',load_failed:'加载失败',load_failed_hint:'请重试',monthly_not_yet:'月报暂未发布',monthly_not_yet_hint:'稍后查看',invalid_data:'错误期刊',archive_missing:p=>'归档不可读取 '+p},en:{loading:'Loading',load_failed:'Failed to load',load_failed_hint:'Try again',monthly_not_yet:'Not published',monthly_not_yet_hint:'Check later',invalid_data:'Wrong issue',archive_missing:p=>'Archive unavailable '+p}};
   const ctx={calendarDialog:{open:false},AbortController,fetch,document:{createElement:()=>new Element()},$:id=>ids[id],newsList:list,filterbar:new Element(),themesBlock:themes,windowBanner:new Element(),updatedEl:new Element(),currentMode:'daily',currentData:issue('daily','2026-11-06'),loadSerial:0,activeLoad:null,loadStatus:'ready',loadFailure:null,indexFailures:{daily:false,weekly:false,monthly:false},availableDates:new Set(['2026-11-05']),weeklyPeriods:['2026-10-19'],monthlyPeriods:['2026-09'],selectedDate:'2026-11-06',selectedWeekly:null,selectedMonthly:null,initialDataConsumed:true,currentLang:'zh',t:()=>labels[ctx.currentLang],readInlineInitialData:()=>null,digestTabs:{querySelectorAll:()=>['daily','weekly','monthly'].map(mode=>Object.assign(new Element(),{dataset:{tab:mode}}))},location:{hash:'',pathname:'/'},history:{replaceState(_s,_t,url){ctx.location.hash=url.includes('#')?'#'+url.split('#')[1]:'';}},renders:[],commits:[]};
@@ -54,8 +55,11 @@ test('rapid date changes use period as well as mode identity',async()=>{
 });
 test('failed load clears old dependent content and language re-render keeps the failure',async()=>{
   const {ctx,ids,list}=harness(url=>url.endsWith('dates.json')?Promise.resolve(indexes(url)):Promise.reject(new Error('Offline')));
+  ids.hardDataRows.children.push(new Element()); ids.hardDataQuality.textContent = 'Some releases are pending';
   await ctx.loadIssue('monthly');assert.equal(ctx.currentData,null);assert.equal(ids.briefBlock.hidden,true);assert.equal(ids.researchCoverage.hidden,true);assert.equal(ctx.filterbar.hidden,true);assert.match(list.children[0].textContent,/加载失败/);
   ctx.currentLang='en';ctx.renderLoadStatus();assert.equal(ctx.currentData,null);assert.match(list.children[0].textContent,/Failed to load/);assert.equal(ctx.commits.length,0);
+  assert.equal(ids.hardDataBlock.hidden,true); assert.deepEqual(ids.hardDataRows.children,[]);
+  assert.equal(ids.hardDataQuality.hidden,true); assert.equal(ids.hardDataQuality.textContent,'');
 });
 test('archive 404 differs from latest-month not-yet-published and can be retried',async()=>{
   let missing=true;const {ctx,list}=harness(url=>url.endsWith('dates.json')?Promise.resolve(indexes(url)):Promise.resolve(missing?response({},404):response(issue('monthly','2026-10'))));

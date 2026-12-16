@@ -38,7 +38,7 @@ export async function waitForDelivery(issue, { timeoutMs = 120000, intervalMs = 
   return receipt;
 }
 
-export function recoveryDecision({ online, candidateReady = false, runs = null, now = Date.now(), deadline, generationBudgetMs = 25 * 60000 }) {
+export function recoveryDecision({ online, candidateReady = false, runs = null, now = Date.now(), deadline, generationBudgetMs = 35 * 60000 }) {
   if (online) return { state: 'online_verified', action: 'none', missed_deadline: false };
   const active = runs?.find(run => ['queued', 'in_progress', 'waiting', 'pending'].includes(run.status));
   const missed = now >= deadline;

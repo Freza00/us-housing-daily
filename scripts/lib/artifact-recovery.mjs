@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { digest } from './issue-contract.mjs';
-import { readJson, writeJson } from './issue-store.mjs';
+import { mergeModelAttempts, readJson, settledModelMs, writeJson } from './issue-store.mjs';
 
 const exec = promisify(execFile);
 const phases = new Set(['prepared', 'editor', 'cards', 'metadata', 'reviewer', 'ready']);
@@ -25,10 +25,16 @@ export async function installCheckpoint(files, { stateDir, kind, period, upper, 
   const current = await readJson(path.join(target, 'manifest.json'));
   if (current) {
     if (digest(current.identity) !== digest(id) || current.rules !== rules || current.model !== model) throw new Error('Local checkpoint is incompatible');
-    current.budget_unknown = [...new Set([...(current.budget_unknown || []),...(manifest.budget_unknown || [])])];
+    const merged = mergeModelAttempts(current.attempts, manifest.attempts);
+    current.attempts = merged.attempts;
+    current.model_ms = settledModelMs(current.attempts);
+    current.budget_unknown = [...new Set([...(current.budget_unknown || []), ...(manifest.budget_unknown || []), ...merged.unknown])];
     await writeJson(path.join(target,'manifest.json'),current);
     return { restored: false, reason: 'Local checkpoint retained', revision: id.revision, budget_unknown: current.budget_unknown };
   }
+  const merged = mergeModelAttempts({}, manifest.attempts);
+  manifest.attempts = merged.attempts;
+  if (merged.unknown.length) manifest.budget_unknown = [...new Set([...(manifest.budget_unknown || []), ...merged.unknown])];
   for (const phase of Object.keys(manifest.phases)) await writeJson(path.join(target, phase + '.json'), files[phase + '.json']);
   await writeJson(path.join(target, 'manifest.json'), manifest);
   return { restored: true, revision: id.revision, phases: Object.keys(manifest.phases) };

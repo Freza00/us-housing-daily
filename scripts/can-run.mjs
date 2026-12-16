@@ -25,6 +25,14 @@ if (canEvaluate) {
   } else if (recoverable && (!process.env.ISSUE_REVISION || Number(process.env.ISSUE_REVISION) === recoverable)) {
     go = true; verify = true; recoveryRevision = recoverable;
   }
+  if (go && kind === 'daily' && process.env.DAILY_AUTOMATIC === '1') {
+    const { automaticDailyGate } = await import('./watch-daily.mjs');
+    if (!await automaticDailyGate({upper:window.upper, runId:process.env.GITHUB_RUN_ID})) {
+      go = false;
+      verify = validSaved;
+      console.warn('::warning::Daily automatic recovery limit reached. Check the edition before manual recovery.');
+    }
+  }
 }
 if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `verify=${verify}\n`);
 if (process.env.GITHUB_ENV && verify) fs.appendFileSync(process.env.GITHUB_ENV, `PUBLICATION_DEADLINE_MS=${publicationDeadline(kind, now)}\n`);

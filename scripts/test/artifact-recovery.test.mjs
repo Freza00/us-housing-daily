@@ -30,6 +30,27 @@ test('cross-run restore downloads only a trusted matching issue and restores val
   assert.equal(fixture.calls.filter(args=>args[1].endsWith('/zip')).length,1);
 });
 
+test('an existing checkpoint adds newer request outcomes without duplicating or discarding local charges', async t => {
+  const f = await setup(t);
+  const options = { ...f.options, root: f.root, repo: 'owner/repo', gh: f.gh, unzip: f.unzip };
+  const older = { request_id: 'a', reserved_ms: 300_000, started_at: '2026-10-28T00:00:00Z' };
+  f.files['manifest.json'].attempts.editor = [older];
+  await restoreCheckpoint(options);
+  const file = path.join(f.root, 'state/issues/daily/2026-10-28/r1/manifest.json');
+  const local = JSON.parse(await fs.readFile(file));
+  local.attempts.writer = [{ request_id: 'local', reserved_ms: 300_000 }];
+  await fs.writeFile(file, JSON.stringify(local));
+  const completed = { ...older, result_kind: 'transport', ms: 15_000, retry_delay_ms: 45_000 };
+  const newer = { request_id: 'b', reserved_ms: 300_000, started_at: '2026-10-28T00:01:00Z', result_kind: 'content', ms: 60_000 };
+  f.files['manifest.json'].attempts.editor = [completed, newer];
+  await restoreCheckpoint(options);
+  await restoreCheckpoint(options);
+  const merged = JSON.parse(await fs.readFile(file));
+  assert.deepEqual(merged.attempts, { editor: [completed, newer], writer: local.attempts.writer });
+  assert.equal(merged.model_ms, 75_000);
+  assert.deepEqual(merged.budget_unknown, []);
+});
+
 test('pull-request artifacts, expired artifacts and unsafe ZIP entries are never installed',async t=>{
   const fixture=await setup(t);fixture.run.event='pull_request';
   let result=await restoreCheckpoint({...fixture.options,root:fixture.root,repo:'owner/repo',gh:fixture.gh,unzip:fixture.unzip});

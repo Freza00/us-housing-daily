@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { marketOutlook } from '../lib/market-calendar.mjs';
+import { assertMarketSnapshot, freezeMarket } from '../lib/market-snapshot.mjs';
+import { runPipeline } from '../lib/pipeline.mjs';
+import { validateIssue } from '../lib/issue-contract.mjs';
+import { fakeClient, sample, sandbox } from './helpers.mjs';
+
+const day = 86_400_000, upper = Date.parse('2026-12-16T05:00:00+08:00');
+const window = { lower: upper - day, upper };
+const event = (id, time, row = {}) => ({ id, code:'cpi', name_zh:'消费者价格', name_en:'CPI', period:'2026-11',
+  series:'mom', scheduled_at: time, actual:0, forecast:'0.2', previous:'0.1', unit:'%', status:'published',
+  source:'BLS', source_url:'https://www.bls.gov/cpi/', ...row });
+const future = event('next', upper + day, {status:'scheduled', actual:null, period:'2026-12'});
+const freeze = (events, extra = {}) => freezeMarket({window, collect:async () => ({events,errors:[]}), outlook:marketOutlook, ...extra});
+const issue = ({fixedOutlook, ...snapshot}, w = window) => ({kind:'daily', window:w, ...snapshot, market_outlook:fixedOutlook});
+
+test('Beijing cutoff includes zero, a Fed range and official minutes, never forecasts, later data or duplicates', async () => {
+  const rows = [event('zero', window.lower),event('zero', window.lower, {actual:null, status:'pending'}),
+    event('prior', window.lower-1),event('at', upper),event('late', upper+1),
+    event('bad',upper-1,{actual:'--'}),event('no',upper-2,{actual:null}),
+    event('range',upper-3,{actual:'4–4.25',code:'fed',series:'target-range'}),
+    event('doc',upper-4,{actual:null,code:'fomc-minutes'}),event('invalid',upper-6,{source_url:'javascript:void(0)'}),
+    event('forecast',upper-7,{actual:42,status:'pending'}),future];
+  const result = await freeze(rows);
+  assert.deepEqual(result.hard_data.map(x=>x.id),['zero','doc','range']);
+  assert.deepEqual(result.data_pending.map(x=>x.id),['forecast','no','bad']);
+  assert(result.data_pending.every(x => x.actual === null));
+  assert.deepEqual(result.release_schedule,[future]);
+  assert.equal(result.data_quality.status,'partial');
+  assertMarketSnapshot(issue(result));
+  const tampered = issue(structuredClone(result));
+  tampered.hard_data[0].actual = '0.2';
+  assert.throws(() => assertMarketSnapshot(tampered), /frozen/);
+  assert.throws(() => assertMarketSnapshot({kind:'daily',window},result), /frozen/);
+});
+
+test('Monday covers Friday and weekends, carrying overdue events when the source goes down and resolving late confirmations once', async () => {
+  const end = Date.parse('2026-12-21T05:00:00+08:00'), start = end - 3*day;
+  const w = {lower:end-day,upper:end};
+  const old = event('old',start-1,{actual:null,status:'pending'});
+  const previous = { data_pending:[old], release_schedule:[event('sat',start+day,{actual:null,status:'scheduled',period:'2026-10'})] };
+  const failed = await freeze([], {window:w,previous,collect:async()=>{throw new Error('offline')}});
+  assert.equal(failed.data_quality.status,'unavailable');
+  assert.deepEqual(failed.data_pending.map(x=>x.id),['old','sat']);
+  assertMarketSnapshot(issue(failed,w));
+  const resolved = await freeze([event('new-id',start-1), event('fri',start,{period:'2026-09'}),
+    event('sun',end-1,{period:'2026-08'}),event('sat',start+day,{period:'2026-10'})],{window:w,previous});
+  assert.equal(resolved.data_quality.lower,start);
+  assert.deepEqual(resolved.hard_data.map(x=>x.id),['new-id','fri','sat','sun']);
+  assert.equal(resolved.hard_data[0].late_confirmation,true);
+  assertMarketSnapshot(issue(resolved,w));
+  const next = await freeze(resolved.hard_data,{window:{upper:end+day,lower:end},previous:issue(resolved,w)});
+  assert.deepEqual(next.hard_data,[]);
+});
+
+test('outstanding releases survive multiple weeks, including gaps longer than the calendar query limit',async()=>{
+  const dates = [8,145].map(n => upper - day*n);
+  const previous = {data_pending:dates.map((at,i)=>event('old'+i,at,{status:'pending',actual:null,period:'2026-0'+(i+1)}))};
+  const calls=[];
+  const result = await freeze([], {previous,collect: async ({from,to,recheck})=>{
+    calls.push([from,to]);
+    assert(Date.parse(to)-Date.parse(from) < 120*day);
+    assert.equal(recheck.length,1);
+    const events=previous.data_pending.filter(x=>x.scheduled_at>=Date.parse(from+'T00:00:00+08:00')
+      && x.scheduled_at<Date.parse(to+'T00:00:00+08:00')+day).map(x=>({...x,actual:45,status:'published'}));
+    return {events};
+  }});
+  assert.equal(calls.length,2);
+  assert.equal(result.hard_data.length,2);
+  assert(result.hard_data.every(x=>x.actual===45 && x.late_confirmation));
+  assertMarketSnapshot(issue(result));
+  const unavailable = await freeze([], {previous});
+  assert.equal(unavailable.data_pending.length,2);
+  assertMarketSnapshot(issue(unavailable));
+});
+
+test('late vintage can resolve unspecified adjustment but cannot silently cross SA and NSA series',async()=>{
+  const at = upper - 14*day;
+  const actual = event('official-nsa',at,{adjustment:'nsa',series:'yoy',actual:'4.0'});
+  const pending = event('awaiting',at,{adjustment:null,series:'yoy',actual:null,status:'pending'});
+  const check = adjustment=>freeze([actual],{previous:{data_pending:[{...pending,adjustment}]}});
+  const resolved = await check(null);
+  assert.deepEqual(resolved.hard_data.map(x=>x.actual),['4.0']);
+  assert.deepEqual(resolved.data_pending,[]);
+  const conflict=await check('sa');
+  assert.equal(conflict.hard_data.length,0);
+  assert.equal(conflict.data_pending.length,1);
+});
+
+test('daily pipeline freezes the calendar once and publishes all values independently of the editor and reviewer',async t=>{
+  const root = await sandbox(t);
+  const env = {PUBLISH_NOW:'2026-12-16T06:00:00+08:00',NEWS_DATA_DIR:path.join(root,'data'),NEWS_STATE_DIR:path.join(root,'state')};
+  const item = {...sample('mnd-rates',upper-36e5), title:'U.S. Mortgage Rates Hold Steady',
+    description:'The average US 30-year fixed mortgage rate was 7.37%. The original research report finds housing sales rose 5% in September 2026. Inventory and affordability remain important market constraints.'};
+  const source = {id:'mnd-rates', family:'mnd-rates', name:'MND', tags:['housing','rates'], weight:9, required:true};
+  await fs.writeFile(path.join(root,'config/sources.json'),JSON.stringify({sources:[source]}));
+  const collector = {cache:{},enrich:async x=>x,collect:async()=>[{items:[item],health:{id:source.id,required:true,status:'ok',articles:1,undated:0,coverage:window}}]};
+  let count=0;
+  const marketProvider = {marketOutlook,collectMarketCalendar:async args=>{
+    count++;
+    assert.equal(args.now,upper-1);
+    return {events:[...Array.from({length:22},(_,i)=>event('obs-'+i,upper-i-1)),future],errors:[]};
+  }};
+  const client = fakeClient();
+  const opts={root,env,collector,client,marketProvider};
+  const prepared=await runPipeline('daily',{...opts,env:{...env,PIPELINE_UNTIL:'prepared'}});
+  assert.equal(prepared.stage,'prepared');
+  assert.equal(client.usage.length,0);
+  const payload = await runPipeline('daily',opts);
+  assert.equal(count,1);
+  assert.equal(payload.hard_data.length,22);
+  assert.equal(payload.items.length,1);
+  assert.equal(payload.items[0].source_id,source.id);
+  assert.deepEqual(payload.executive_summary.outlook,marketOutlook([future],{now:upper-1}));
+  assert.equal(payload._diagnostics.review.status,'pass');
+  const archive=JSON.parse(await fs.readFile(path.join(root,'data','2026-12-16.json')));
+  const saved=JSON.parse(await fs.readFile(path.join(root,'state','inputs','daily-2026-12-16.json')));
+  validateIssue(archive,{frozenMarket:saved.market});
+  archive.hard_data.pop();
+  assert.throws(()=>validateIssue(archive,{frozenMarket:saved.market}),/frozen/);
+});

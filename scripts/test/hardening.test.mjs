@@ -31,9 +31,9 @@ function answer(input, bad = false) {
   return { items: input.items.map(it => ({ id: it.id, title_zh: '住宅销售研究', summary_zh: '住宅销售增长 5%。', impact: 'neutral', ...modelEvidence(it) })), executive_summary: { sentences: [{ text: `住宅销售增长 ${bad ? 99 : 5}%。`, text_en: 'Housing sales rose 5%.', item_ids: input.items.map(it => it.id) }] }, themes: [] };
 }
 
-test('the shared issue model budget is 900 seconds', () => assert.equal(ISSUE_MODEL_BUDGET_MS, 900_000));
+test('the shared issue model budget is 1500 seconds', () => assert.equal(ISSUE_MODEL_BUDGET_MS, 1_500_000));
 
-for (const offsetMs of [180001, 180000, 120000, 1, 0, -60000, null]) {
+for (const offsetMs of [300001, 300000, 120000, 1, 0, -60000, null]) {
   for (const spentMs of [267026, ISSUE_MODEL_BUDGET_MS, (ISSUE_MODEL_BUDGET_MS + 1)]) test(`frozen writer recovery shares the total budget: deadline offset=${offsetMs}, spent=${spentMs}`, async t => {
     const opts = await setup(t);
     await runPipeline('daily', { ...opts, env: { ...opts.env, PIPELINE_UNTIL: 'editor' }, client: fakeClient() });
@@ -62,7 +62,7 @@ for (const offsetMs of [180001, 180000, 120000, 1, 0, -60000, null]) {
       assert.match(body.messages[0].content, /仅修复/);
       return response({ items: answer(input).items });
     } } };
-    if (spentMs >= ISSUE_MODEL_BUDGET_MS) {
+    if (spentMs >= ISSUE_MODEL_BUDGET_MS || (offsetMs !== null && offsetMs >= 0 && offsetMs <= 300000)) {
       await assert.rejects(runPipeline('daily', options), /LLM run time budget exhausted/);
       assert.equal(requests, 0);
       assert.deepEqual(JSON.parse(await fs.readFile(path.join(stageDir(opts.root), 'manifest.json'))).attempts, originalAttempts);
@@ -73,8 +73,8 @@ for (const offsetMs of [180001, 180000, 120000, 1, 0, -60000, null]) {
       assert.deepEqual(after.attempts.editor, originalAttempts.editor);
       assert.deepEqual(after.attempts.writer.slice(0, 2), originalAttempts.writer);
       assert.equal(after.attempts.writer.length, 3);
-      const expectedRemaining = offsetMs !== null && offsetMs > 180000 ? offsetMs - 180000 : ISSUE_MODEL_BUDGET_MS - spentMs;
-      assert.equal(after.attempts.writer[2].reserved_ms, Math.min(240000, expectedRemaining));
+      const expectedRemaining = offsetMs !== null && offsetMs > 300000 ? offsetMs - 300000 : ISSUE_MODEL_BUDGET_MS - spentMs;
+      assert.equal(after.attempts.writer[2].reserved_ms, Math.min(300000, expectedRemaining));
       assert.equal(JSON.parse(await fs.readFile(path.join(stageDir(opts.root), 'ready.json'))).payload.items.length, 3);
     }
   });

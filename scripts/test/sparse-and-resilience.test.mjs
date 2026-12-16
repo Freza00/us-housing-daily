@@ -2094,7 +2094,7 @@ test('Round 6 regressions: unclosed RSS inner tags, same-sentence US observed ra
     const v1Lower = Date.parse('2026-11-18T01:00:00Z');
     const v1Upper = Date.parse('2026-11-19T01:00:00Z');
     const mkV1 = (id, title, desc) => {
-      const frozen = freezeEditorEvidence({ ...sample(id, v1Upper - 3600000), title, description: desc });
+      const frozen = freezeEditorEvidence({ ...sample(id, v1Upper - 3600000), title, description: desc }, { protocol: 'evidence-refs-v2' });
       const body1 = frozen.editor_evidence[1].text;
       return {
         ...frozen, section: 'national', capital_focus: false, importance: 4, tags: ['housing', 'national'],
@@ -2320,7 +2320,7 @@ test('Round 7 regressions: XML case/attr syntax, same-clause US rate binding & n
     const mkScopeIssue = ({ date, lower: wLower, upper: wUpper, writingPolicy, protocol, id, text, rateLead = false }) => {
       const baseItem = { ...sample(id, wUpper - 3600000), title: 'Regional housing inventory expands in October', description: text + ' Active listings rose across major metropolitan markets.' };
       const frozen = protocol === 'evidence-refs-v2'
-        ? freezeEditorEvidence(baseItem)
+        ? freezeEditorEvidence(baseItem, { protocol })
         : { ...baseItem, editorial_protocol: 'evidence-refs-v1', editor_evidence: [{ id: 'title', text: baseItem.title }, { id: 'body-1', text }, { id: 'body-2', text: 'Active listings rose across major metropolitan markets.' }] };
       const storyCard = {
         ...frozen, section: 'national', capital_focus: false, importance: 4, tags: ['housing', 'national'],
@@ -2332,7 +2332,7 @@ test('Round 7 regressions: XML case/attr syntax, same-clause US rate binding & n
       const items = [];
       if (rateLead) {
         const rateBase = { ...sample(id + '-rate', wUpper - 1800000), source_id: 'mnd-rates', source_family: 'mnd', rate_benchmark: true, title: 'Mortgage Rates Move Slightly Lower', description: 'Mortgage News Daily reports U.S. 30-year fixed mortgage rates edged lower to 6.40% across the United States housing market today with steady national lender quotes.' };
-        const rateFrozen = freezeEditorEvidence(rateBase);
+        const rateFrozen = freezeEditorEvidence(rateBase, { protocol });
         items.push({
           ...rateFrozen, section: 'national', capital_focus: false, importance: 5, tags: ['housing', 'national', 'rates'],
           primary_event: 'market_research_policy', event_evidence_id: 'body-1', event_evidence: rateBase.description,

@@ -58,6 +58,10 @@ function dateFields(value) {
   return { published_at: Number.isFinite(timestamp) ? timestamp : 0, date_precision: day ? 'day' : 'timestamp', ...(day ? { published_date: day } : {}) };
 }
 const parseDate = value => dateFields(value).published_at;
+const calendarDay = String.raw`((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+20\d{2})`;
+const calendarDateRe = new RegExp(String.raw`\b${calendarDay}\b`, 'i');
+const declaredPdfReleaseDateRe = new RegExp(String.raw`\bData\s+released\s+on\s+(?:[A-Za-z]+,\s+)?${calendarDay}\b`, 'i');
+const pressReleaseDatelineRe = new RegExp(String.raw`<p\b[^>]*>\s*<(?:strong|b)\b[^>]*>[^<]{0,110}?\b${calendarDay}\b\s*(?:</(?:strong|b)>\s*)?[-–—]`, 'i');
 
 export function extractArticle(html, url, source = {}) {
   const metadata = {};
@@ -86,6 +90,15 @@ export function extractArticle(html, url, source = {}) {
   const visible = !scopedPublisher(url) && host !== 'nmhc.org' && body.slice(0, 1800).match(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+20\d{2}\b/i)?.[0];
   let extraction = marker >= 0 ? 'marker' : article.articleBody ? 'structured' : main ? 'semantic' : fallback ? 'body_fallback' : 'metadata';
   let access = /sign (?:up|in)|unlock (?:the )?(?:full|report)|complete (?:the )?form/i.test(body) ? 'preview' : 'public';
+  let pressReleaseDate = null;
+  if (host === 'pgim.com' && new URL(url).pathname.startsWith('/us/en/institutional/about/newsroom/press-releases/')) {
+    const dateline = contentHtml.match(pressReleaseDatelineRe);
+    pressReleaseDate = dateline?.[1] || '';
+    // The actual dated release occurs in a rich-text block before the related news list.
+    body = dateline ? clean(contentHtml.slice(dateline.index).split(/<\/div\s*>/i, 1)[0]) : '';
+    extraction = 'publisher_body';
+    access = body ? 'public' : 'preview';
+  }
   if (scopedPublisher(url)) {
     const scope = host === 'resiclubanalytics.com'
       ? divContent(contentHtml, /class=["'][^"']*\bdream-post-content-doc\b/)
@@ -115,12 +128,17 @@ export function extractArticle(html, url, source = {}) {
   const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].find(m => attr(m[0], 'rel') === 'canonical')?.[0];
   let canonical = attr(canonicalTag || '', 'href') || url;
   try { if (new URL(canonical, url).hostname.replace(/^www\./, '') !== new URL(url).hostname.replace(/^www\./, '')) canonical = url; } catch { canonical = url; }
-  return { title, description: body.slice(0, 6000), ...dateFields(explicit || clean(nmhcDate || '') || visible), modified_at: parseDate(article.dateModified || metadata['article:modified_time']),
+  return { title, description: body.slice(0, 6000), ...dateFields(pressReleaseDate ?? (explicit || clean(nmhcDate || '') || visible)), modified_at: parseDate(article.dateModified || metadata['article:modified_time']),
     extraction, canonical: canonicalUrl(new URL(canonical, url).href), content_hash: hash(body), access,
     ...(googleNewsShell ? { google_news_shell: true } : {}) };
 }
 
 export function discoverLinks(text, base, source) {
+  if (source.listing_content_start) {
+    const start = text.indexOf(source.listing_content_start);
+    if (start < 0) return [];
+    text = text.slice(start);
+  }
   const found = new Map(), include = source.include ? new RegExp(source.include, 'i') : null;
   const add = (href, title = '') => {
     try { const u = new URL(decode(href).replace(/^[\u2018\u2019\u201c\u201d]+|[\u2018\u2019\u201c\u201d]+$/g, ''), base); if (!/^https?:$/.test(u.protocol)) return;
@@ -158,6 +176,7 @@ async function pdfText(bytes) {
 }
 
 const AWS_WAF_HTML_RE = /\baws(?:[-_]?waf|wafintegration)\b|token\.awswaf\.com|awswaf\.com\/[^"']*challenge\.js|AwsWafIntegration|gokuProps|window\.awsWaf/i;
+const MAX_RSS_PAGES = 12;
 
 function isXmlFeedDocument(text) {
   return detectXmlFeedType(text) !== null;
@@ -254,8 +273,16 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
       const finalUrl = res.url || url;
       const pdf = /application\/pdf/i.test(type) || bytes.subarray(0, 5).toString() === '%PDF-';
       let document;
-      if (pdf) { const body = await pdfText(bytes); const date = body.slice(0, 2500).match(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+20\d{2}\b/i)?.[0]; document = { article: { title: clean(body.split('\n').filter(x => x.trim().length > 12).slice(0, 2).join(' ')), description: body.slice(0, 6000), ...dateFields(date), canonical: canonicalUrl(url), content_hash: hash(body), access: 'public' } }; }
-      else {
+      if (pdf) {
+        const body = await pdfText(bytes);
+        const date = source.pdf_declared_release_date
+          ? body.match(declaredPdfReleaseDateRe)?.[1]
+          : body.slice(0, 2500).match(calendarDateRe)?.[1];
+        const report = source.pdf_declared_release_date;
+        const lines = body.split('\n').filter(line => line.trim().length > (report ? 0 : 12));
+        const description = report ? body.replace(/[ \t]{2,}/g, ' ').trim() : body;
+        document = { article: { title: clean(lines.slice(0, report ? 3 : 2).join(' ')), description: description.slice(0, 6000), ...dateFields(clean(date || '')), canonical: canonicalUrl(url), content_hash: hash(body), access: 'public' } };
+      } else {
         const text = bytes.toString();
         const xmlFeed = isXmlFeedDocument(text);
         if (res.status === 202) {
@@ -387,8 +414,12 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
       health.pages_fetched = 1;
 
       const maxPages = mode !== 'discovery_only' && health.route_kind !== 'aggregator' && Number(source.rss_max_pages) > 1
-        ? Math.min(5, Math.floor(Number(source.rss_max_pages)))
+        ? Math.min(MAX_RSS_PAGES, Math.floor(Number(source.rss_max_pages)))
         : 1;
+      if (maxPages > 1) {
+        health.page_limit = maxPages;
+        health.requested_coverage_lower = sourceLower;
+      }
       if (maxPages > 1 && !reachedOrderedHorizon) {
         for (let page = 2; page <= maxPages; page++) {
           let nextUrl;
@@ -619,8 +650,10 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
     } else {
       const dates = items.map(it => it.published_at);
       const orderedHorizon = source.discovery_order === 'newest_first' && dates.length > 1 && dates.every((date, i) => date && (!i || date <= dates[i - 1]));
-      health.coverage_basis = orderedHorizon ? 'ordered_date_horizon' : !health.discovery_truncated ? 'full_listing' : 'unverified';
-      if (health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && (!health.discovery_truncated || orderedHorizon) && !health.article_errors?.length && !health.canary_error && health.earliest_dated !== null && health.earliest_dated <= sourceLower) health.coverage = { lower: sourceLower, upper };
+      const partialListing = Boolean(source.listing_content_start);
+      if (partialListing) health.stop_reason ||= 'partial_listing';
+      health.coverage_basis = partialListing ? 'unverified' : orderedHorizon ? 'ordered_date_horizon' : !health.discovery_truncated ? 'full_listing' : 'unverified';
+      if (!partialListing && health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && (!health.discovery_truncated || orderedHorizon) && !health.article_errors?.length && !health.canary_error && health.earliest_dated !== null && health.earliest_dated <= sourceLower) health.coverage = { lower: sourceLower, upper };
     }
     health.changed_without_new_date = items.filter(it => it.changed_without_new_date).map(it => it.link);
     health.versions = Object.fromEntries(items.filter(it => it.mutable).map(it => [it.link, it.content_hash]));
@@ -633,7 +666,8 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
     const insufficient = (details = {}) => ({ ...item, ...details, evidence_status: 'insufficient' });
     const feedEvidence = () => item.description?.length >= 160 && hasPublicationEvidence(item) && !scopedPublisher(item.link) ? 'feed_excerpt' : 'insufficient';
     if (item.mode === 'discovery_only' || source.mode === 'discovery_only' || item.access === 'paywalled') return insufficient();
-    if (item.description?.length >= 1200 && hasPublicationEvidence(item)) return { ...item, evidence_status: item.access === 'preview' ? 'preview' : 'article' };
+    const fullEvidenceLength = source.rate_benchmark || item.rate_benchmark ? 1800 : 1200;
+    if (item.description?.length >= fullEvidenceLength && hasPublicationEvidence(item)) return { ...item, evidence_status: item.access === 'preview' ? 'preview' : 'article' };
     try {
       const document = await request(item.link, source);
       const article = document.article;

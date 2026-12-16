@@ -73,13 +73,13 @@ test('recent coverage projects readable fields only; bad edges and semantic conf
   assert(repairIds[1].every(id => repairIds[0].includes(id)));
   const prepared = JSON.parse(await fs.readFile(path.join(result.issue_dir, 'prepared.json')));
   assert.equal(prepared.snapshot.recent_coverage[0].id, historicalId);
-  assert.equal(prepared.snapshot.editorial_protocol, 'evidence-refs-v2');
+  assert.equal(prepared.snapshot.editorial_protocol, 'evidence-refs-v3');
   const editor = JSON.parse(await fs.readFile(path.join(result.issue_dir, 'editor.json')));
   assert.equal(editor.find(d => d.id === 'duplicate').keep, false);
   for (const d of editor.filter(d => d.keep)) {
     assert.equal(d.importance, 4); assert.equal(d.duplicate_of, null);
     assert.match(d.reason, /^Original judgment /);
-    assert.equal(d.editorial_protocol, 'evidence-refs-v2');
+    assert.equal(d.editorial_protocol, 'evidence-refs-v3');
   }
   const manifest = JSON.parse(await fs.readFile(path.join(result.issue_dir, 'manifest.json')));
   assert.equal(manifest.attempts.editor.length, 3);
@@ -142,8 +142,8 @@ test('repair diagnostics collect role and anchor conflicts even when an earlier 
 });
 
 test('v2 protects commercial abbreviations while retaining real sentence boundaries', () => {
-  assert.equal(EDITORIAL_PROTOCOL, 'evidence-refs-v2');
-  assert.deepEqual([...SUPPORTED_EDITORIAL_PROTOCOLS], ['evidence-refs-v1', 'evidence-refs-v2']);
+  assert.equal(EDITORIAL_PROTOCOL, 'evidence-refs-v3');
+  assert.deepEqual([...SUPPORTED_EDITORIAL_PROTOCOLS], ['evidence-refs-v1', 'evidence-refs-v2', 'evidence-refs-v3']);
   for (const sentence of [
     'The company is moving its headquarters to 101 Crawfords Corner Rd. in Holmdel, NJ.',
     'The property is at 101 Main St. in Austin, TX.', 'The property is at 101 Main Ave. in Austin, TX.',
@@ -152,7 +152,7 @@ test('v2 protects commercial abbreviations while retaining real sentence boundar
     'The U.S. Department released housing data.', 'The U.S. housing market expanded.', 'The dispute was Smith vs. Jones.', 'The property is No. 12 on the list.', 'The property is in St. Louis.'
   ]) {
     const item = { title: 'Headline', description: sentence + ' The next event is unrelated.' };
-    assert.deepEqual(editorEvidenceReferences(item).slice(1).map(row => row.text), [sentence, 'The next event is unrelated.']);
+    assert.deepEqual(editorEvidenceReferences(item, 'evidence-refs-v2').slice(1).map(row => row.text), [sentence, 'The next event is unrelated.']);
   }
   const description = 'The company is based in Holmdel, NJ. The asset is in the United Kingdom.';
   const item = freezeEditorEvidence({ ...sample('foreign', 1), title: 'Foreign acquisition', description });

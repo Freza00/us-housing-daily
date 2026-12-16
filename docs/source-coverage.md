@@ -1,6 +1,10 @@
 # 主流研究覆盖与访问限制
 
-本轮定向核对日期为 2026-11-25。共配置 78 个采集入口，其中 47 个为研究类入口；同一机构可以有多个入口。HAR、Zillow、Realtor.com、NAR 为必需监测源。来源集团归属、URL 和限额以 [sources.json](../config/sources.json) 为准。
+2026-12-16 本机配置共 81 个采集入口，其中 49 个为研究类入口。同一机构可以有多个入口。HAR、Zillow、Realtor.com、NAR 为必需监测源。来源集团归属、URL 和限额以 [sources.json](../config/sources.json) 为准。
+
+12 月 16 日新增[单户出租住房指数](https://www.cotality.com/press-releases/rent-prices-up-2-3-september-2026)、[佛州住宅月报](https://www.floridarealtors.org/sites/default/files/2026-11/October-2026-Fla-single-family-summary.pdf)和 [PGIM 房地产相关公告](https://www.pgim.com/us/en/institutional/about/newsroom/press-releases/pgim-expands-active-etf-lineup-across-real-estate-and-clos)。三项各取得一份有发布日期的公开正文，佛州月报按 PDF 内发布日期归期，部分旧文件再次读取时超时。PGIM 只提供精选列表，不能据此确认连续覆盖。[Apartment List](https://www.apartmentlist.com/research/national-rent-data) 仍返回 403。
+
+HousingWire 与 REBusiness Online 最多各翻 12 页。针对 12 月 10 日下界的实测分别到第 7 页、第 5 页才达到覆盖条件。遇超时、乱序、重复链接、上限截断或抓文错误时保留可用样本，并记录连续性未核实。生产环境仍需复查。下表保留 11 月定向观察。
 
 表中更新过的行标明本轮本机证据。其余行保留 2026-11-18 的逐源观察。该轮累计有 32 个研究入口取得可读材料。不同日期的定向抽样不作为全源成功率，生产 Actions runner 尚待复测。[2026-11-18 采集证据](validation/research-source-health.json)。
 

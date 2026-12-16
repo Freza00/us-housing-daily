@@ -5,7 +5,7 @@ import path from 'node:path';
 import { dailyPublicationEligibility, prepareCandidates, selectItems, validateWriting, DAILY_BACKLOG_MAX_AGE_MS } from '../lib/editorial.mjs';
 import { sourceLower, stageCapture, finishCapture, stageSupplement } from '../lib/collection-checkpoint.mjs';
 import { runPipeline } from '../lib/pipeline.mjs';
-import { sample, sandbox, fakeClient } from './helpers.mjs';
+import { sample, sandbox, fakeClient, modelDecision } from './helpers.mjs';
 
 const lower = Date.parse('2026-10-28T21:00:00Z'), upper = lower + 86400000;
 const window = { lower, upper };
@@ -132,6 +132,24 @@ test('live pipeline retains stale raw and sends only current evidence to editor'
   assert.deepEqual(output.window.lower, lower);
 });
 
+function recoveredResearchClient() {
+  const client = fakeClient();
+  const answer = client.call;
+  client.call = (system, user, options) => {
+    if (options.label !== 'editor') return answer(system, user, options);
+    const rows = JSON.parse(user);
+    assert.equal(rows.length, 1);
+    const [row] = rows;
+    assert.equal(row.new_fact_required, true);
+    const ref = row.new_fact_options.find(option => option.text.includes('housing sales rose 5%'));
+    assert.ok(ref, 'The original research finding should be an eligible increment');
+    return options.validate({ decisions: [modelDecision(row.id, {
+      new_fact_evidence_id: ref.id, new_fact_zh: '研究显示销售增长 5%'
+    })] });
+  };
+  return client;
+}
+
 test('a daily writer failure can resume its qualified backlog on the next workday', async t => {
   const root = await sandbox(t);
   await fs.writeFile(path.join(root, 'config/sources.json'), JSON.stringify({ sources: [{ id: 'a' }] }));
@@ -140,9 +158,10 @@ test('a daily writer failure can resume its qualified backlog on the next workda
   const collector = { cache: {}, collect: async () => [{ items: [recent, old], health }], enrich: async items => items };
   const env = { PUBLISH_NOW: '2026-10-30T00:30:00Z', NEWS_DATA_DIR: path.join(root, 'data'), NEWS_STATE_DIR: path.join(root, 'state') };
   await assert.rejects(runPipeline('daily', { root, env, collector, client: fakeClient({ failWriter: true }) }), /Writer failed/);
-  const output = await runPipeline('daily', { root, env: { ...env, PUBLISH_NOW: '2026-11-02T00:30:00Z' }, collector: { ...collector, collect: async () => [] }, client: fakeClient() });
+  const output = await runPipeline('daily', { root, env: { ...env, PUBLISH_NOW: '2026-11-02T00:30:00Z' }, collector: { ...collector, collect: async () => [] }, client: recoveredResearchClient() });
   assert.deepEqual(output.items.map(x => x.id), [recent.id]);
   assert.ok(output.items[0].late_discovery);
+  assert.match(output.items[0].daily_fact.evidence, /housing sales rose 5%/);
   assert.equal(output._diagnostics.publication_exclusions.find(x => x.id === old.id).reason, 'outside_publication_window');
 });
 
@@ -155,9 +174,10 @@ test('legacy checkpoint resumes only backlog attested by a raw dated snapshot', 
   await fs.writeFile(path.join(root, 'state/collection-checkpoint.json'), JSON.stringify({ daily_upper: lower, pending: { ...capture, cutoff_upper: lower, window: { lower: stale.published_at, upper: lower } } }));
   const env = { PUBLISH_NOW: '2026-10-30T00:30:00Z', NEWS_DATA_DIR: path.join(root, 'data'), NEWS_STATE_DIR: path.join(root, 'state') };
   const collector = { cache: {}, collect: async () => [], enrich: async items => items };
-  const output = await runPipeline('daily', { root, env, collector, client: fakeClient() });
+  const output = await runPipeline('daily', { root, env, collector, client: recoveredResearchClient() });
   assert.deepEqual(output.items.map(x => x.id), [old.id]);
   assert.deepEqual(output.items[0].acquisition_window, capture.window);
+  assert.match(output.items[0].summary_zh, /销售增长 5%/);
 });
 
 const source = evidence => ({ ...sample('date', Date.parse('2026-10-29T12:00:00Z')), title: 'Housing market update', description: evidence });

@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createLlmClient, LlmError } from '../lib/llm-client.mjs';
 import { createModelBatch } from '../lib/model-references.mjs';
-import { buildReviewDraft, createReviewRepair, createWritingRepair, validateDecisions, validateWriting, writingEvidenceOptions, writingPrompt, writingSystem, reviewPrompt, selectItems, numericValues, normalizeChinese, prepareReview } from '../lib/editorial.mjs';
+import { buildReviewDraft, createReviewRepair, createWritingRepair, validateDecisions, validateWriting, writingEvidenceOptions, writingPrompt, writingSystem, reviewPrompt, selectItems, numericValues, normalizeChinese, prepareReview, prepareWritingCard } from '../lib/editorial.mjs';
 import { digest, validateIssue } from '../lib/issue-contract.mjs';
 import { runPipeline } from '../lib/pipeline.mjs';
 import { fakeClient, modelDecision, modelEvidence, sandbox, sample, replayEnv } from './helpers.mjs';
@@ -121,7 +121,7 @@ test('writer cannot use a partial correction to rewrite another card or bypass n
   assert.equal(mixedPlan.validate({ items: [card(batch.items[1])], executive_summary: { sentences: [{ text: '销售增长 5%。', item_ids: ['1'] }] }, themes: [] }).items.length, 3);
 });
 
-test('full correction includes the failed answer and shares a three-attempt transport budget', async () => {
+test('full correction includes the failed answer and allows two corrections after a transport fault', async () => {
   const requests = [];
   const client = createLlmClient({ endpoint: 'https://example.com', apiKey: 'test', sleep: async () => {}, fetchImpl: async (url, options) => {
     const body = JSON.parse(options.body); requests.push(body);
@@ -129,7 +129,8 @@ test('full correction includes the failed answer and shares a three-attempt tran
     return response('bad JSON');
   } });
   await assert.rejects(client.call('s', 'u'), /invalid JSON/);
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
+  assert.deepEqual(client.usage.map(row => row.result_kind), ['transport', 'content', 'content', 'content']);
   assert.equal(requests[2].messages.at(-2).role, 'assistant');
   assert.equal(requests[2].messages.at(-2).content, 'bad JSON');
   assert.equal(client.usage[0].causes[0].code, 'ECONNRESET');
@@ -183,7 +184,7 @@ for (const [status, detail, backupEndpoint] of [
     assert.deepEqual(manifest.attempts.editor.map(x => [x.attempt, x.route]), [[1, 'primary'], [2, 'backup']]);
     assert.deepEqual(manifest.attempts.writer.map(x => [x.attempt, x.route]), [[1, 'backup']]);
     assert.deepEqual(manifest.attempts.reviewer.map(x => [x.attempt, x.route]), [[1, 'backup']]);
-    assert.ok(Object.values(manifest.attempts).flat().every(x => x.reserved_ms > 0 && x.reserved_ms <= (x.label === 'reviewer' ? 270000 : 240000)));
+    assert.ok(Object.values(manifest.attempts).flat().every(x => x.reserved_ms > 0 && x.reserved_ms <= (x.label === 'reviewer' ? 360000 : 300000)));
     assert.equal(result.items.length, items.length);
   });
 }
@@ -229,13 +230,12 @@ test('all primary HTTP failures can switch, while permanent backup HTTP errors f
   }
 });
 
-test('network, timeout, stream and invalid or incomplete JSON failures switch before content validation', async () => {
+test('incomplete responses switch while malformed complete content is repaired on the current route', async () => {
   const failures = [
     async () => { throw new TypeError('network unavailable'); },
     async (url, { signal }) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
     async () => new Response('data: {"error":{"message":"channel failed"}}\n\n', { headers: { 'content-type': 'text/event-stream' } }),
     async () => response({ ok: true }, { done: false }),
-    async () => response('{"ok":'),
     async () => new Response('{invalid envelope', { headers: { 'content-type': 'application/json' } })
   ];
   for (const failure of failures) {
@@ -250,6 +250,12 @@ test('network, timeout, stream and invalid or incomplete JSON failures switch be
     assert.equal(client.usage.at(-1).repairs, 0);
     assert.equal(validations, 1);
   }
+  const routes = [];
+  const client = createLlmClient({ endpoint: 'https://primary.example.com', apiKey: 'fixture-primary', fallbackEndpoint: 'https://backup.example.com',
+    fallbackApiKey: 'fixture-backup', retryDelays: [0], fetchImpl: async url => { routes.push(url); return routes.length === 1 ? response('{"ok":') : response({ ok: true }); } });
+  assert.deepEqual(await client.call('s', 'u'), { ok: true });
+  assert.deepEqual(routes, ['https://primary.example.com', 'https://primary.example.com']);
+  assert.deepEqual(client.usage.map(row => row.result_kind), ['content', 'content']);
 });
 
 test('both keys are fully redacted even when either key is a prefix of the other', async t => {
@@ -266,13 +272,13 @@ test('both keys are fully redacted even when either key is a prefix of the other
         res.headers.set('x-request-id', fallbackApiKey); return res;
       } });
     await assert.rejects(client.call('s', 'u'), error => !error.message.includes('fixture-secret'));
-    assert.equal(calls, 3);
+    assert.equal(calls, 4);
     const files = [];
     for (const folder of [diagnosticsDir, cacheDir]) for (const name of await fs.readdir(folder)) files.push(await fs.readFile(path.join(folder, name), 'utf8'));
     const all = JSON.stringify([files, client.usage, events, ledgerEvents]);
     assert.ok(!all.includes(apiKey)); assert.ok(!all.includes(fallbackApiKey));
     assert.ok(!all.includes('[REDACTED]-long')); assert.match(all, /REDACTED/);
-    assert.deepEqual(client.usage.map(x => x.route), ['primary', 'backup', 'backup']);
+    assert.deepEqual(client.usage.map(x => x.route), ['primary', 'backup', 'backup', 'backup']);
   }
 });
 
@@ -287,7 +293,7 @@ test('absent, incomplete or identical fallback preserves permanent primary fast 
   }
 });
 
-test('primary and backup failures share the hard three-request limit and cross-run attempts', async () => {
+test('primary and backup stop after exhausting the transport allowance or the recovered content allowance', async () => {
   for (const previousAttempts of [0, 2, 3]) {
     const routes = [], attempts = [];
     const client = createLlmClient({ endpoint: 'https://primary.example.com', apiKey: 'fixture-primary',
@@ -296,9 +302,10 @@ test('primary and backup failures share the hard three-request limit and cross-r
         recordAttempt: async (label, event) => attempts.push(event.attempt), recordOutcome: async () => {}, recordDelay: async () => {} },
       fetchImpl: async url => { routes.push(url); return new Response('origin timed out', { status: 522 }); } });
     await assert.rejects(client.call('s', 'u', { label: 'editor' }), /522|stage request budget exhausted/);
-    assert.equal(routes.length, 3 - previousAttempts);
-    assert.deepEqual(attempts, Array.from({ length: 3 - previousAttempts }, (_, i) => previousAttempts + i + 1));
-    assert.deepEqual(routes, ['https://primary.example.com', 'https://backup.example.com', 'https://backup.example.com'].slice(0, 3 - previousAttempts));
+    const expected = previousAttempts === 3 ? 0 : 3;
+    assert.equal(routes.length, expected);
+    assert.deepEqual(attempts, Array.from({ length: expected }, (_, i) => previousAttempts + i + 1));
+    assert.deepEqual(routes, ['https://primary.example.com', 'https://backup.example.com', 'https://backup.example.com'].slice(0, expected));
   }
 });
 
@@ -387,9 +394,9 @@ test('first response wait may exceed stream idle limit without being aborted', a
   assert.ok(client.usage[0].first_byte_ms >= 15);
 });
 
-test('idle after an SSE byte is aborted and recorded independently from first response', async () => {
+test('idle after SSE content is aborted and recorded independently from first response', async () => {
   const client = createLlmClient({ endpoint: 'https://example.com', apiKey: 'test', firstByteMs: 200, idleMs: 5, retryDelays: [], fetchImpl: async (url, { signal }) => new Response(new ReadableStream({ start(controller) {
-    controller.enqueue(new TextEncoder().encode(': heartbeat\n\n'));
+    controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"{"}}]}\n\n'));
     signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
   } }), { headers: { 'content-type': 'text/event-stream' } }) });
   await assert.rejects(client.call('s', 'u'), /stream idle timeout/);
@@ -415,7 +422,91 @@ test('incomplete streams never enter content repair or accept partial JSON', asy
   assert.equal(calls, 3); assert.equal(repairs, 0);
 });
 
-test('caller retry settings cannot raise the hard three-request stage limit', async () => {
+test('heartbeat and reasoning SSE messages cannot keep a primary stream alive without answer content', async () => {
+  const routes = [];
+  const primary = 'https://primary.invalid', backup = 'https://backup.invalid';
+  const client = createLlmClient({ endpoint: primary, apiKey: 'fixture-primary', fallbackEndpoint: backup, fallbackApiKey: 'fixture-backup',
+    firstByteMs: 30, idleMs: 10, sleep: async () => {}, fetchImpl: async (route, { signal }) => {
+      routes.push(route);
+      if (route === backup) return response({ ok: true });
+      return new Response(new ReadableStream({ start(controller) {
+        const beat = () => controller.enqueue(new TextEncoder().encode(': heartbeat\n\ndata: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}\n\n'));
+        beat();
+        const timer = setInterval(beat, 3);
+        signal.addEventListener('abort', () => { clearInterval(timer); controller.error(signal.reason); }, { once: true });
+      } }), { headers: { 'content-type': 'text/event-stream' } });
+    } });
+  assert.deepEqual(await client.call('s', 'u'), { ok: true });
+  assert.deepEqual(routes, [primary, backup]);
+  assert.equal(client.usage[0].result_kind, 'transport');
+  assert.match(client.usage[0].error, /first content timeout/);
+  assert.notEqual(client.usage[0].first_byte_ms, null);
+  assert.equal(client.usage[0].first_content_ms, null);
+});
+
+test('temporary 429 and 503 leave all three content chances available, while quota exhaustion is permanent', async () => {
+  const primary = 'https://primary.invalid', backup = 'https://backup.invalid';
+  const routes = [], pauses = [], attempts = {};
+  const client = createLlmClient({ endpoint: primary, apiKey: 'fixture-primary', fallbackEndpoint: backup, fallbackApiKey: 'fixture-backup',
+    ledger: { attempts }, sleep: async ms => pauses.push(ms), fetchImpl: async route => {
+      routes.push(route);
+      if (routes.length === 1) return new Response('rate limit quota exceeded, retry later', { status: 429, headers: { 'retry-after': '95' } });
+      if (routes.length === 2) return new Response('temporarily overloaded', { status: 503, headers: { 'retry-after': '46' } });
+      return response({ ok: routes.length === 5 });
+    } });
+  const value = await client.call('s', 'u', { label: 'writer', validate(answer) {
+    if (!answer.ok) throw new LlmError('Content validation failed');
+    return answer;
+  } });
+  assert.deepEqual(value, { ok: true });
+  assert.deepEqual(routes, [primary, backup, backup, backup, backup]);
+  assert.deepEqual(pauses, [46_000, 45_000, 45_000]);
+  assert.deepEqual(attempts.writer.map(row => row.result_kind), ['transport', 'transport', 'content', 'content', 'content']);
+  await assert.rejects(client.call('s', 'another', { label: 'writer' }), /stage request budget exhausted/);
+
+  let permanentCalls = 0;
+  const permanent = createLlmClient({ endpoint: primary, apiKey: 'fixture-primary',
+    fetchImpl: async () => { permanentCalls++; return new Response('{"error":{"code":"credit_balance_exhausted"}}', { status: 429 }); } });
+  await assert.rejects(permanent.call('s', 'u'), /credit_balance_exhausted/);
+  assert.equal(permanentCalls, 1);
+  assert.equal(permanent.usage[0].result_kind, 'permanent');
+});
+
+test('a resumed issue can use its twelfth request but cannot open a thirteenth across stages', async () => {
+  const editor = ['transport', 'transport', 'content', 'content', 'content'];
+  const calls = [];
+  const attempts = { editor: editor.map(result_kind => ({ result_kind, ms: 1 })), writer: editor.map(result_kind => ({ result_kind, ms: 1 })),
+    reviewer: [{ result_kind: 'content', ms: 1 }] };
+  const options = { endpoint: 'https://fixture.invalid', apiKey: 'fixture-model', ledger: { attempts },
+    fetchImpl: async () => { calls.push(true); return response({ status: 'pass' }); } };
+  assert.deepEqual(await createLlmClient(options).call('s', 'u', { label: 'reviewer' }), { status: 'pass' });
+  await assert.rejects(createLlmClient(options).call('s', 'u', { label: 'reviewer' }), /Issue model request budget exhausted/);
+  assert.equal(calls.length, 1);
+});
+
+test('cold automatic recovery skips known permanent routes and confirmed manual backup can spend a remaining slot', async () => {
+  const rows = ['primary', 'backup'].map(route => ({ route, result_kind: 'permanent', error: 'credit_balance_exhausted', ms: 5 }));
+  const attempts = { writer: rows }, routes = [];
+  const options = { endpoint: 'https://primary.invalid', apiKey: 'fixture-primary', fallbackEndpoint: 'https://backup.invalid', fallbackApiKey: 'fixture-backup',
+    ledger: { attempts }, fetchImpl: async route => { routes.push(route); return response({ ok: true }); } };
+  await assert.rejects(createLlmClient(options).call('s', 'u', { label: 'writer' }), /permanent provider error/);
+  await assert.rejects(createLlmClient({ ...options, initialRoute: 'backup' }).call('s', 'u', { label: 'writer' }), /permanent provider error/);
+  assert.deepEqual(routes, []);
+  assert.deepEqual(await createLlmClient({ ...options, initialRoute: 'backup', manualBackup: true }).call('s', 'u', { label: 'writer' }), { ok: true });
+  assert.deepEqual(routes, ['https://backup.invalid']);
+  assert.deepEqual(attempts.writer.map(row => row.result_kind), ['permanent', 'permanent', 'content']);
+  assert.equal(attempts.writer.at(-1).attempt, 3);
+});
+
+test('an unfinished recovered reservation is charged before allowing another route attempt', async () => {
+  const attempts = { editor: [{ result_kind: 'transport', ms: 5 }, { result_kind: 'transport', ms: 5 },
+    { request_id: 'unsettled', reserved_ms: 300_000 }] };
+  const client = createLlmClient({ endpoint: 'https://fixture.invalid', apiKey: 'fixture-model', ledger: { attempts },
+    fetchImpl: async () => assert.fail('No requests after an unsettled third transport slot') });
+  await assert.rejects(client.call('s', 'u', { label: 'editor' }), /stage request budget exhausted/);
+});
+
+test('caller retry settings cannot raise the three-content-response stage limit', async () => {
   let calls = 0;
   const client = createLlmClient({ endpoint: 'https://example.com', apiKey: 'test', retryDelays: [0, 0, 0, 0], sleep: async () => {}, fetchImpl: async () => { calls++; return new Response('overloaded', { status: 503 }); } });
   await assert.rejects(client.call('s', 'u'), /503/);
@@ -592,7 +683,7 @@ test('staged PIPELINE_UNTIL=writer freezes before reviewer and resumes only revi
       stages.push({ label: options.label, model: options.model, effort: options.effort });
       if (options.label === 'reviewer') {
         assert.equal(options.firstByteMs, 210_000);
-        assert.equal(options.totalMs, 270_000);
+        assert.equal(options.totalMs, 360_000);
         assert.equal(options.maxTokens, 24000);
       }
       if (options.label === 'editor') return options.validate({ decisions: JSON.parse(user).map(x => modelDecision(x.id)) });
@@ -644,12 +735,41 @@ test('createReviewRepair sends only touched items and blocks revising undisplaye
   const user = JSON.parse(repair.user);
   assert.deepEqual(user.items.map(it => it.id), ['1', '2', '3']);
   assert.match(user.error, /number absent/);
-  assert.deepEqual(user.previous_review, failed);
-  assert.equal(user.all_item_ids.length, 20);
+  assert.deepEqual(user.previous_review, { status: 'revise', items: [{ id: '3', summary_zh: '销售增长 99%。' }], executive_summary: failed.executive_summary });
+  assert.deepEqual(user.metadata_item_ids, { executive_summary: ['2', '1'] });
   assert.ok(user.upcoming_release_calendar);
   assert.throws(() => repair.validate({ status: 'revise', items: [{ id: '9', title_zh: 'x', summary_zh: '销售增长 5%。', impact: 'neutral' }] }), /Invalid review item reference/);
-  const emptyRepair = createReviewRepair({ status: 'pass', items: [] }, pool, draft, 'daily', x => x, { fixedEvidence: true, requireEnglish: true, issueDate: '2026-11-18' });
-  assert.equal(JSON.parse(emptyRepair.user).items.length, 0);
+  assert.throws(() => repair.validate({ status: 'pass', items: [] }), /retain revise status/);
+  assert.throws(() => repair.validate({ status: 'revise', items: [{ id: '3', impact: 'short-pos', summary_zh: '销售增长 5%。' }] }), /validated fields are locked/);
+  const fixed = repair.validate({ status: 'revise', items: [{ id: '3', summary_zh: '销售增长 5%。' }], executive_summary: draft.executive_summary });
+  assert.equal(fixed.items[0].title_zh, failed.items[0].title_zh);
+  assert.equal(fixed.items[0].impact, failed.items[0].impact);
+  assert.deepEqual(fixed.executive_summary, draft.executive_summary);
+});
+
+test('reviewer null summary placeholder preserves the verified overview, and broken metadata repair keeps good card patches', () => {
+  const pool = [sample('1', date), sample('2', date)];
+  const context = { fixedEvidence: true, requireEnglish: true, issueDate: '2026-11-18' };
+  const draft = {
+    items: pool.map(it => prepareWritingCard({ id: it.id, title_zh: '住宅研究', summary_zh: '销售增长 5%。', impact: 'neutral' }, it, context)),
+    executive_summary: { sentences: [{ text: '销售增长 5%。', text_en: 'Sales rose 5%.', item_ids: ['1'] }] }, themes: []
+  };
+  const validate = data => prepareReview(data, pool, draft, 'daily', context);
+  const revised = validate({ status: 'revise', items: [{ id: '2', impact: 'short-pos' }], executive_summary: null });
+  assert.equal(revised.status, 'revise');
+  assert.equal(revised.items[1].impact, 'short-pos');
+  assert.deepEqual(revised.executive_summary.sentences, draft.executive_summary.sentences);
+  assert.throws(() => validate({ status: 'pass', items: [{ id: '2', impact: 'short-pos' }] }), /pass must not contain revisions/);
+
+  const failed = { status: 'revise', items: [{ id: '2', impact: 'short-pos' }], executive_summary: {}, issues: [{ id: 'executive_summary', field: 'executive_summary', reason: 'Need wording repair' }] };
+  assert.throws(() => validate(failed), /Missing executive summary/);
+  const repair = createReviewRepair(failed, pool, draft, 'daily', validate, context, new LlmError('Missing executive summary'));
+  const input = JSON.parse(repair.user);
+  assert.deepEqual(input.items.map(it => it.id), ['1']);
+  assert.deepEqual(input.previous_review.items, []);
+  const corrected = repair.validate({ status: 'revise', executive_summary: draft.executive_summary });
+  assert.equal(corrected.items[1].impact, 'short-pos');
+  assert.deepEqual(corrected.executive_summary.sentences, draft.executive_summary.sentences);
 });
 
 test('weekly buildReviewDraft maps evidence_id to short batch IDs that prepareReview accepts', () => {
@@ -803,7 +923,7 @@ test('three pipeline processes inherit backup via GITHUB_ENV and preserve editor
   assert.deepEqual(Object.fromEntries(Object.entries(frozen.attempts).map(([stage, attempts]) => [stage, attempts.map(x => x.route)])),
     { editor: ['primary', 'backup'], writer: ['backup'], reviewer: ['backup'] });
   assert.equal(frozen.attempts.editor[0].retry_delay_ms, undefined);
-  assert.equal(frozen.attempts.reviewer[0].reserved_ms, 270_000);
+  assert.equal(frozen.attempts.reviewer[0].reserved_ms, 360_000);
   const { payload } = JSON.parse(await fs.readFile(path.join(ready.issue_dir, 'ready.json')));
   assert(payload._diagnostics.timings.editor_finished_at <= payload._diagnostics.timings.writer_started_at);
   const fresh = await run('editor', { NEWS_STATE_DIR: path.join(root, 'fresh-state'), GITHUB_ENV: path.join(root, 'fresh-github.env') });

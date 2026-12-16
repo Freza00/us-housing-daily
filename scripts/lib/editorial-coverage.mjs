@@ -17,11 +17,17 @@ export function sourceHealth(row, source = {}, funnel, now = row.checked_at) {
     reasons.add('pagination_error');
     for (const err of row.pagination_errors) if (err?.code) reasons.add(err.code);
   }
+  if (row.page_limit > 1 && row.coverage_basis === 'unverified') {
+    reasons.add('pagination_coverage_unverified');
+    if (row.stop_reason) reasons.add(row.stop_reason);
+  }
   if (row.canary_error) {
     reasons.add('canary_failed');
     if (row.canary_error.code) reasons.add(row.canary_error.code);
   }
+  if (row.article_errors?.some(err => err.code && err.code !== 'insufficient_evidence')) reasons.add('article_fetch_error');
   if (row.stop_reason === 'access_blocked') reasons.add('access_blocked');
+  if (row.stop_reason === 'partial_listing') reasons.add('partial_listing');
   if (allUndated(row)) reasons.add('undated_all');
   if (row.mode === 'discovery_only') reasons.add('discovery_only');
   if (row.mode === 'restricted' || row.access_limited > 0) reasons.add('access_limited');

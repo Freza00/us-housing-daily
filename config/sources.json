@@ -15,7 +15,7 @@
       "region": "national",
       "family": "housingwire",
       "frequency": "high",
-      "rss_max_pages": 3
+      "rss_max_pages": 12
     },
     {
       "id": "inman",
@@ -427,7 +427,7 @@
       "weight": 6,
       "region": "national",
       "family": "rebusiness-online",
-      "rss_max_pages": 3
+      "rss_max_pages": 12
     },
     {
       "id": "nrhc",
@@ -1231,6 +1231,37 @@
       "max_articles": 18
     },
     {
+      "id": "cotality-single-family-rent",
+      "name": "Cotality Single-Family Rent Index",
+      "url": "https://www.cotality.com/newsroom",
+      "alternates": ["https://www.cotality.com/press-releases"],
+      "include": "/press-releases/[^/?]*(?:single-family-rent|rent-prices)[^/?]*$",
+      "type": "html",
+      "family": "cotality",
+      "tier": "B",
+      "weight": 9,
+      "tags": ["btr-sfr", "data", "trend"],
+      "region": "national",
+      "is_research": true,
+      "frequency": "low",
+      "max_articles": 6
+    },
+    {
+      "id": "pgim-real-estate-press",
+      "name": "PGIM Real Estate Press Releases",
+      "url": "https://www.pgim.com/us/en/institutional/about/newsroom",
+      "include": "/about/newsroom/press-releases/[^/?]*(?:real-estate|multifamily|rent|land-banking|senior-housing|manufactured-housing)[^/?]*$",
+      "listing_content_start": "<h3>FEATURED NEWS</h3>",
+      "type": "html",
+      "family": "pgim",
+      "tier": "B",
+      "weight": 8,
+      "tags": ["mixed-asset", "institutional", "deals"],
+      "region": "national",
+      "frequency": "low",
+      "max_articles": 6
+    },
+    {
       "id": "ice-research",
       "name": "ICE Mortgage Monitor",
       "url": "https://mortgagetech.ice.com/resources/data-reports",
@@ -1301,7 +1332,25 @@
       ],
       "region": "national",
       "is_research": true,
-      "max_articles": 18
+      "max_articles": 18,
+      "mode": "restricted"
+    },
+    {
+      "id": "florida-realtors-market",
+      "name": "Florida Realtors Housing Market Reports",
+      "url": "https://www.floridarealtors.org/newsroom/market-data",
+      "include": "/sites/default/files/20[0-9]{2}-[0-9]{2}/[a-z]+-20[0-9]{2}-Fla-single-family-summary[.]pdf$",
+      "type": "html",
+      "family": "florida-realtors",
+      "tier": "B",
+      "weight": 9,
+      "tags": ["housing", "data", "trend"],
+      "region": "florida",
+      "is_research": true,
+      "frequency": "low",
+      "discovery_order": "newest_first",
+      "pdf_declared_release_date": true,
+      "max_articles": 6
     },
     {
       "id": "costar-research",

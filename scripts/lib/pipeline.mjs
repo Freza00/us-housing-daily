@@ -6,15 +6,17 @@ import { shouldRun, buildWindow, coverageGaps, canAttemptRecoverySchedule, recov
 import { beijingDateStr } from './dates.mjs';
 import { createCollector, hasPublicationEvidence } from './sources.mjs';
 import { DAILY_BACKLOG_MAX_AGE_MS, sourceLower, stageCapture, mergeCheckpoints, finishCapture, stageSupplement, mergeRawItems, materialFingerprint, uniqueSourceHealth, captureCounts } from './collection-checkpoint.mjs';
-import { createLlmClient, ISSUE_MODEL_BUDGET_MS, LlmError } from './llm-client.mjs';
+import { createLlmClient, ISSUE_MODEL_BUDGET_MS, LlmError, modelBudgetState, modelRequestTimeout } from './llm-client.mjs';
 import { SECTIONS, dedupe, itemId } from './news-core.mjs';
-import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, RATE_LEAD_MAX_AGE_MS, isFreshLeadRate, isBenchmarkRateStory, isMortgageRateStory, isObservedUsRateSentence, isQualifiedLeadRateStory, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, selectItems, writingSystem, dailyWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
+import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, RATE_LEAD_MAX_AGE_MS, isFreshLeadRate, isBenchmarkRateStory, isMortgageRateStory, isObservedUsRateSentence, isQualifiedLeadRateStory, compareLeadRates, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, selectItems, writingSystem, dailyWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
 import { assembleDailyEdition, isDailyUSStory, DAILY_WRITING_LIMIT, DAILY_WRITING_POLICY, LEGACY_DAILY_WRITING_POLICY, MANDATORY_LEAD_RATE_DATE } from './daily-edition.mjs';
 import { createModelBatch } from './model-references.mjs';
-import { EDITORIAL_PROTOCOL, freezeEditorEvidence, bindEditorialEvidence, editorEvidenceReferences, contradictsUsScope, FOREIGN_SCOPE_RE } from './editor-evidence.mjs';
+import { EDITORIAL_PROTOCOL, freezeEditorEvidence, bindEditorialEvidence, editorEvidenceBody, editorEvidenceReferences, contradictsUsScope, FOREIGN_SCOPE_RE } from './editor-evidence.mjs';
 import { editorialCoverage, coverageDates, requiredSourceProblem, sourceHealth, sourceHealthSummary } from './editorial-coverage.mjs';
 import { validArchive, periodKey, validateIssue, assertExpectedIssue, assertDailyLeadRate } from './issue-contract.mjs';
-import { openIssueStore, ruleDigest, revisionSeed, readJson, readDerivedJson, writeJson, loadWindowSnapshots } from './issue-store.mjs';
+import { openIssueStore, ruleDigest, revisionSeed, readJson, readDerivedJson, writeJson, loadWindowSnapshots, loadRecentDailyCoverage } from './issue-store.mjs';
+import { DAILY_FACT_POLICY, applyDailyReportFacts, filterDailyReportCandidates } from './daily-report-facts.mjs';
+import { freezeMarket } from './market-snapshot.mjs';
 import { usHolidaysInWindow } from './release-calendar.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -182,7 +184,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
   };
   const ready = store && await store.get('ready');
   if (ready) {
-    validateIssue(ready.payload, { kind, upper: window.upper, period: label });
+    validateIssue(ready.payload, { kind, upper: window.upper, period: label, frozenMarket: ready.snapshot?.market, frozenDailyFacts: ready.snapshot });
     if (!until || until === 'reviewer' || until === 'ready') warnReview(ready.payload._diagnostics?.review);
     if (until) return boundary('ready');
     return materializeIssue(ready, { root, outDir, dataDir, stateDir, env, now, dry, replay });
@@ -191,14 +193,16 @@ export async function runPipeline(kind = 'daily', options = {}) {
   const base = frozen?.base || { archive_sha256: existing ? fingerprint(existing) : null, latest_sha256: latest ? fingerprint(latest) : null, producer_commit: env.GITHUB_SHA || null };
   const dailyPool = kind === 'daily' && !dry;
   const editorialProtocol = frozen?.snapshot?.editorial_protocol || EDITORIAL_PROTOCOL;
-  const editorSystem = editorInstructions(tagConfig, { usOnly: dailyPool, evidenceRefs: dailyPool, editorialProtocol });
+  const dailyFactPolicy = dailyPool ? (frozen ? frozen.snapshot.daily_fact_policy : DAILY_FACT_POLICY) : undefined;
+  if (dailyFactPolicy !== undefined && (dailyFactPolicy !== DAILY_FACT_POLICY || frozen && !Array.isArray(frozen.snapshot.recent_coverage))) throw new Error('Invalid frozen daily report fact policy');
+  const editorSystem = editorInstructions(tagConfig, { usOnly: dailyPool, evidenceRefs: dailyPool, editorialProtocol, dailyFactPolicy });
   const writingContext = { requireEnglish: true, requireEvidenceIds: !dailyPool, fixedEvidence: dailyPool, ...(kind === 'daily' ? { issueDate: label, strictOutlookDates: true } : {}) };
   const decisionContext = { scriptRouting: true, requireMarketScope: dailyPool, evidenceRefs: dailyPool, editorialProtocol };
   const runStartedAt = frozen?.run_started_at || store?.manifest.created_at || Date.now();
   const rawSeen = await readJson(path.join(stateDir, 'seen.json'), []);
   let seen = (Array.isArray(rawSeen) ? rawSeen : []).filter(x => x.shown_date !== window.date);
   let allItems = [], health = [], snapshots = [], inputProvenance = 'live', collector;
-  let normalized, eligibility, prepared, candidates, snapshot;
+  let normalized, eligibility, prepared, candidates, snapshot, market, replayCoverage, legacyReplayCoverage;
   let fallbackRateId = frozen?.snapshot?.fallback_rate_id || null;
   let fallbackRateIds = new Set(frozen?.snapshot?.fallback_rate_ids || (fallbackRateId ? [fallbackRateId] : []));
   let collectionFinishedAt = frozen?.collection_finished_at || Date.now();
@@ -213,6 +217,17 @@ export async function runPipeline(kind = 'daily', options = {}) {
   if (replay) {
     const saved = await readJson(env.REPLAY_SNAPSHOT, null);
     if (!saved || !Array.isArray(saved.items)) throw new Error('Invalid replay snapshot');
+    if (dailyFactPolicy && saved.kind === 'daily' && saved.window?.upper === window.upper) {
+      const validReplayWindow = saved.window.date === label && Number.isFinite(saved.window.lower) && saved.window.lower < window.upper;
+      if (validReplayWindow) window = saved.window;
+      if (saved.daily_fact_policy !== undefined) {
+        if (saved.daily_fact_policy !== DAILY_FACT_POLICY || !Array.isArray(saved.recent_coverage) || !validReplayWindow) throw new Error('Invalid replay daily report fact policy');
+        replayCoverage = saved.recent_coverage;
+      } else if (Array.isArray(saved.recent_coverage)) {
+        legacyReplayCoverage = saved.recent_coverage;
+      }
+    }
+    market = saved.market;
     allItems = saved.items; health = saved.source_health || []; inputProvenance = saved.provenance || 'snapshot';
     seen = saved.initial_seen || seen;
     snapshots = saved.coverage_snapshots || (saved.window ? [saved] : []);
@@ -261,7 +276,8 @@ export async function runPipeline(kind = 'daily', options = {}) {
       source_family: it.source_family || src?.family || it.source_id,
       ...(src?.mode ? { mode: src.mode } : {}),
       ...(it.rate_benchmark || src?.rate_benchmark ? { rate_benchmark: true } : {}),
-      ...(kind === 'daily' && it.published_at < window.lower ? { late_discovery: true } : {})
+      ...(kind === 'daily' && ['archive', 'normalized'].includes(it.rate_fallback_origin) ? { late_discovery: false }
+        : kind === 'daily' && it.published_at < window.lower ? { late_discovery: true } : {})
     };
   });
   const legacySnapshots = [];
@@ -273,9 +289,20 @@ export async function runPipeline(kind = 'daily', options = {}) {
       if (saved?.provenance === 'live' && saved.window?.upper <= window.upper) legacySnapshots.push(saved);
     }
   }
-  const qualify = (items, deferEvidence = false) => kind === 'daily'
-    ? dailyPublicationEligibility(items, window, deferEvidence ? legacySnapshots : [], { deferEvidence })
-    : periodicPublicationEligibility(items, window, { deferEvidence });
+  const qualify = (items, deferEvidence = false) => {
+    if (kind !== 'daily') return periodicPublicationEligibility(items, window, { deferEvidence });
+    const result = dailyPublicationEligibility(items, window, deferEvidence ? legacySnapshots : [], { deferEvidence });
+    if (replay && result.excluded.length) {
+      const fallback = items.filter(item => (item.rate_fallback_origin === 'normalized' || item.rate_fallback_origin === 'archive' && isBenchmarkRateStory(item))
+        && isQualifiedLeadRateStory(item, { upper: window.upper }) && hasPublicationEvidence(item));
+      const expired = new Set(result.excluded.filter(row => row.reason === 'backlog_expired').map(row => row.id));
+      const rates = fallback.filter(item => expired.has(item.id));
+      result.eligible.push(...rates);
+      const restored = new Set(rates.map(item => item.id));
+      result.excluded = result.excluded.filter(row => !restored.has(row.id));
+    }
+    return result;
+  };
   eligibility = qualify(normalized, true);
   let archivedRatesResult = null;
   const rateFallbackAudit = { admitted: [], skipped_archives: [], rejected: [] };
@@ -313,8 +340,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
       if (!isQualifiedLeadRateStory(it, { upper: window.upper })) return false;
       return !checkEvidence || hasPublicationEvidence(it);
     })
-    .sort((a, b) => (isBenchmarkRateStory(b) ? 1 : 0) - (isBenchmarkRateStory(a) ? 1 : 0)
-      || b.published_at - a.published_at
+    .sort((a, b) => compareLeadRates(a, b, { lower: window.lower, protocol: editorialProtocol })
       || evidenceRank(b) - evidenceRank(a)
       || a.id.localeCompare(b.id));
   const admitFallbackEligible = (rate, { reserveOnly = false, reason }) => {
@@ -534,6 +560,24 @@ export async function runPipeline(kind = 'daily', options = {}) {
       }
     }
   }
+  let recentCoverage = [];
+  if (dailyPool) candidates = candidates.map(item => freezeEditorEvidence(item, { protocol: editorialProtocol }));
+  if (dailyFactPolicy) {
+    candidates = candidates.map(item => fallbackRateIds.has(item.id) && !item.rate_fallback_origin && item.published_at < window.lower
+      && isQualifiedLeadRateStory(item, { upper: window.upper })
+      ? { ...item, rate_fallback_origin: 'normalized', late_discovery: false } : item);
+    recentCoverage = replayCoverage ?? await loadRecentDailyCoverage(dataDir, window, legacyReplayCoverage);
+    candidates = candidates.filter(item => {
+      const repeated = repeatedEmploymentReport(item, recentCoverage);
+      if (!repeated || editorEvidenceReferences(item, editorialProtocol).some(({ text }) =>
+        !repeatedEmploymentReport({ ...item, novelty_evidence: text }, recentCoverage))) return true;
+      eligibility.excluded.push(repeated);
+      return false;
+    });
+    const { items, excluded } = filterDailyReportCandidates(candidates, recentCoverage);
+    candidates = items;
+    eligibility.excluded.push(...excluded);
+  }
   const candidateIds = new Set(candidates.map(it => it.id));
   fallbackRateIds = new Set([...fallbackRateIds].filter(id => candidateIds.has(id)));
   if (fallbackRateId && !candidateIds.has(fallbackRateId)) fallbackRateId = [...fallbackRateIds][0] || null;
@@ -546,9 +590,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
     ...(fallbackRateId ? { fallback_rate_id: fallbackRateId } : {}),
     ...(kind === 'daily' ? { sectors: sectorCounts } : {}) };
   if (collector) await writeJson(path.join(stateDir, 'source-cache.json'), collector.cache);
-  if (dailyPool) candidates = candidates.map(freezeEditorEvidence);
-  const recentCoverage = [];
-  if (kind === 'daily') for (const date of coverageDates(label).slice(1)) {
+  if (kind === 'daily' && !dailyFactPolicy) for (const date of coverageDates(label).slice(1)) {
     const issue = await readDerivedJson(path.join(dataDir, date + '.json'), null);
     if (issue?.date === date && Array.isArray(issue.items)) for (const item of issue.items) {
       if (!item || typeof item !== 'object') continue;
@@ -558,9 +600,15 @@ export async function runPipeline(kind = 'daily', options = {}) {
         ...(reportKey ? { report_key: reportKey, report_evidence: String(item.description || '').slice(0, 1800) } : {}) });
     }
   }
+  // Freeze observations before editorial selection. Replays and cold retries never consult the live calendar.
+  if (dailyPool && !replay && (options.marketProvider || (!options.collector && !env.PUBLISH_NOW))) {
+    const provider = options.marketProvider || await import('./market-calendar.mjs');
+    market = await freezeMarket({ window, previous: latest, collect: provider.collectMarketCalendar, outlook: provider.marketOutlook });
+  }
   const hasRateFallbackAudit = rateFallbackAudit.admitted.length || rateFallbackAudit.skipped_archives.length || rateFallbackAudit.rejected.length;
-  snapshot = { schema_version: 2, provenance: inputProvenance, generated_at: now.getTime(), kind, window, items: candidates, candidate_preparation: candidatePreparation,
-    ...(kind === 'daily' ? { recent_coverage: recentCoverage.slice(0, 80), live_window_families: liveWindowFamilies,
+  snapshot = { schema_version: 2, ...(market ? { market } : {}), provenance: inputProvenance, generated_at: now.getTime(), kind, window, items: candidates, candidate_preparation: candidatePreparation,
+    ...(kind === 'daily' ? { recent_coverage: dailyFactPolicy ? recentCoverage : recentCoverage.slice(0, 80), live_window_families: liveWindowFamilies,
+      ...(dailyFactPolicy ? { daily_fact_policy: dailyFactPolicy } : {}),
       ...(fallbackRateId ? { fallback_rate_id: fallbackRateId } : {}),
       ...(fallbackRateIds.size ? { fallback_rate_ids: [...fallbackRateIds] } : {}),
       ...(hasRateFallbackAudit ? { rate_fallback_audit: rateFallbackAudit } : {}),
@@ -571,26 +619,34 @@ export async function runPipeline(kind = 'daily', options = {}) {
   collectionFinishedAt = Date.now();
   if (store) await store.put('prepared', { snapshot, normalized, checkpoint, base, eligible_count: prepared.eligible_count, collection_finished_at: collectionFinishedAt, run_started_at: runStartedAt });
   }
+  if (dailyPool) {
+    writingContext.recentReports = snapshot.recent_coverage || [];
+    if (dailyFactPolicy) {
+      writingContext.dailyFactPolicy = dailyFactPolicy;
+      decisionContext.dailyFactPolicy = dailyFactPolicy;
+      decisionContext.recentReports = writingContext.recentReports;
+    }
+  }
+  if (snapshot.market) writingContext.fixedOutlook = snapshot.market.fixedOutlook;
   if (until === 'prepared') return boundary('prepared');
   await options.onCheckpoint?.('prepared', store);
   const targetDeadline = Number(env.PUBLICATION_DEADLINE_MS);
-  const spentModelTime = () => Object.values(store?.manifest.attempts || {}).flat()
-    .reduce((sum, event) => sum + (event.ms ?? event.reserved_ms ?? 240000) + (event.retry_delay_ms || 0), 0);
-  const spentMs = spentModelTime(), nowMs = Date.now();
-  const stopMs = Number(env.LLM_JOB_STOP_MS);
-  const jobStopMs = Number.isFinite(stopMs) && stopMs > 0 ? stopMs : 0;
-  const remainingBeforeReserve = targetDeadline - nowMs - 180000;
-  const budgetMs = Math.min(ISSUE_MODEL_BUDGET_MS,
-    remainingBeforeReserve > 0 ? spentMs + remainingBeforeReserve : Infinity,
-    jobStopMs ? spentMs + Math.max(0, jobStopMs - nowMs) : Infinity);
+  const modelBudget = label => modelBudgetState(store?.manifest.attempts, label);
+  const budgetUnknown = Boolean(store?.manifest.budget_unknown?.length);
+  const startMs = Number(env.LLM_JOB_STARTED_AT_MS), stopMs = Number(env.LLM_JOB_STOP_MS);
+  const jobStartedAt = Number.isFinite(startMs) && startMs > 0 ? startMs : Date.now();
+  const jobStopMs = Number.isFinite(stopMs) && stopMs > 0 ? stopMs : Infinity;
+  const deliveryStopMs = targetDeadline >= jobStartedAt ? targetDeadline - 300_000 : Infinity;
+  const modelDeadlineMs = Math.min(jobStopMs, deliveryStopMs);
   const fallbackApiKey = env.LLM_BACKUP_API_KEY?.trim();
   const fallbackEndpoint = env.LLM_BACKUP_ENDPOINT || 'https://api.openai.com/v1/chat/completions';
-  const client = options.client || createLlmClient({ ...options.llmOptions, endpoint: env.LLM_ENDPOINT, apiKey: env.LLM_API_KEY, model, budgetMs,
-    deadlineMs: nowMs + Math.max(0, budgetMs - spentMs), cacheDir: path.join(stateDir, 'llm-cache'),
+  const client = options.client || createLlmClient({ ...options.llmOptions, endpoint: env.LLM_ENDPOINT, apiKey: env.LLM_API_KEY, model,
+    deadlineMs: modelDeadlineMs, cacheDir: path.join(stateDir, 'llm-cache'),
     ...(fallbackApiKey ? { fallbackEndpoint, fallbackApiKey } : {}),
     initialRoute: env.LLM_ACTIVE_ROUTE === 'backup' ? 'backup' : 'primary',
+    manualBackup: env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.LLM_MANUAL_BACKUP === '1',
     onSwitchToBackup: env.GITHUB_ENV ? () => fs.appendFile(env.GITHUB_ENV, 'LLM_ACTIVE_ROUTE=backup\n') : undefined,
-    diagnosticsDir: path.join(stateDir, 'llm-diagnostics'), onEvent: event => console.log('LLM ' + JSON.stringify(event)), ledger: store && { attempts: store.manifest.attempts, spentMs, blockedStages: store.manifest.budget_unknown || [], recordAttempt: store.recordAttempt, recordOutcome: store.recordOutcome, recordDelay: store.recordDelay } });
+    diagnosticsDir: path.join(stateDir, 'llm-diagnostics'), onEvent: event => console.log('LLM ' + JSON.stringify(event)), ledger: store && { attempts: store.manifest.attempts, blockedStages: store.manifest.budget_unknown || [], recordAttempt: store.recordAttempt, recordOutcome: store.recordOutcome, recordDelay: store.recordDelay } });
   const editorBatch = createModelBatch(candidates);
   let decisions = store && await store.get('editor');
   if (dry) decisions = dryDecisions(candidates);
@@ -602,8 +658,10 @@ export async function runPipeline(kind = 'daily', options = {}) {
       const mapped = context.cacheHit ? data : editorBatch.decisions(validateDecisions(prepareModelDecisions(data, editorBatch.items, tagConfig, decisionContext), editorBatch.items, tagConfig, decisionContext));
       return validateDecisions(mapped, candidates, tagConfig, decisionContext);
     };
-    const recentCoverage = snapshot.recent_coverage?.length
-      ? '\n以下是冻结的近期已刊事件台账，不是新稿。历史已刊条目没有本批编号；与历史台账同一事件且无新增事实时直接设 keep:false、duplicate_of:null。duplicate_of 只能指向本批候选短编号 "1" 至 "' + editorBatch.items.length + '" 或 null，不能引用历史条目。候选与已刊属于同一事件时，只有独立新增事实或实质后续行动才可 keep=true，并在 reason 明确新增；更换来源、重复声明或立场重述均不另占条数。同一统计月的通用 Jobs/Employment Report 已刊时，仅有新的就业数据才保留，并输出 novelty_evidence 为当前输入中包含新增数据的逐字原句（20至500字符），否则 keep=false。新数据必须进入成品摘要，不能仅在内部 reason 提及。\n' + JSON.stringify(snapshot.recent_coverage.map(row => Object.fromEntries(['date', 'title', 'published_at', 'summary_zh', 'report_key', 'report_evidence'].filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]])))) : '';
+    // Keep the model's history excerpt bounded. The rules use the entire frozen ledger.
+    const recentForModel = snapshot.recent_coverage?.filter(row => !fallbackRateIds.has(row.id)).slice(0, 80);
+    const recentCoverage = recentForModel?.length
+      ? '\n以下是冻结的近期已刊事件台账，不是新稿。历史已刊条目没有本批编号；与历史台账同一事件且无新增事实时直接设 keep:false、duplicate_of:null。duplicate_of 只能指向本批候选短编号 "1" 至 "' + editorBatch.items.length + '" 或 null，不能引用历史条目。候选与已刊属于同一事件时，只有独立新增事实或实质后续行动才可 keep=true，并在 reason 明确新增；更换来源、重复声明或立场重述均不另占条数。同一统计月的通用 Jobs/Employment Report 已刊时，仅有新的就业数据才保留，并输出 novelty_evidence 为当前输入中包含新增数据的逐字原句（20至500字符），否则 keep=false。新数据必须进入成品摘要，不能仅在内部 reason 提及。\n' + JSON.stringify(recentForModel.map(row => Object.fromEntries(['date', 'title', 'published_at', 'summary_zh', 'report_key', 'report_evidence'].filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]])))) : '';
     decisions = (await client.call(editorSystem + recentCoverage, candidatePrompt(editorBatch.items, decisionContext), { model, effort: editorEffort, label: 'editor', maxTokens: 16000,
       validate, repair: () => completeDecisions && createDecisionRepair(completeDecisions, editorBatch.items, tagConfig, validate, decisionContext) })).decisions;
     if (store) await store.put('editor', decisions);
@@ -612,9 +670,9 @@ export async function runPipeline(kind = 'daily', options = {}) {
   await options.onCheckpoint?.('editor', store);
   let ratePin = null;
   const marketExclusions = new Set();
-  const reportExclusions = [];
+  const reportExclusions = dailyFactPolicy ? snapshot.publication_exclusions.filter(row =>
+    ['covered_report_facts', 'covered_employment_release_without_new_data'].includes(row.reason)) : [];
   const marketExclusionReasons = new Map();
-  if (dailyPool) writingContext.recentReports = snapshot.recent_coverage || [];
   if (dailyPool) {
     const source = new Map(candidates.map(item => [item.id, item]));
     decisions = decisions.map(row => {
@@ -632,12 +690,17 @@ export async function runPipeline(kind = 'daily', options = {}) {
       }
       return row;
     });
+    if (dailyFactPolicy) {
+      const evaluated = applyDailyReportFacts(candidates, decisions, writingContext.recentReports);
+      decisions = evaluated.decisions;
+      reportExclusions.push(...evaluated.exclusions);
+    }
     const byCandidateId = new Map(candidates.map(item => [item.id, item]));
     const nationalRow = row => (row.section || 'national') === 'national';
     const NON_US_REASON_RE = /\b(?:non[-\s]?us|overseas|foreign|international|non[-\s]?american)\b|海外|非美国|境外/i;
     const reboundBenchmarkDecision = (rateRow, rateItem) => {
       const protocol = rateItem.editorial_protocol || editorialProtocol;
-      const windowDesc = String(rateItem.description || '').slice(0, rateItem.is_research ? 1200 : 1000);
+      const windowDesc = editorEvidenceBody(rateItem, protocol);
       if (!isQualifiedLeadRateStory(rateItem, { upper: window.upper })) {
         throw new LlmError('Pinned rate item failed US observed rate qualification: ' + rateItem.id);
       }
@@ -649,14 +712,14 @@ export async function runPipeline(kind = 'daily', options = {}) {
       }
       const refs = editorEvidenceReferences(rateItem, protocol);
       const hasBodyRefs = refs.some(ref => ref.id !== 'title');
-      const isBoundUsRateRef = ref => isObservedUsRateSentence(ref.text, { benchmark: false });
+      const isBoundUsRateRef = ref => isObservedUsRateSentence(ref.text, { benchmark: false, protocol });
       const usRef = refs.find(ref => ref.id !== 'title' && isBoundUsRateRef(ref))
         || (!hasBodyRefs ? refs.find(ref => isBoundUsRateRef(ref)) : null);
       if (!isBenchmarkRateStory(rateItem) && !usRef) {
         throw new LlmError('Non-benchmark rate fallback lacks same-sentence US observed rate evidence: ' + rateItem.id);
       }
       const benchRef = isBenchmarkRateStory(rateItem)
-        ? (refs.find(ref => ref.id !== 'title' && isObservedUsRateSentence(ref.text, { benchmark: true }))
+        ? (refs.find(ref => ref.id !== 'title' && isObservedUsRateSentence(ref.text, { benchmark: true, protocol }))
           || refs.find(ref => ref.id === 'body-1'))
         : null;
       const refId = usRef?.id || benchRef?.id || 'title';
@@ -679,7 +742,18 @@ export async function runPipeline(kind = 'daily', options = {}) {
       return row.keep && !row.duplicate_of && row.importance >= 3 && nationalRow(row) && isBenchmarkRateStory(item) && isQualifiedRateCandidate(item, row);
     });
     const hasBenchmarkCandidate = candidates.some(item => isBenchmarkRateStory(item) && isQualifiedRateCandidate(item) && !marketExclusions.has(item.id));
-    if (!hasQualifiedRate || (hasBenchmarkCandidate && !hasQualifiedBenchmark)) {
+    const compareRates = (a, b) => compareLeadRates(a, b, { lower: window.lower, protocol: editorialProtocol });
+    const bestKeptBenchmark = editorialProtocol === EDITORIAL_PROTOCOL && decisions
+      .filter(row => row.keep && !row.duplicate_of && row.importance >= 3 && nationalRow(row))
+      .map(row => {
+        const item = byCandidateId.get(row.id);
+        return isBenchmarkRateStory(item) && isQualifiedRateCandidate(item, row) ? item : null;
+      })
+      .filter(Boolean).sort(compareRates)[0];
+    const missedCurrentMnd = bestKeptBenchmark && candidates.some(item => item.source_id === 'mnd-rates'
+      && item.published_at >= window.lower && compareRates(item, bestKeptBenchmark) < 0
+      && isQualifiedRateCandidate(item) && !marketExclusions.has(item.id));
+    if (!hasQualifiedRate || (hasBenchmarkCandidate && !hasQualifiedBenchmark) || missedCurrentMnd) {
       const ranked = decisions
         .filter(row => {
           const item = byCandidateId.get(row.id);
@@ -689,8 +763,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
         })
         .sort((a, b) => {
           const itemA = byCandidateId.get(a.id), itemB = byCandidateId.get(b.id);
-          return (isBenchmarkRateStory(itemB) ? 1 : 0) - (isBenchmarkRateStory(itemA) ? 1 : 0)
-            || (itemB.published_at || 0) - (itemA.published_at || 0)
+          return compareRates(itemA, itemB)
             || (b.keep ? 1 : 0) - (a.keep ? 1 : 0)
             || (b.importance || 0) - (a.importance || 0)
             || a.id.localeCompare(b.id);
@@ -746,7 +819,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
     const selectedDigest = fingerprint(selection.items);
     let savedCards = store && await store.get('cards'), savedMetadata = store && await store.get('metadata');
     const spilloverAllowed = Boolean(selection.spillover_allowed);
-    const assemble = options => assembleDailyEdition(primary, selection.items, savedCards?.items || [], savedMetadata, { ...options, requireLeadRate, sourceCap: 3, spareSourceCap: 5, spilloverAllowed, issueDate: label, windowUpper: window.upper });
+    const assemble = options => assembleDailyEdition(primary, selection.items, savedCards?.items || [], savedMetadata, { ...options, fixedOutlook: writingContext.fixedOutlook, dailyFactPolicy, requireLeadRate, sourceCap: 3, spareSourceCap: 5, spilloverAllowed, issueDate: label, windowLower: window.lower, windowUpper: window.upper });
     if ((savedCards && savedCards.selected_digest !== selectedDigest) || (savedMetadata && savedMetadata.selected_digest !== selectedDigest)) throw new Error('Writing checkpoint selection mismatch');
     // Presence and checksums do not establish content validity. Retain only parts
     // that pass the current contract before choosing a no-request resume path.
@@ -806,7 +879,11 @@ export async function runPipeline(kind = 'daily', options = {}) {
       savedMetadata = { selected_digest: selectedDigest, executive_summary: metadata.executive_summary, themes: metadata.themes, ...(summaryShortening ? { summary_shortening: summaryShortening } : {}), ...(outlookFallback ? { outlook_fallback: outlookFallback } : {}) };
       await store.put('metadata', savedMetadata);
     };
-    let completeAnswer, completeContext;
+    let completeAnswer, completeContext, assembledSummaryError;
+    const assembleWithSummary = () => {
+      assembledSummaryError = undefined;
+      return assemble({ requireSummary: true, ...(dailyFactPolicy ? { onSummaryError: error => { assembledSummaryError = error.message; } } : {}) });
+    };
     const validate = async (data, context = {}) => {
       completeAnswer = structuredClone(data);
       completeContext = context;
@@ -815,7 +892,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
         const ids = new Set((context.cacheHit ? selection.items : writerBatch.items).map(item => item.id));
         if (!Array.isArray(data?.items) || data.items.some(card => !ids.has(card?.id)) || new Set(data.items.map(card => card.id)).size !== data.items.length) throw new LlmError('Invalid daily writing references');
         await persistParts(data, context, data.validation_notes?.summary_shortening);
-        const edition = assemble({ requireSummary: true });
+        const edition = assembleWithSummary();
         if (!edition) {
           const inputs = context.cacheHit ? selection.items : writerBatch.items;
           if (!assemble()) {
@@ -824,7 +901,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
             throw new LlmError('Daily writing pool cannot yet fill the planned issue');
           }
           prepareWritingMetadata(structuredClone(data), inputs, kind, writingContext);
-          throw new LlmError('Executive summary does not reference any published story in the assembled issue');
+          throw new LlmError(assembledSummaryError || 'Executive summary does not reference any published story in the assembled issue');
         }
         // Cache the verified pool and unprojected metadata for cold resume.
         return { items: savedCards.items, executive_summary: savedMetadata?.executive_summary ?? null, themes: savedMetadata?.themes || [],
@@ -846,21 +923,20 @@ export async function runPipeline(kind = 'daily', options = {}) {
     const shortMetadata = value => value && ({ ...value, sentences: value.sentences?.map(row => ({ ...row, item_ids: row.item_ids.map(id => shortIds.get(id)) })) });
     const saved = { items: (savedCards?.items || []).map(it => ({ ...it, id: shortIds.get(it.id) })), executive_summary: shortMetadata(savedMetadata?.executive_summary), themes: savedMetadata?.themes?.map(row => ({ ...row, item_ids: row.item_ids.map(id => shortIds.get(id)) })) };
     const canonicalIds = new Set(saved.items.map(it => it.id));
-    const writerNow = Date.now();
-    const writerBudgetDone = (store?.manifest.attempts.writer?.length || 0) >= 3 || store?.manifest.budget_unknown?.includes('writer')
-      || (jobStopMs && writerNow >= jobStopMs) || spentModelTime() >= budgetMs
-      || (targetDeadline > writerNow && targetDeadline - writerNow <= 180000);
-    const fullEdition = dailyPool && assemble({ requireSummary: true });
+    const writerBudget = modelBudget('writer');
+    const writerBudgetDone = writerBudget.stageExhausted || writerBudget.issueExhausted || budgetUnknown
+      || Date.now() >= modelDeadlineMs || writerBudget.spentMs >= ISSUE_MODEL_BUDGET_MS;
+    const fullEdition = dailyPool && assembleWithSummary();
     const partialEdition = dailyPool && !fullEdition && writerBudgetDone && assemble({ allowPartial: true });
     const preassembled = fullEdition || partialEdition;
     let writerExhausted = !!partialEdition;
     if (preassembled) written = preassembled;
     else if (!dailyPool && savedCards?.items.length === selection.items.length && savedMetadata) written = await validate(saved, { canonicalIds, summaryShortening: savedMetadata.summary_shortening });
     else {
-      const resume = saved.items.length && createWritingRepair(saved, writerBatch.items, kind, validate, { ...writingContext, canonicalIds, summaryShortening: savedMetadata?.summary_shortening });
+      const resume = saved.items.length && createWritingRepair(saved, writerBatch.items, kind, validate, { ...writingContext, canonicalIds, assembledSummaryError, summaryShortening: savedMetadata?.summary_shortening });
       try {
         written = await client.call(resume?.system || (dailyPool ? dailyWritingSystem : writingSystem), resume?.user || writingPrompt(kind, writerBatch.items, writingContext),
-          { model, effort: writerEffort, label: 'writer', maxTokens: 16000, validate: (data, context) => context?.cacheHit ? validate(data, context) : (resume?.validate || validate)(data, context), repair: (data, error) => /Invalid repair reference|Metadata repair cannot replace cards|Repair coverage mismatch/.test(error?.message || '') ? null : createWritingRepair(completeAnswer || data, writerBatch.items, kind, validate, { ...writingContext, ...completeContext }) });
+          { model, effort: writerEffort, label: 'writer', maxTokens: 16000, validate: (data, context) => context?.cacheHit ? validate(data, context) : (resume?.validate || validate)(data, context), repair: (data, error) => /Invalid repair reference|Metadata repair cannot replace cards|Repair coverage mismatch/.test(error?.message || '') ? null : createWritingRepair(completeAnswer || data, writerBatch.items, kind, validate, { ...writingContext, ...completeContext, assembledSummaryError }) });
         if (dailyPool) written = assemble({ requireSummary: true });
       } catch (error) {
         if (!dailyPool || !(error instanceof LlmError || error.llmTransport)) throw error;
@@ -902,12 +978,13 @@ export async function runPipeline(kind = 'daily', options = {}) {
       written = { ...written, review };
     };
     const reviewNow = Date.now();
+    const reviewBudget = modelBudget('reviewer');
     let skipReason;
     if (writerExhausted) skipReason = 'writer_exhausted';
-    else if (store?.manifest.budget_unknown?.includes('reviewer')) skipReason = 'budget_unknown';
-    else if (jobStopMs && reviewNow >= jobStopMs) skipReason = 'job_deadline';
-    else if (spentModelTime() >= budgetMs) skipReason = 'model_budget_exhausted';
-    else if (targetDeadline > reviewNow && targetDeadline - reviewNow <= 180000) skipReason = 'delivery_reserve';
+    else if (budgetUnknown) skipReason = 'budget_unknown';
+    else if (reviewNow >= jobStopMs) skipReason = 'job_deadline';
+    else if (reviewNow >= deliveryStopMs) skipReason = 'delivery_reserve';
+    else if (reviewBudget.stageExhausted || reviewBudget.issueExhausted || reviewBudget.spentMs >= ISSUE_MODEL_BUDGET_MS) skipReason = 'model_budget_exhausted';
 
     if (!savedReview && skipReason) {
       await preserveWriter({ status: 'skipped', reason: skipReason, issues: [], revised_ids: [] });
@@ -953,9 +1030,9 @@ export async function runPipeline(kind = 'daily', options = {}) {
             label: 'reviewer',
             maxTokens: 24000,
             firstByteMs: 210_000,
-            totalMs: 270_000,
+            totalMs: modelRequestTimeout('reviewer'),
             validate: validateReview,
-            repair: (data, error) => /Invalid review item reference|Invalid review response|Invalid review status/.test(error?.message || '') ? null : createReviewRepair(completeReview || data, reviewBatch.items, shortDraft, kind, validateReview, reviewContext, error)
+            repair: (data, error) => createReviewRepair(completeReview || data, reviewBatch.items, shortDraft, kind, validateReview, reviewContext, error)
           }
         );
         written = {
@@ -990,6 +1067,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
   const gaps = coverageGaps(snapshots, window);
   const requiredProblems = health.filter(s => s.required && (snapshot.source_funnel ? requiredSourceProblem(s) : (s.status !== 'ok' || s.undated === s.articles)));
   const coverageReasons = dry ? [] : [
+    ...(snapshot.market && (snapshot.market.data_quality.status === 'unavailable' || snapshot.market.data_pending.length) ? ['market_data_gap'] : []),
     ...(gaps.length ? ['snapshot_gap'] : []),
     ...((requiredProblems.length || Object.values(editorialAudit.sections).some(section => section.source_failures.length)) ? ['required_source'] : []),
     ...(Object.values(editorialAudit.sections).some(section => section.selected === 0 && (section.evidence_gap || section.qualification_gap)) ? ['section_lead_gap'] : []),
@@ -1011,10 +1089,14 @@ export async function runPipeline(kind = 'daily', options = {}) {
   const usHoliday = kind === 'daily' ? usHolidaysInWindow(window) : null;
   const payload = { schema_version: 2, ...(!dry ? { editorial_schema: 2 } : {}), kind, date: kind === 'daily' ? label : undefined, publish_date: beijingDateStr(now.getTime()), generated_at: (env.PUBLISH_NOW || options.now) ? now.getTime() : Date.now(),
     period_start: window.periodStart, period_end: window.periodEnd, period_label: window.label, window,
+    ...(dailyFactPolicy ? { daily_fact_policy: dailyFactPolicy } : {}),
     ...(dailyPool ? { editorial_protocol: snapshot.editorial_protocol, selection_target: 20, selection_count: primary.length, selection_shortfall: 20 - primary.length, writing_policy: writingPolicy, content_target: writingPlan.planned, summary_status: publicWritten.executive_summary ? 'available' : 'unavailable' } : {}),
     publication_status: writingPlan?.shortfall ? 'degraded' : status, coverage_status: status, coverage_reasons: coverageReasons,
     ...(recoveryFromRevision ? { recovered_from_revision: recoveryFromRevision } : {}),
     content_status: dry ? 'dry_run' : writingPlan?.shortfall ? 'partial' : 'passed', delivery_state: 'ready', edition: store?.identity,
+    ...(snapshot.market ? { hard_data: snapshot.market.hard_data, data_pending: snapshot.market.data_pending,
+      data_quality: snapshot.market.data_quality, release_schedule: snapshot.market.release_schedule,
+      market_outlook: snapshot.market.fixedOutlook } : {}),
     sections: SECTIONS, ...publicWritten, sources_attempted: health.filter(h => h.status !== 'disabled').length, sources_ok: health.filter(h => h.status === 'ok').length,
     errors: health.filter(h => h.status !== 'ok' && h.status !== 'disabled').map(h => ({ source: h.name, error: h.error || h.status })),
     _diagnostics: { timings: { cutoff: window.upper, job_started_at: runStartedAt, editor_started_at: store?.manifest.attempts.editor?.[0]?.started_at ? Date.parse(store.manifest.attempts.editor[0].started_at) : undefined, editor_finished_at: store?.manifest.phases.editor?.saved_at, writer_started_at: store?.manifest.attempts.writer?.[0]?.started_at ? Date.parse(store.manifest.attempts.writer[0].started_at) : undefined, reviewer_started_at: store?.manifest.attempts.reviewer?.[0]?.started_at ? Date.parse(store.manifest.attempts.reviewer[0].started_at) : undefined, reviewer_finished_at: store?.manifest.phases.reviewer?.saved_at, collection_finished_at: collectionFinishedAt, generation_finished_at: Date.now() }, collection_watermarks: kind === 'daily' ? checkpoint.source_upper || {} : undefined, writer_validation: validationNotes || null, ...(reviewNotes ? { review: reviewNotes } : {}), pipeline_version: '3.0', provenance: inputProvenance, window_hours: window.hours, ...(usHoliday ? { us_holiday: usHoliday } : {}), candidate_pool_size: candidates.length, eligible_count: prepared.eligible_count, backlog_before_window: candidates.filter(it=>it.published_at<window.lower).map(it=>it.id),
@@ -1027,11 +1109,12 @@ export async function runPipeline(kind = 'daily', options = {}) {
       }) } : {}),
       editorial_coverage: editorialAudit, source_counts: dailyPool ? sourceCounts : selection.source_counts,
       source_exceptions: [...selection.exceptions, ...(writingPlan?.family_exceptions || [])].filter(row => !dailyPool || publishedIds.has(row.id) && sourceCounts[row.family] > 3),
-      coverage_gaps: gaps, required_source_problems: requiredProblems.map(x => x.id),
+      coverage_gaps: gaps, coverage_gap_hours: gaps.reduce((hours, gap) => hours + (gap.upper - gap.lower) / 3600000, 0),
+      required_source_problems: requiredProblems.map(x => x.id),
       llm: store && Object.values(store.manifest.attempts).flat().length ? [...Object.values(store.manifest.attempts).flat(), ...(client.usage || []).filter(event => event.cache_hit)].sort((a,b) => String(a.started_at || '').localeCompare(String(b.started_at || ''))) : client.usage, input_fingerprint: fingerprint(snapshot.items), summary_characters: summaryCharacterCount(written.executive_summary?.text || '') } };
   const bundle = { schema_version: 1, identity: store?.identity, payload, checkpoint, snapshot, base };
   if (dailyPool) assertFreshDailyReports(payload, snapshot.recent_coverage || []);
-  if (store) { validateIssue(payload, { kind, upper: window.upper, period: label }); await store.put('ready', bundle); }
+  if (store) { validateIssue(payload, { kind, upper: window.upper, period: label, frozenMarket: snapshot.market, frozenDailyFacts: snapshot }); await store.put('ready', bundle); }
   if (until === 'ready') return boundary('ready');
   await options.onCheckpoint?.('ready', store);
   return materializeIssue(bundle, { root, outDir, dataDir, stateDir, env, now, dry, replay });
@@ -1043,7 +1126,7 @@ export async function materializeIssue(bundle, { root, outDir, dataDir, stateDir
   const latest = await readDerivedJson(path.join(outDir, 'latest.json'), null);
   let validLatest = false; try { validateIssue(latest, { kind }); validLatest = true; } catch {}
   if (validLatest && (latest.window.upper > window.upper || (latest.window.upper === window.upper && (latest.edition?.revision || 0) > (payload.edition?.revision || 0)))) throw new Error('A newer issue is already published');
-  if (!dry) validateIssue(payload, { kind, upper: window.upper, period: label });
+  if (!dry) validateIssue(payload, { kind, upper: window.upper, period: label, frozenMarket: bundle.snapshot?.market, frozenDailyFacts: bundle.snapshot });
   await writeJson(path.join(outDir, label + '.json'), payload);
   const datesFile = path.join(outDir, 'dates.json');
   let dates = await readDerivedJson(datesFile, null);

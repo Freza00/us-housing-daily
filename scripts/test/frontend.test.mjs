@@ -115,7 +115,8 @@ test('source check shows bilingual warnings and lists non-research and historica
   source_health: [{ id: 'stable', name: 'Stable', status: 'ok', effective_status: 'ok', primary_error: null },
    { id: 'legacy', name: 'Legacy', research: false, status: 'ok', attempted_urls: ['primary', 'alternate'] },
    { id: 'blocked', name: 'Blocked', research: false, status: 'error', effective_status: 'error', primary_error: { code: 'http_403' } },
-   { id: 'limited', name: 'Limited', status: 'ok', effective_status: 'warning', primary_error: null, health_reasons: ['recent_insufficient'] }],
+   { id: 'limited', name: 'Limited', status: 'ok', effective_status: 'warning', primary_error: null,
+    health_reasons: ['recent_insufficient', 'pagination_coverage_unverified', 'page_cap_exhausted', 'partial_listing'] }],
   source_funnel: { stable: { evidence_insufficient: 0, published: 1 }, limited: { evidence_insufficient: 2, dropped_short: 1, published: 0 } },
   sources_health_summary: { entry_failures: 2, fallback: 1, insufficient_evidence_items: 3, published_sources: 1 }
  } };
@@ -131,6 +132,9 @@ test('source check shows bilingual warnings and lists non-research and historica
   assert.match(failed, /Blocked.*HTTP 403/);
   assert.match(legacy, lang === 'zh' ? /Legacy.*已用备用.*首错未记录/ : /Legacy.*Fallback used.*First error unrecorded/);
   assert.match(limited, lang === 'zh' ? /Limited.*正文不足 3/ : /Limited.*Insufficient evidence 3/);
+  assert.match(limited, lang === 'zh' ? /分页覆盖待核实.*已达分页上限.*列表仅部分可用/
+   : /Pagination coverage unverified.*Page limit reached.*Partial listing/);
+  assert.doesNotMatch(limited, /pagination_coverage_unverified|page_cap_exhausted|partial_listing/);
   assert.match(stable, /Stable/);
  }
  ctx.renderSourceCheck(null);

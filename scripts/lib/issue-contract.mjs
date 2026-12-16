@@ -1,7 +1,9 @@
+import { assertMarketSnapshot } from './market-snapshot.mjs';
 import { createHash } from 'node:crypto';
 import { validateWriting, routeSection, isMortgageRateStory, isFreshLeadRate, isBenchmarkRateStory, isQualifiedLeadRateStory } from './editorial.mjs';
 import { DAILY_WRITING_POLICY, SUPPORTED_DAILY_WRITING_POLICIES, isDailyUSStory } from './daily-edition.mjs';
 import { SUPPORTED_EDITORIAL_PROTOCOLS, assertEditorialEvidence, contradictsUsScope } from './editor-evidence.mjs';
+import { DAILY_FACT_POLICY, assertDailyFactPolicy } from './daily-report-facts.mjs';
 
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function periodKey(kind, window) { return kind === 'daily' ? window.date : kind === 'weekly' ? window.periodStart : window.label; }
@@ -36,7 +38,7 @@ export function assertDailyLeadRate(issue) {
     if ((lead.market_scope !== undefined && lead.market_scope !== 'us') || contradictsUsScope({ title: lead.title, evidence: lead.market_evidence || lead.description || '', anchor: lead.geo_evidence ?? null })) {
       throw new Error('Daily issue lead mortgage rate story contradicts US market scope');
     }
-    if (!isQualifiedLeadRateStory(lead, { upper: issue.window?.upper, requireBody: true })) {
+    if (!isQualifiedLeadRateStory(lead.editorial_protocol ? lead : { ...lead, editorial_protocol: 'evidence-refs-v2' }, { upper: issue.window?.upper, requireBody: true })) {
       throw new Error(isBenchmarkRateStory(lead)
         ? 'Daily issue lead mortgage rate story lacks verified observed US rate evidence'
         : 'Daily issue non-benchmark lead mortgage rate story lacks explicit US market subject evidence');
@@ -50,7 +52,7 @@ export function assertDailyLeadRate(issue) {
   }
 }
 
-export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, period } = {}) {
+export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, period, frozenMarket, frozenDailyFacts } = {}) {
   if (!issue || issue.schema_version !== 2 || !['complete', 'degraded'].includes(issue.publication_status)) throw new Error('Invalid published issue status');
   if ((issue.kind || 'daily') !== kind || !['daily', 'weekly', 'monthly'].includes(kind)) throw new Error('Issue kind mismatch');
   if (!Number.isFinite(issue.window?.lower) || !Number.isFinite(issue.window?.upper) || issue.window.lower >= issue.window.upper) throw new Error('Invalid issue window');
@@ -87,7 +89,16 @@ export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, per
       throw new Error('Missing daily 30-day release outlook in executive summary');
     }
   }
-  validateWriting(structuredClone(issue), issue.items, kind, { requireEnglish: issue.editorial_schema === 2, fixedEvidence, allowMissingSummary: fixedEvidence, issueDate: issue.date });
+  if (issue.daily_fact_policy !== undefined && (issue.daily_fact_policy !== DAILY_FACT_POLICY || kind !== 'daily' || !fixedEvidence || issue.editorial_schema !== 2)) throw new Error('Unsupported daily report fact policy');
+  if (frozenDailyFacts && (frozenDailyFacts.daily_fact_policy !== issue.daily_fact_policy ||
+      issue.daily_fact_policy && !Array.isArray(frozenDailyFacts.recent_coverage))) throw new Error('Frozen daily report fact policy mismatch');
+  if (issue.daily_fact_policy && issue.items.some(item => item.rate_fallback_origin && (
+    !['archive', 'normalized'].includes(item.rate_fallback_origin) || item.late_discovery ||
+    item.rate_fallback_origin === 'archive' && !isBenchmarkRateStory(item) || !isQualifiedLeadRateStory(item, { upper: issue.window.upper })
+  ))) throw new Error('Invalid daily mortgage rate fallback');
+  assertMarketSnapshot(issue, frozenMarket);
+  validateWriting(structuredClone(issue), issue.items, kind, { fixedOutlook: issue.market_outlook, requireEnglish: issue.editorial_schema === 2, fixedEvidence, allowMissingSummary: fixedEvidence, issueDate: issue.date });
+  if (issue.daily_fact_policy) assertDailyFactPolicy(issue, frozenDailyFacts?.recent_coverage || []);
   return issue;
 }
 

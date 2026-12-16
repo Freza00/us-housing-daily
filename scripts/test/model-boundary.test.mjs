@@ -14,7 +14,7 @@ const metadata = ids => ({ executive_summary: { sentences: [{ text: '住房市�
 const modelCard = it => ({ id: it.id, title_zh: '住宅市场研究', summary_zh: '住房市场仍存在约束。', impact: 'neutral', ...modelEvidence({ ...it, evidence_options: writingEvidenceOptions(it) }) });
 const context = { requireEvidenceIds: true, requireEnglish: true };
 
-test('the shared issue model budget is 900 seconds', () => assert.equal(ISSUE_MODEL_BUDGET_MS, 900_000));
+test('the shared issue model budget is 1500 seconds', () => assert.equal(ISSUE_MODEL_BUDGET_MS, 1_500_000));
 
 test('the two actual November 10 outputs still fail the unchanged quote and number gates', () => {
   for (let i = 0; i < fixture.sources.length; i++) assert.throws(() => validateWritingCard(fixture.failed_cards[i], fixture.sources[i]), i ? /number absent/ : /Evidence quote/);
@@ -215,7 +215,7 @@ test('reviewer request override cannot extend the absolute job stop even with mo
   const client = createLlmClient({ endpoint: 'https://offline.invalid', apiKey: 'fixture', deadlineMs,
     ledger: { recordAttempt: async (_stage, request) => calls.push(request.reserved_ms), recordOutcome: async () => {} },
     fetchImpl: async () => response({ status: 'pass' }) });
-  const options = { label: 'reviewer', maxTokens: 24000, totalMs: 270_000, firstByteMs: 210_000 };
+  const options = { label: 'reviewer', maxTokens: 24000, totalMs: 360_000, firstByteMs: 210_000 };
   assert.deepEqual(await client.call('review', 'before', options), { status: 'pass' });
   clock = deadlineMs;
   await assert.rejects(client.call('review', 'at', options), /budget exhausted/);

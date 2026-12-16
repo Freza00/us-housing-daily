@@ -3,12 +3,13 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { validateIssue, digest, periodKey } from './issue-contract.mjs';
-import { readJson, readDerivedJson, writeJson, loadWindowSnapshots } from './issue-store.mjs';
+import { readJson, readDerivedJson, writeJson, loadWindowSnapshots, loadRecentDailyCoverage } from './issue-store.mjs';
 import { materializeIssue } from './pipeline.mjs';
 import { shouldRun, buildWindow, canAttemptRecoverySchedule, recoverableRevision } from './calendar.mjs';
 import { waitForDelivery, triggerRedeploy } from './delivery.mjs';
 import { coverageDates } from './editorial-coverage.mjs';
 import { assertFreshDailyReports } from './editorial.mjs';
+import { assertDailyFactPolicy } from './daily-report-facts.mjs';
 
 const exec = promisify(execFile);
 export function gitEnvironment(token, env = process.env) {
@@ -52,7 +53,7 @@ async function projectionMatches(root, issue) {
 }
 
 export async function pushCandidate(bundle, { root, now = new Date(), force = false, git = gitCommand, retries = 1, onBeforePush } = {}) {
-  const issue = validateIssue(bundle.payload), kind = issue.kind, label = periodKey(kind, issue.window);
+  const issue = validateIssue(bundle.payload, { frozenMarket: bundle.snapshot?.market, frozenDailyFacts: bundle.snapshot }), kind = issue.kind, label = periodKey(kind, issue.window);
   let recoveryPush = false;
   if (!shouldRun(kind, now, { force })) {
     if (force || issue.edition?.revision !== 2 || !canAttemptRecoverySchedule(kind, now)) throw new Error('Publishing is outside the current calendar guard');
@@ -73,12 +74,18 @@ export async function pushCandidate(bundle, { root, now = new Date(), force = fa
       const archiveFile = publicationFiles(issue)[0];
       const remoteIssue = await readJson(path.join(checkout, archiveFile));
       if (kind === 'daily') {
-        const recent = [];
-        for (const date of coverageDates(label).slice(1)) {
-          const prior = await readJson(path.join(checkout, 'data', date + '.json'));
-          if (prior?.date === date && Array.isArray(prior.items)) recent.push(...prior.items.map(item => ({ ...item, date })));
+        if (issue.daily_fact_policy) {
+          const recent = await loadRecentDailyCoverage(path.join(checkout, 'data'), issue.window);
+          assertFreshDailyReports(issue, recent);
+          assertDailyFactPolicy(issue, recent);
+        } else {
+          const recent = [];
+          for (const date of coverageDates(label).slice(1)) {
+            const prior = await readJson(path.join(checkout, 'data', date + '.json'));
+            if (prior?.date === date && Array.isArray(prior.items)) recent.push(...prior.items.map(item => ({ ...item, date })));
+          }
+          assertFreshDailyReports(issue, recent);
         }
-        assertFreshDailyReports(issue, recent);
       }
       const archiveMatches = remoteIssue && digest(remoteIssue) === digest(issue);
       if (archiveMatches && await projectionMatches(checkout, issue)) return { commit: await git(checkout, ['rev-parse', 'HEAD']), already_pushed: true };
@@ -118,7 +125,7 @@ export async function pushCandidate(bundle, { root, now = new Date(), force = fa
 }
 
 export async function deliverCandidate(bundle, { root, push = false, host, now = new Date(), redeploy = false, hook, ...options } = {}) {
-  const issue = validateIssue(bundle.payload);
+  const issue = validateIssue(bundle.payload, { frozenMarket: bundle.snapshot?.market, frozenDailyFacts: bundle.snapshot });
   const pushed = push ? await pushCandidate(bundle, { root, now, ...options }) : { commit: null, verified_only: true };
   let receipt = await waitForDelivery(issue, { host, commit: pushed.commit, ...options });
   let recovery;

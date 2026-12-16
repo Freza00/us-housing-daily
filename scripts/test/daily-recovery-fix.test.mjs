@@ -124,24 +124,25 @@ for (const [kind, crons] of [
       assert.ifError(result.error);
       assert.equal(result.status, valid ? 0 : 1);
       if (!valid) assert.match(result.stdout, /::error::LLM_BACKUP_API_KEY is required/);
-      assert.equal(await fs.readFile(envFile, 'utf8'), valid ? 'LLM_ACTIVE_ROUTE=backup\n' : '');
+      assert.equal(await fs.readFile(envFile, 'utf8'), valid ? 'LLM_ACTIVE_ROUTE=backup\nLLM_MANUAL_BACKUP=1\n' : '');
     }
   });
 
-  test(`${kind} sets the 21-minute deadline before checkout and keeps the 25-minute job cap`, async t => {
+  test(`${kind} sets the 30-minute model deadline before checkout and keeps the 35-minute job cap`, async t => {
     const workflow = await readWorkflow();
-    assert.match(workflow, /^    timeout-minutes: 25$/m);
-    assert.match(workflow, /    steps:\n      - name: Set job stop deadline\n        run: [^\n]+\n      - uses: actions\/checkout@v5/);
+    assert.match(workflow, /^    timeout-minutes: 35$/m);
+    assert.match(workflow, /    steps:\n      - name: Set job stop deadline\n        run: \|\n(?:          [^\n]+\n)+      - uses: actions\/checkout@v5/);
     const root = await sandbox(t), envFile = path.join(root, 'github.env');
-    const script = step(workflow, 'Set job stop deadline').match(/^        run: (.*)$/m)[1];
+    const script = step(workflow, 'Set job stop deadline').split('        run: |\n')[1];
     const before = Math.floor(Date.now() / 1000);
     const result = spawnSync('bash', ['-c', script], { env: { GITHUB_ENV: envFile, PATH: process.env.PATH } });
     assert.ifError(result.error);
     assert.equal(result.status, 0);
     const value = await fs.readFile(envFile, 'utf8');
-    assert.match(value, /^LLM_JOB_STOP_MS=\d+\n$/);
-    const stop = Number(value.split('=')[1]);
-    assert(stop >= (before + 21 * 60) * 1000 && stop <= (Math.floor(Date.now() / 1000) + 21 * 60) * 1000);
+    assert.match(value, /^LLM_JOB_STARTED_AT_MS=\d+\nLLM_JOB_STOP_MS=\d+\n$/);
+    const [start, stop] = value.trim().split('\n').map(row => Number(row.split('=')[1]));
+    assert(start >= before * 1000 && start <= Date.now());
+    assert.equal(stop - start, 30 * 60_000);
   });
 
   test(`${kind} backup switch preserves the original cron schedule`, async () => {

@@ -51,6 +51,22 @@ const I18N = {
     archive_missing: p => `该期归档暂不可读取：${p}`,
     source_excerpt: '原文节选',
     excerpt_unavailable: '本条暂无可核验原文节选，请查看原文。',
+    outlook_title: '未来 30 天前瞻',
+    hard_data: {
+      title: '硬数据', released: '已公布', published: '已发布', pending: '待核实',
+      confirmed_late: '本期补证', calendar_note: '汇通前值可能与本次官方修订值不同。',
+      actual: '实际值', previous: '前值', forecast: '预测', period: '统计期',
+      source: '出处', unit: '单位', scheduled: '计划发布时间（北京）',
+      scheduled_day: '计划发布日期（时刻未确认）',
+      partial: '本期部分数据来源或发布值待核实。',
+      unavailable: '本期暂无法核实官方发布数据。',
+      empty: '本期未收录指标发布。',
+      review_fallback: '终审回退，保留已通过校验的成稿。',
+      review_skipped: '本期跳过终审，保留已通过校验的成稿。',
+      rate_published: date => '房贷利率采用此前报价，原发布日期为 ' + date + '（美东）。',
+      rate_archive: date => '房贷利率采用此前报价，原归档期号为 ' + date + '。',
+      rate_fallback: '房贷利率采用此前报价。',
+    },
     invalid_data: '期刊数据与所选类型或日期不符',
     cal_more: '更早',
     cal_close: '关闭',
@@ -113,6 +129,22 @@ const I18N = {
     archive_missing: p => `This archive is unavailable: ${p}`,
     source_excerpt: 'Source excerpt',
     excerpt_unavailable: 'No verified excerpt is available. Read the original article.',
+    outlook_title: '30-day outlook',
+    hard_data: {
+      title: 'Hard data', released: 'Released', published: 'Published', pending: 'Pending verification',
+      confirmed_late: 'Confirmed late', calendar_note: 'Previous figures from FX678 may differ from official revisions.',
+      actual: 'Actual', previous: 'Previous', forecast: 'Forecast', period: 'Period',
+      source: 'Source', unit: 'Unit', scheduled: 'Scheduled (Beijing)',
+      scheduled_day: 'Scheduled date (time unconfirmed)',
+      partial: 'Some sources or release values are pending verification.',
+      unavailable: 'Official releases could not be verified for this issue.',
+      empty: 'This issue has no recorded releases.',
+      review_fallback: 'Final review fell back to the validated draft.',
+      review_skipped: 'Final review was skipped. The validated draft was retained.',
+      rate_published: date => 'Mortgage rates use a previous quote, originally published on ' + date + ' (ET).',
+      rate_archive: date => 'Mortgage rates use a previous quote from the ' + date + ' archive.',
+      rate_fallback: 'Mortgage rates use a previous quote.',
+    },
     invalid_data: 'The issue does not match the requested type or period',
     cal_more: 'More',
     cal_close: 'Close',
@@ -604,6 +636,7 @@ function applyLoadedData(data) {
   filterbar.hidden = false;
   rememberLoadedPeriod(data, currentMode);
   renderBrief(data);
+  renderHardData(data);
   selectedDate = currentData.date || null;
   updatedEl.textContent = formatUpdated(currentData.generated_at);
   renderSourceCheck(data);
@@ -662,8 +695,11 @@ function rememberLoadedPeriod(data, mode) {
 }
 function clearIssueView() {
   currentData = null;
-  for (const id of ['briefBlock', 'coverageNote', 'researchCoverage']) $(id).hidden = true;
+  for (const id of ['briefBlock', 'coverageNote', 'researchCoverage', 'hardDataBlock']) $(id).hidden = true;
   $('briefText').replaceChildren(); $('researchStatus').replaceChildren();
+  $('hardDataRows').replaceChildren();
+  $('hardDataQuality').textContent = '';
+  $('hardDataQuality').hidden = true;
   themesBlock.hidden = true; themesBlock.querySelector('.themes-list').replaceChildren();
   windowBanner.hidden = true; windowBanner.textContent = '';
   filterbar.replaceChildren(); filterbar.hidden = true;
@@ -904,6 +940,7 @@ function applyLanguage() {
   if (currentData) {
     updatedEl.textContent = formatUpdated(currentData.generated_at);
     renderBrief(currentData);
+    renderHardData(currentData);
     applyFilter();         // 重新渲染卡片 + filter chip 用新语言
     renderPeriodStrip(currentMode);
     renderThemes(currentData);
@@ -994,8 +1031,12 @@ function renderSourceCoverage(data, details, list) {
     ? { ok: '已检查', warning: '需关注', error: '异常', empty_listing: '未发现有效条目', unreadable: '正文暂不可读', unknown, disabled: '已停用' }
     : { ok: 'Checked', warning: 'Needs attention', error: 'Failed', empty_listing: 'No matching items', unreadable: 'Body unavailable', unknown, disabled: 'Disabled' };
   const reasonLabels = zh
-    ? { used_alternate: '已用备用', aggregator: '聚合入口', aggregator_fallback: '聚合备用', stale: '长期无新稿', undated_all: '全无有效日期', recent_insufficient: '正文不足', access_limited: '访问受限', discovery_only: '仅发现线索', tls_hostname: 'TLS 主机名校验失败', timeout: '超时', empty_feed: '订阅源为空', no_matching_links: '无匹配链接', waf_challenge: 'WAF 拦截', http_202: 'HTTP 202 非正文响应', pagination_error: '分页拉取异常', canary_failed: '首篇探活失败', access_blocked: '连续受阻熔断', fetch_error: '请求失败' }
-    : { used_alternate: 'Fallback used', aggregator: 'Aggregator entry', aggregator_fallback: 'Aggregator fallback', stale: 'Stale', undated_all: 'All items undated', recent_insufficient: 'Insufficient evidence', access_limited: 'Limited access', discovery_only: 'Discovery only', tls_hostname: 'TLS hostname mismatch', timeout: 'Timeout', empty_feed: 'Empty feed', no_matching_links: 'No matching links', waf_challenge: 'WAF challenge', http_202: 'HTTP 202 non-content', pagination_error: 'Pagination error', canary_failed: 'Canary fetch failed', access_blocked: 'Access circuit broken', fetch_error: 'Fetch failed' };
+    ? { used_alternate: '已用备用', aggregator: '聚合入口', aggregator_fallback: '聚合备用', stale: '长期无新稿', undated_all: '全无有效日期', recent_insufficient: '正文不足', access_limited: '访问受限', discovery_only: '仅发现线索', tls_hostname: 'TLS 主机名校验失败', timeout: '超时', empty_feed: '订阅源为空', no_matching_links: '无匹配链接', waf_challenge: 'WAF 拦截', http_202: 'HTTP 202 非正文响应', pagination_error: '分页拉取异常',
+        pagination_coverage_unverified: '分页覆盖待核实', page_cap_exhausted: '已达分页上限', partial_listing: '列表仅部分可用',
+        canary_failed: '首篇探活失败', access_blocked: '连续受阻熔断', fetch_error: '请求失败', article_fetch_error: '部分正文抓取失败' }
+    : { used_alternate: 'Fallback used', aggregator: 'Aggregator entry', aggregator_fallback: 'Aggregator fallback', stale: 'Stale', undated_all: 'All items undated', recent_insufficient: 'Insufficient evidence', access_limited: 'Limited access', discovery_only: 'Discovery only', tls_hostname: 'TLS hostname mismatch', timeout: 'Timeout', empty_feed: 'Empty feed', no_matching_links: 'No matching links', waf_challenge: 'WAF challenge', http_202: 'HTTP 202 non-content', pagination_error: 'Pagination error',
+        pagination_coverage_unverified: 'Pagination coverage unverified', page_cap_exhausted: 'Page limit reached', partial_listing: 'Partial listing',
+        canary_failed: 'Canary fetch failed', access_blocked: 'Access circuit broken', fetch_error: 'Fetch failed', article_fetch_error: 'Some articles could not be fetched' };
   const attention = source => source.effective_status === 'error' || ['error', 'empty_listing', 'unreadable'].includes(source.status) ? 2
     : source.effective_status === 'warning' || source.used_alternate || historicalAlternate(source) || source.undated > 0 && source.undated === source.articles
       || funnel[source.id]?.evidence_insufficient > 0 || funnel[source.id]?.dropped_short > 0 ? 1 : 0;
@@ -1028,6 +1069,160 @@ function renderSourceCoverage(data, details, list) {
   }
 }
 
+function hasHardData(data) {
+  return (data.kind || 'daily') === 'daily' &&
+    ['hard_data', 'data_pending', 'data_quality'].some(key => Object.hasOwn(data, key));
+}
+
+function hasReleaseValue(value) {
+  return Number.isFinite(value) ||
+    (typeof value === 'string' && value.trim() !== '' &&
+      (Number.isFinite(Number(value)) || /^[+-]?(?:\d*\.)?\d+\s*–\s*[+-]?(?:\d*\.)?\d+$/.test(value.trim())));
+}
+
+function releaseUnit(unit) {
+  if (currentLang === 'zh') return unit;
+  const units = {
+    点: 'pts', 指数点: 'index pts', 百分点: 'pp', 基点: 'bps', 美元: 'USD', 亿美元: '×100M USD',
+    户: 'units', 人: 'people', 套: 'units', 千个: 'thousand', 千户: 'thousand units',
+    千人: 'thousand people', 千套: 'thousand units', 万: '×10,000',
+    万户: '×10,000 units', 万人: '×10,000 people', 万套: '×10,000 units',
+    百万: 'million', 百万户: 'million units', 百万人: 'million people', 百万套: 'million units', 亿: '×100M',
+  };
+  return Object.hasOwn(units, unit) ? units[unit] : unit;
+}
+
+function hardDataSource(row, label) {
+  const source = document.createElement('span');
+  let url;
+  try {
+    const parsed = new URL(row.source_url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') url = parsed;
+  } catch {}
+  if (!row.source && !url) return null;
+  source.textContent = label + ' ';
+  if (!url) {
+    source.append(row.source);
+    return source;
+  }
+  const link = document.createElement('a');
+  link.href = url.href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = row.source || url.hostname;
+  source.append(link);
+  return source;
+}
+
+function renderReleaseValues(row, labels, pending) {
+  const values = document.createElement('dl');
+  values.className = 'release-values';
+  for (const key of ['actual', 'previous', 'forecast']) {
+    const entry = document.createElement('div');
+    entry.className = 'release-' + key;
+    const label = document.createElement('dt');
+    label.textContent = labels[key];
+    const value = document.createElement('dd');
+    const available = (key !== 'actual' || !pending) && hasReleaseValue(row[key]);
+    value.textContent = available ? row[key] : '—';
+    if (available && row.unit === '%') {
+      const unit = document.createElement('span');
+      unit.className = 'release-unit';
+      unit.textContent = '%';
+      value.append(unit);
+    }
+    entry.append(label, value);
+    values.append(entry);
+  }
+  return values;
+}
+
+function renderReleaseTime(row, labels) {
+  const instant = new Date(row.scheduled_at);
+  if (!Number.isFinite(row.scheduled_at) || !Number.isFinite(instant.getTime())) return null;
+  const scheduled = document.createElement('span');
+  const time = document.createElement('time');
+  if (row.time_precision === 'day') {
+    scheduled.textContent = labels.scheduled_day + ' ';
+    time.dateTime = /^\d{4}-\d{2}-\d{2}$/.test(row.release_day || '') ? row.release_day : instant.toISOString().slice(0, 10);
+    time.textContent = time.dateTime;
+  } else {
+    scheduled.textContent = labels.scheduled + ' ';
+    time.dateTime = instant.toISOString();
+    time.textContent = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(instant);
+  }
+  scheduled.append(time);
+  return scheduled;
+}
+
+function renderReleaseRow(row, statusKey) {
+  const labels = t().hard_data;
+  const pending = statusKey === 'pending';
+  const publication = statusKey === 'published';
+  const article = document.createElement('article');
+  article.className = 'release-row' + (pending ? ' release-pending' : publication ? ' release-publication' : '');
+  const identity = document.createElement('div');
+  const heading = document.createElement('h3');
+  const name = (currentLang === 'zh' ? row.name_zh || row.name_en : row.name_en || row.name_zh) ||
+    row.code || row.id || labels.title;
+  heading.textContent = currentLang === 'zh' ? formatChinese(name) : name;
+  const status = document.createElement('span');
+  status.className = 'release-status';
+  status.textContent = !pending && row.late_confirmation ? labels.confirmed_late : labels[statusKey];
+  identity.append(heading, status);
+  article.append(identity);
+  if (!publication) article.append(renderReleaseValues(row, labels, pending));
+
+  const meta = document.createElement('div');
+  meta.className = 'release-meta';
+  if (row.period) {
+    const period = document.createElement('span');
+    period.textContent = labels.period + ' ' + row.period;
+    meta.append(period);
+  }
+  if (!publication && row.unit && row.unit !== '%') {
+    const unit = document.createElement('span');
+    unit.textContent = labels.unit + ' ' + releaseUnit(row.unit);
+    meta.append(unit);
+  }
+  const scheduled = renderReleaseTime(row, labels);
+  if (scheduled) meta.append(scheduled);
+  const source = hardDataSource(row, labels.source);
+  if (source) meta.append(source);
+  article.append(meta);
+  return article;
+}
+
+function renderHardData(data) {
+  const block = $('hardDataBlock'), rows = $('hardDataRows'), quality = $('hardDataQuality');
+  rows.replaceChildren();
+  block.hidden = !hasHardData(data);
+  if (block.hidden) {
+    quality.textContent = '';
+    quality.hidden = true;
+    return;
+  }
+  const labels = t().hard_data;
+  $('hardDataTitle').textContent = labels.title;
+  const releases = Array.isArray(data.hard_data) ? data.hard_data.filter(row => row && typeof row === 'object') : [];
+  const pending = Array.isArray(data.data_pending) ? data.data_pending.filter(row => row && typeof row === 'object') : [];
+  const status = data.data_quality?.status;
+  quality.textContent = status === 'partial' || status === 'unavailable' ? labels[status]
+    : releases.length || pending.length ? '' : labels.empty;
+  if ([...releases,...pending].some(row => row.source === 'FX678' && hasReleaseValue(row.previous))) {
+    quality.textContent = [quality.textContent, labels.calendar_note].filter(Boolean).join(currentLang === 'zh' ? '' : ' ');
+  }
+  quality.hidden = !quality.textContent;
+  for (const row of releases) {
+    const statusKey = hasReleaseValue(row.actual) ? 'released' : row.status === 'published' ? 'published' : 'pending';
+    rows.append(renderReleaseRow(row, statusKey));
+  }
+  for (const row of pending) rows.append(renderReleaseRow(row, 'pending'));
+}
+
 function renderBrief(data) {
   const block=$('briefBlock'), text=$('briefText');
   if(!block||!text)return;
@@ -1037,23 +1232,51 @@ function renderBrief(data) {
   const available = currentLang === 'zh' || sentences.every(row => typeof row.text_en === 'string' && row.text_en.trim() && !/\p{Script=Han}/u.test(row.text_en));
   if (sentences.length && !available) { const p=document.createElement('p'); p.textContent='English summary is unavailable for this archive.'; text.append(p); }
   for(const sentence of available ? sentences : []){const p=document.createElement('p');p.textContent=currentLang==='zh'?formatChinese(sentence.text):sentence.text_en;for(const id of sentence.item_ids||[]){const i=(data.items||[]).findIndex(x=>x.id===id);if(i<0)continue;const a=document.createElement('a');a.href=data.items[i].link;a.target='_blank';a.rel='noopener noreferrer';a.textContent=' ['+(data.items[i].source_name||(currentLang==='zh'?'来源':'Source'))+']';p.append(a);}text.append(p);}
-  const outlook = data.executive_summary?.outlook;
-  if (outlook && available && (currentLang === 'zh' ? outlook.text : outlook.text_en)) {
+  const marketOutlook = (data.kind || 'daily') === 'daily' ? data.market_outlook : null;
+  const outlook = marketOutlook ?? (available ? data.executive_summary?.outlook : null);
+  const outlookText = currentLang === 'zh' ? outlook?.text : outlook?.text_en;
+  const showOutlook = typeof outlookText === 'string' && outlookText.trim();
+  const summaryMissing = data.summary_status === 'unavailable';
+  const missingNote = summaryMissing ? document.createElement('p') : null;
+  if (missingNote) {
+    missingNote.textContent = currentLang === 'zh' ? '本期暂无速读摘要。' : 'No executive summary for this issue.';
+    if (marketOutlook) text.append(missingNote);
+  }
+  if (showOutlook) {
+    if (marketOutlook || hasHardData(data)) {
+      const heading = document.createElement('h3');
+      heading.className = 'brief-outlook-title';
+      heading.textContent = t().outlook_title;
+      text.append(heading);
+    }
     const p = document.createElement('p');
     p.className = 'brief-outlook';
-    p.textContent = currentLang === 'zh' ? formatChinese(outlook.text) : outlook.text_en;
+    p.textContent = currentLang === 'zh' ? formatChinese(outlookText) : outlookText;
+    if (marketOutlook && currentLang === 'zh') p.textContent = p.textContent.replace(/\s*（\s*/g, '（').replace(/\s*）\s*/g, '）');
     text.append(p);
   }
-  const summaryMissing = data.summary_status === 'unavailable';
-  if (summaryMissing) {
-    const p = document.createElement('p');
-    p.textContent = currentLang === 'zh' ? '本期暂无速读摘要。' : 'No executive summary for this issue.';
-    text.append(p);
-  }
-  block.hidden = !sentences.length && !summaryMissing;
+  if (missingNote && !marketOutlook) text.append(missingNote);
+  block.hidden = !sentences.length && !summaryMissing && !((marketOutlook || hasHardData(data)) && showOutlook);
   const note=$('coverageNote');
   if (note) {
     const messages = [];
+    if (hasHardData(data)) {
+      const labels = t().hard_data;
+      const review = data._diagnostics?.review;
+      if (review?.status === 'fallback' || (review?.status === 'pass' && review.fallback_reason)) {
+        messages.push(labels.review_fallback);
+      } else if (review?.status === 'skipped') {
+        messages.push(labels.review_skipped);
+      }
+      const rate = data.items?.[0];
+      if (rate?.rate_fallback_origin || (Number.isFinite(rate?.published_at) && rate.published_at > 0 &&
+          Number.isFinite(data.window?.lower) && rate.published_at < data.window.lower)) {
+        const originalDate = articleDate(rate).label;
+        const archiveDate = /^\d{4}-\d{2}-\d{2}$/.test(rate.rate_fallback_archive_date || '') ? rate.rate_fallback_archive_date : '';
+        messages.push(originalDate ? labels.rate_published(originalDate)
+          : archiveDate ? labels.rate_archive(archiveDate) : labels.rate_fallback);
+      }
+    }
     const rev = data.edition?.revision || 1;
     const recoveredFrom = data.recovered_from_revision ?? data._diagnostics?.recovered_from_revision;
     if (recoveredFrom && rev >= 2 && (data.kind === 'weekly' || data.kind === 'monthly')) {
@@ -1078,6 +1301,12 @@ function renderBrief(data) {
         : 'Some research sources, section lead bodies, or historical inputs had gaps in this edition; see coverage details below.';
       if (reasons) {
         let added = 0;
+        if (reasons.includes('market_data_gap')) {
+          messages.push(currentLang === 'zh'
+            ? '本期市场数据覆盖存在缺口，详情见硬数据区。'
+            : 'Market data coverage is incomplete for this issue. See Hard data for details.');
+          added++;
+        }
         if (reasons.includes('snapshot_gap')) {
           const canAutoRevise = (data.kind === 'weekly' || data.kind === 'monthly') && rev === 1;
           messages.push(currentLang === 'zh'

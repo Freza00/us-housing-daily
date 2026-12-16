@@ -1,7 +1,7 @@
 import { LlmError } from './llm-client.mjs';
 
-export const EDITORIAL_PROTOCOL = 'evidence-refs-v2';
-export const SUPPORTED_EDITORIAL_PROTOCOLS = new Set(['evidence-refs-v1', 'evidence-refs-v2']);
+export const EDITORIAL_PROTOCOL = 'evidence-refs-v3';
+export const SUPPORTED_EDITORIAL_PROTOCOLS = new Set(['evidence-refs-v1', 'evidence-refs-v2', EDITORIAL_PROTOCOL]);
 export const PRIMARY_EVENTS = ['property_transaction_financing', 'property_development_leasing', 'fund_platform_capital', 'institutional_allocation', 'capital_governance', 'company_operations', 'market_research_policy'];
 export const MARKET_ROLES = ['asset_location', 'market_policy', 'capital_subject', 'headquarters_event', 'participant_background', 'unverified'];
 const capitalEvents = new Set(['fund_platform_capital', 'institutional_allocation', 'capital_governance']);
@@ -43,14 +43,27 @@ function evidenceSentences(body, protocol) {
   return sentences.map(text => text.trim()).filter(Boolean);
 }
 
+export function editorEvidenceBody(item, protocol = item.editorial_protocol || EDITORIAL_PROTOCOL) {
+  const benchmark = item.rate_benchmark === true || item.source_id === 'mnd-rates' || item.source_id === 'freddie-pmms';
+  const length = protocol === EDITORIAL_PROTOCOL && benchmark ? 1800 : item.is_research ? 1200 : 1000;
+  return String(item.description || '').slice(0, length);
+}
+
 export function editorEvidenceReferences(item, protocol = item.editorial_protocol || EDITORIAL_PROTOCOL) {
   if (!SUPPORTED_EDITORIAL_PROTOCOLS.has(protocol)) throw new LlmError('Unsupported editorial protocol: ' + protocol);
-  const body = String(item.description || '').slice(0, item.is_research ? 1200 : 1000);
+  const body = editorEvidenceBody(item, protocol);
   return [{ id: 'title', text: item.title }, ...evidenceSentences(body, protocol).map((text, index) => ({ id: 'body-' + (index + 1), text }))];
 }
 
-export function freezeEditorEvidence(item) {
-  return { ...item, editorial_protocol: EDITORIAL_PROTOCOL, editor_evidence: editorEvidenceReferences(item, EDITORIAL_PROTOCOL) };
+export function editorFactEvidenceReferences(item) {
+  const protocol = item.editorial_protocol || EDITORIAL_PROTOCOL;
+  const original = editorEvidenceReferences(item, protocol);
+  return [{ id: 'title', text: item.title }, ...evidenceSentences(String(item.description || '').slice(0, 1800), protocol)
+    .map((text, index) => original[index + 1]?.text === text ? original[index + 1] : { id: 'fact-' + (index + 1), text })];
+}
+
+export function freezeEditorEvidence(item, { protocol = EDITORIAL_PROTOCOL } = {}) {
+  return { ...item, editorial_protocol: protocol, editor_evidence: editorEvidenceReferences(item, protocol) };
 }
 
 function headquartersAnchor(text, match, protocol) {

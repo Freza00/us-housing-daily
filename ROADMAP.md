@@ -2,6 +2,8 @@
 
 ## 当前状态
 
+2026-12-16 12:26，12 月 16 日日报已按旧规则恢复 r1，线上四路核验成功，仍存在必需来源覆盖缺口。预算、补偿、日历、补采去重与周健康预警已通过发布前回归。新规则从下一期新生成的日报开始使用，首期交付和连续两期的生产信源覆盖待核验。ChatGPT Dot 尚未创建任务。[本期复盘与补采来源](docs/validation/2026-12-16-operations.md) · [交付规则与生产验收](docs/delivery-calendar.md)。
+
 2026-11-30 15:43，已完成生产重跑 `2026-11-30` 日报 `r2`（回退 32 源水位提交 `647d4f8` -> Actions run [`46372137711`](https://github.com/Freza00/us-housing-daily/actions/runs/46372137711) -> 数据提交 `d96c194`，修订 `46372137711002`，`daily-pool-v2` 满额 20 条、`selection_shortfall: 0`、10 个 WordPress 翻页源 0 分页报错、`mnd-rates` 首条锁定、精准稀缺溢出 1 条、黑五假期提示命中、`reviewer` 6 处局修通过、`check-publication.mjs daily` 返回 `online_verified`）；并针对重跑中发现的 3 个旧水位源带入超 7 天历史漏网稿问题，本地完成**日报补采 7 天硬上限与重要性优先排序**改动（`DAILY_BACKLOG_MAX_AGE_MS = 7 天` 贯通 `sourceLower`／`stageCapture`／`dailyPublicationEligibility` 排除 `backlog_expired` 并解除老旧水位源 `page_cap_exhausted` 死锁；`prepareCandidates`、`editorInstructions` 与 `selectItems` 统一优先当期在窗新稿并按重要性优先补采 7 天内高价值漏网稿，不影响 10 天房贷利率归档热备或周／月报周期），本地 `npm test` 469/469 通过、216 份归档零差异，已提交推送上线（新规则自下一工作日 2026-12-01 定时出刊生效）。
 
 2026-11-30 15:02，已将 2026-11-30（感恩节黑五后周一）与 2026-11-27（感恩节次日）全链路根因修复及契约加固正式上线（代码提交 `5a9c245`，合并远端 11 月 26--30 日已刊数据提交 `83972f5`，`Validate Pipeline` CI run [`46370292780`](https://github.com/Freza00/us-housing-daily/actions/runs/46370292780) Node 22 `468 / 468` 与 216 份归档 `diffs: []` 通过，Vercel Production `8159187612` `success`，线上 `https://news-agent-mu.vercel.app/` 9 路资源与数据 SHA-256 逐字节一致、`check-publication.mjs daily` 返回 `online_verified`）：确认周一 72 小时窗口覆盖美东 11 月 26 日 16:00 至 11 月 29 日 16:00（含周五、周六与周日截至 16:00 ET，跨黑五正午）；已实施 ① RSS 水位翻页（10 个 WordPress 源配置 `rss_max_pages: 3`）使用顺序结构化 XML 解析器（`detectXmlFeedType`/`parseFeedDetailed`，跳过 XML 注释、将 `<![CDATA[...]]>` 视为不透明文本、按精确父级深度忽略 Atom/RSS 扩展元素内嵌套条目、执行有限结构化良构检查并输出 `well_formed`），后页重定向至聚合源（`news.google.com`，含 HTTP 200 与 HTTP 304 保留实际 `res.url`）或返回空分页时均如实记录 `pages_fetched` 与 `raw_entries`、拒绝签发覆盖并冻结 `source_upper`，缺 `raw_entries` 或 `well_formed !== true` 旧缓存禁 304 复用；HTTP 202 先检明确 AWS WAF 头并结构化区分 `waf_challenge` 与 `http_202`；HTML 目录探活证据检查在 `prefer_link_title` 裁剪生成最终 `built` 后执行，连续 `>= 3` 篇受阻熔断以可读正文成功数为 0 判定；② 首条房贷利率承诺加固至 `daily-pool-v2` 契约，`isQualifiedLeadRateStory` 与 `assertDailyLeadRate` 默认要求满足 `hasPublicationEvidence` 的有效正文句，`isObservedUsRateSentence` 拦截句级预测／条件／认识论否定、分句级动词否定与关系从句借位（`RATE_MOD_SRC` 收紧为闭集领域修饰语、`RATE_PRED_SRC` 支持 `remained/stayed/held steady` 并排除裸 `lower/higher` 与连字符复合词），覆盖真实 MND 冻结样本 `703089089466dfad` 的 `set their initial rates higher` 措辞；归档热备逐条校验字段类型并在补文前后按独立合格基准源数补入近 10 天归档热备；`daily-pool-v1` 在 `validateIssue` 统一传 `strictUsScope: false` 保留原旧国家校验并独立保留 `isLegacyMortgageRateStory`，维持旧契约判定双向零漂移；③ `selectItems` 仅实际溢出时设 `spillover_allowed: true`，`assembleDailyEdition` 遍历四档位全部候选择优封版；④ 软化新旧假期横幅文案（`app.js?v=2026-11-30-resilience-3`）；⑤ `verify-archives.mjs` 与 `.github/workflows/validate.yml` 覆盖 `data/**`、PR merge-base、`push` 不可达 `before` 失败封闭及手动 `base_ref`。本期 11 月 30 日原 12 条归档保持不动，新规则从下一工作日定时出刊生效，生产 Actions runner 实况待上线后连续观察至少 2 期。
@@ -83,6 +85,8 @@ P0 自动出刊强化已完成代码与本地验证：冻结版本、分阶段�
 
 ## 最近完成
 
+- 2026-12-16 12:19 完成旧规则 [12 月 16 日日报 r1 补发](https://github.com/Freza00/us-housing-daily/actions/runs/49709374143)，20 条、终审修订，11:31 确认生产一致。新版本接入多源日历、独立硬数据展示、同版模型预算与补偿限制、基准证据和周健康报告。补采增加 7 天跨来源核对、成稿增量检查、双语速读首句检查和单期 15% 周健康预警。
+
 - 2026-11-30 15:43 完成 `2026-11-30` 日报生产 `r2` 重出（run `46372137711` -> `d96c194`，20 条满额、10 翻页源 0 错、`daily-pool-v2` 与 `reviewer` 局修全通过），并落地日报补采 **7 天硬上限与重要性优先排序**：在 `collection-checkpoint.mjs` 与 `pipeline.mjs` 引入 `DAILY_BACKLOG_MAX_AGE_MS = 7 天` 封顶每源回看下界；在 `editorial.mjs` 的 `dailyPublicationEligibility` 拦截超 7 天补采（`backlog_expired`），在 `prepareCandidates`、`editorInstructions` 与 `selectItems` 统一优先当期在窗新稿并按重要性优先补采 7 天内漏网稿。
 
 - 2026-11-30 14:49 完成 2026-11-30 周一低条目全链路根因修复及 `sol6.2-xh` 前十轮审计全部问题（第 9--10 轮均 0 P0，第 10 轮 1 项 P1 与 2 项 P2 均闭环）本地加固并收口：在 `news-core.mjs` 完成顺序结构化 XML 扫描器与 DOCTYPE／标签闭合栈良构校验；在 `sources.mjs` 完成 10 源 RSS 水位翻页、HTTP 304 聚合重定向保留实际 `res.url`、空分页与聚合重定向如实记录 `pages_fetched` 与 `raw_entries`、WAF `HTTP 202` 区分及 HTML 探活裁剪后证据检查与熔断；在 `editorial.mjs`、`daily-edition.mjs` 与 `issue-contract.mjs` 加固 `daily-pool-v2` 首条房贷利率契约（默认要求有效正文、`RATE_MOD_SRC` 闭集修饰语阻断关系从句借位、`RATE_PRED_SRC` 支持 `remained/stayed/held steady` 并排除裸 `lower/higher` 及连字符复合词，使真实冻结 MND 样本 `703089089466dfad` 离线作为唯一基准完成 `ready` 封版，并使全部 15/15 份冻结基准样本与 7/7 份 11 月已刊基准通过资格扫描），同时在 `daily-pool-v1` 保持旧国家与利率判定双向零漂移；在 `pipeline.mjs`、`public/app.js` 与 `verify-archives.mjs`/`validate.yml` 完成归档热备防错与 CI 归档基线门禁。
@@ -122,10 +126,10 @@ P0 自动出刊强化已完成代码与本地验证：冻结版本、分阶段�
 
 - 2026-11-10 12:05 按 Astra-max 复审实施严格模型边界、有界语义／卡片局修、原值反馈、冷缓存与裁剪诊断修复；旧规则日报 17 条、周报 20 条 ready 通过，未提交或发布。[验收](docs/validation/2026-11-10-reliability-fix.md)。
 
-- 2026-11-09 11:39 sol6.1-high 完成 `impact` 严格复审并修正两项问题：提示词不再将指标机械定性；永久测试不绑定会滚动的 latest／首页，改验固定归档及日报／周报／月报修复提示共用规则。20 张卡片仅修正第 6 条标签，三路内容和发布读取契约通过；旧冻结版、其他期刊与用户样式保持，正在按授权隔离提交和上线。
-
 
 ## 最近验证
+
+- 2026-12-16 12:26 合入截至 12 月 16 日的远端归档后，本地 npm test 547／547，sol6.2-xh 独立复核通过，231 份归档逐份比对无变化，v2 通过 36／36，187 份原有不合格旧档维持原判。12 期线上副本兼容，855 条候选与 239 张刊出卡片配对，9 条补采按预期处理。16 日 71 条候选用模拟回答验证局修和冷恢复，周健康脚本只读线上确认 4／20 触发提醒。上周 6 期准时回执齐全，实源预览已检查桌面与移动端。发布前未用新规则调用付费模型。
 
 - 2026-11-30 15:43 本地 `npm test` 469/469 全部通过（0 失败 / 0 跳过，新增 7 天补采边界、`sourceLower` 封顶解除老旧水位死锁、`prepareCandidates` 当期优先与重要性代理分排序及 `selectItems` 重要性优先／同星级当期优先单测）；基于 `HEAD`（`d96c194`）执行 216 份历史归档（含新版 `2026-11-30` `daily-pool-v2` 归档）基线核验 `json_errors: 0`、`diffs: []`；`git diff --check` 通过。生产实测验证 run `46372137711`（`d96c194`）全链路成功，`check-publication.mjs daily` 返回 `online_verified`。
 
@@ -165,8 +169,6 @@ P0 自动出刊强化已完成代码与本地验证：冻结版本、分阶段�
 - 2026-11-10 12:05 主工作区及干净副本各 332／332；609 原文选项全通过，8 场双语候选渲染无异常／溢出。真实协议 editor 1＋writer 3 次最终三卡通过，两次失败历史保留；日报恢复 0 请求，周报旧账本内 writer 1 次。原工作区数据、既有缺失和样式保持。[证据](docs/validation/2026-11-10-reliability-fix.json)。
 
 - 2026-11-09 11:39 主工作区及隔离副本 `npm test` 各 325／325 通过；独立发布验收确认三路 payload 为 `6905d5ada5c03ca1633d95c4270644cd24dd6c2d665fc67acffc6ce5cefc0df4`，仅第 6 条 impact 变更；`validateIssue`、`loadCurrentCandidate` 优先读取修正归档、`runPipeline` 跳过已刊均通过。433 个非目标路径及旧 r1 内容在测试后逐项保持；线上结果待本次发布完成写入结构化记录。
-
-- 2026-11-09 10:42 F1 复审散列核对通过；主工作区和干净副本 npm test 各 324／324。9 号 r1 latest／归档／索引／首页线上与冻结候选一致，payload 626dbb0a17a9b38841e867a0950057f3dfe4f76c6396f83d2cd91b299c9e70e0；代码提交 f0201f1 的 Node.js 22 CI 324／324、Vercel Production success，11 个线上端点及 24 个桌面／移动浏览器状态核验通过。
 
 
 ## 已定位问题
