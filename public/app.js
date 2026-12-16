@@ -1,4 +1,4 @@
-// 前端主逻辑 — 单文件，无依赖
+import { dailyView } from './daily-cards.mjs?v=2026-12-16-compact';
 // 数据：/data/latest.json + /data/YYYY-MM-DD.json + /data/dates.json (静态 JSON, GitHub Actions cron 生成)
 
 const $ = (id) => document.getElementById(id);
@@ -406,8 +406,11 @@ function sortTags(ids) {
 
 function renderCard(it, i) {
   const date = articleDate(it);
+  const title = it.rate_quote || it;
+  const market = Boolean(it.market_ids || it.rate_release);
+  const marketLabel = market ? `<span class="card-tag market-label">${currentLang === 'zh' ? '硬数据' : 'Hard data'}</span>` : '';
   // keyword tags
-  const sorted = sortTags(it.tags || []).slice(0, 6);
+  const sorted = sortTags(it.tags || []).filter(tag => !market || tag !== 'data').slice(0, 6);
   const keywordTags = sorted.map(id => {
     const isHeat = HEAT_TAGS.has(id);
     const dim = TAG_DIM[id] || 'topic';
@@ -422,19 +425,21 @@ function renderCard(it, i) {
 
   // 标题渲染：zh = 中文主标 + 英文副标 + 中文摘要； en = 英文主标 (无副标，无摘要)
   let titleBlock;
-  if (currentLang === 'zh' && it.title_zh) {
-    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(formatChinese(it.title_zh))}</div>
-      <h2 class="card-title">${escapeHtml(it.title)}</h2>`;
+  if (currentLang === 'zh' && title.title_zh) {
+    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(formatChinese(title.title_zh))}</div>
+      <h2 class="card-title">${escapeHtml(title.title)}</h2>`;
   } else {
     // en mode 或 zh 模式但无 title_zh → EN 主标
-    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(it.title)}</div>`;
+    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(title.title)}</div>`;
   }
   // Never present source navigation or bylines as an English news summary.
   const quote = typeof it.evidence_quote === 'string' ? it.evidence_quote.trim() : '';
-  const summary = currentLang === 'zh' ? formatChinese(it.summary_zh || '')
+  const mainSummary = currentLang === 'zh' ? formatChinese(it.summary_zh || '')
+    : it.market_ids ? it.summary_en
     : quote && /[A-Za-z]/.test(quote) && !/\p{Script=Han}/u.test(quote)
       ? `${t().source_excerpt}: ${quote}` : t().excerpt_unavailable;
 
+  const summary = [mainSummary, it.rate_release?.[currentLang]].filter(Boolean).join(currentLang === 'zh' ? '' : ' ');
   const stars = `<span class="card-stars" title="${t().importance_title} ${it.importance ?? 3}/5">${renderStars(it.importance)}</span>`;
   const impactLabel = (t().impact[it.impact] || t().impact.neutral);
   const impactCls = IMPACT_CLS[it.impact] || 'imp-n';
@@ -451,11 +456,11 @@ function renderCard(it, i) {
       ${summary ? `<p class="card-summary">${escapeHtml(summary)}</p>` : ''}
       <div class="card-meta">
         ${stars}
-        ${impactPill}
+        ${impactPill}${marketLabel}
         ${evidencePill}${it.late_discovery ? `<span class="card-tag">${currentLang === 'zh' ? '补采' : 'Late discovery'}</span>` : ''}
         ${extPill}
         <span class="card-source">${escapeHtml(it.source_name)}</span>
-        <span title="${escapeHtml(date.title)}">${escapeHtml(date.label)}</span>
+        <span title="${escapeHtml(date.title)}">${it.rate_quote ? (currentLang === 'zh' ? '原文 ' : 'Article ') : ''}${escapeHtml(date.label)}</span>
         ${creTag}
         ${keywordTags}
       </div>
@@ -631,6 +636,8 @@ function readInlineInitialData() {
   } catch { return null; }
 }
 function applyLoadedData(data) {
+  data = dailyView(data);
+  $('researchCoverage').open = false;
   currentData = data; loadStatus = 'ready'; loadFailure = null;
   retainMatchingFilter(data.items || []);
   filterbar.hidden = false;
@@ -1369,7 +1376,10 @@ function renderBrief(data) {
       list.append(li);
     }
   }
-
+  if (details && hasHardData(data)) {
+    details.hidden = false;
+    $('researchTitle').textContent = currentLang === 'zh' ? '来源与行业覆盖 · 数据明细' : 'Source and sector coverage · Data details';
+  }
 }
 
 function formatChinese(value) {

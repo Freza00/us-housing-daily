@@ -103,6 +103,7 @@ test('daily pipeline recovers the current MND above a kept PMMS and publishes th
   const result = await runPipeline('daily', { root, env, collector, client });
   const { payload } = JSON.parse(await fs.readFile(path.join(result.issue_dir, 'ready.json'), 'utf8'));
   assert.equal(payload.items[0].id, 'mnd');
+  assert.equal(payload.items.length, 1, 'a kept PMMS survey must not become a second rate card');
   assert.equal(payload.items[0].event_evidence, mndNumbers);
   assert.equal(payload.items[0].evidence_quote, mndNumbers);
   assert.equal(payload._diagnostics.rate_pin.method, 'evidence_rebound');

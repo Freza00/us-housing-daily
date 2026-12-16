@@ -76,8 +76,9 @@ export async function pushCandidate(bundle, { root, now = new Date(), force = fa
       if (kind === 'daily') {
         if (issue.daily_fact_policy) {
           const recent = await loadRecentDailyCoverage(path.join(checkout, 'data'), issue.window);
-          assertFreshDailyReports(issue, recent);
-          assertDailyFactPolicy(issue, recent);
+          const stories = { ...issue, items: issue.items.filter(item => !item.market_ids) };
+          assertFreshDailyReports(stories, recent);
+          assertDailyFactPolicy(stories, recent);
         } else {
           const recent = [];
           for (const date of coverageDates(label).slice(1)) {
@@ -97,7 +98,7 @@ export async function pushCandidate(bundle, { root, now = new Date(), force = fa
       }
       if (!archiveMatches && (!bundle.base || (remoteIssue ? digest(remoteIssue) : null) !== bundle.base.archive_sha256)) throw new Error('Published issue changed while candidate was prepared');
       if (!archiveMatches && bundle.base.producer_commit) {
-        const changed = await git(checkout, ['diff', '--name-only', bundle.base.producer_commit + '..HEAD', '--', 'scripts/lib', 'config']);
+        const changed = await git(checkout, ['diff', '--name-only', bundle.base.producer_commit + '..HEAD', '--', 'scripts/lib', 'config', 'public/daily-cards.mjs']);
         if (changed) throw new Error('Generation rules changed since candidate was prepared');
       }
       const outDir = path.join(checkout, kind === 'daily' ? 'data' : 'data/' + kind);

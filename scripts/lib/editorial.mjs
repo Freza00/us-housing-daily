@@ -94,6 +94,13 @@ export function isMortgageRateStory(item) {
   return RATE_OBSERVATION_HEADLINE.test(title);
 }
 
+export function isStandaloneRateQuote(item) {
+  if (item.rate_fallback_origin || isBenchmarkRateStory(item)) return true;
+  if (item.section !== 'national' || !isMortgageRateStory(item)) return false;
+  // A data release on applications, sales or lending can contain a rate in the headline.
+  return !/\b(?:applications?|originations?|delinquenc(?:y|ies)|defaults?|home sales|affordability|legislation|regulations?|lending standards)\b/i.test(item.title);
+}
+
 export function isQualifiedLeadRateStory(item, { upper = null, requireBody = true } = {}) {
   if (!item || !isMortgageRateStory(item)) return false;
   if (!isFreshLeadRate(item, upper)) return false;
@@ -485,7 +492,7 @@ export function validateDecisions(data, items, tagConfig = null, { scriptRouting
   }
   return data;
 }
-export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spareSourceCap = sourceCap, spareTarget = limit, spareMinFamilies = 3, liveWindowFamilies = null, windowLower = null, windowUpper = null, pinMortgageRate = false } = {}) {
+export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spareSourceCap = sourceCap, spareTarget = limit, spareMinFamilies = 3, liveWindowFamilies = null, windowLower = null, windowUpper = null, pinMortgageRate = false, singleRate = false, reservedNational = 0 } = {}) {
   const byId = new Map(decisions.map(d => [d.id, d]));
   const pool = items.map(({ daily_report_facts, ...it }) => { const d = byId.get(it.id) || {}; return { ...it, keep: d.keep, importance: d.importance, section: d.section, tags: d.tags, ...(typeof d.capital_focus === 'boolean' ? { capital_focus: d.capital_focus, geo_evidence: d.geo_evidence } : {}),
     ...(d.novelty_evidence !== undefined ? { novelty_evidence: d.novelty_evidence } : {}),
@@ -495,6 +502,7 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
     ...(d.market_scope !== undefined ? { market_scope: d.market_scope, market_evidence: d.market_evidence ?? null } : {}), duplicate_of: d.duplicate_of, selector_reason: d.reason }; })
     .filter(it => it.keep && !it.duplicate_of && it.importance >= 3);
   const picked = [], family = new Map(), section = new Map(), assets = new Map(), exceptions = [], exclusions = [], cappedPool = [];
+  if (reservedNational) section.set('national', reservedNational);
   const eventKeys = policyEventKeys(items), admittedEvents = new Set();
   const assetTags = new Set(['housing', 'multifamily', 'btr-sfr', 'office', 'industrial', 'data-center', 'hotel', 'retail', 'self-storage', 'senior-housing', 'life-sciences']);
   const assetOf = it => (Array.isArray(it.tags) ? it.tags : []).find(tag => assetTags.has(tag));
@@ -520,9 +528,11 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
   };
   const rateReserves = [];
   if (pinMortgageRate) {
+    const freshQuote = it => singleRate && Number.isFinite(windowLower) && it.published_at >= windowLower && isStandaloneRateQuote(it);
     const rateCandidates = pool
       .filter(it => isQualifiedLeadRateStory(it, { upper: windowUpper }) && (it.section || 'national') === 'national')
-      .sort((a, b) => compareLeadRates(a, b, { lower: windowLower })
+      .sort((a, b) => Number(freshQuote(b)) - Number(freshQuote(a))
+        || compareLeadRates(a, b, { lower: windowLower })
         || b.importance - a.importance
         || (b.score || 0) - (a.score || 0)
         || a.id.localeCompare(b.id));
@@ -537,9 +547,11 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
       }
     }
     for (let i = pool.length - 1; i >= 0; i--) {
-      if (pool[i].rate_reserve_only) {
+      // A second nationwide quote is insurance for the lead, never a second news slot.
+      if (pool[i].rate_reserve_only || (singleRate && isStandaloneRateQuote(pool[i]))) {
         const reserve = pool.splice(i, 1)[0];
-        if (isQualifiedLeadRateStory(reserve, { upper: windowUpper })) rateReserves.push(reserve);
+        if (isQualifiedLeadRateStory(reserve, { upper: windowUpper })) rateReserves.push({ ...reserve, rate_reserve_only: true });
+        if (singleRate) exclusions.push({ id: reserve.id, reason: 'duplicate_rate_quote' });
       }
     }
     rateReserves.sort((a, b) => compareLeadRates(a, b, { lower: windowLower })
@@ -768,10 +780,10 @@ export function validateWriting(data, selected, kind = 'daily', context = {}) {
   }
   return { validation_notes: { discarded_output_ids: discardedIds }, items: cards, ...validateWritingMetadata(data, selected, kind, context) };
 }
-const summaryTargets = (selected, fixedEvidence) => fixedEvidence ? selected.filter((it, index) => index < 20 && !it.rate_reserve_only) : selected;
+const summaryTargets = (selected, fixedEvidence, primaryCount = 20) => fixedEvidence ? selected.filter((it, index) => index < primaryCount && !it.rate_reserve_only) : selected;
 
-export function validateWritingMetadata(data, selected, kind, { requireEnglish = false, fixedEvidence = false, issueDate = null, strictOutlookDates = false, fixedOutlook = null, dailyFactPolicy = null } = {}) {
-  const targets = summaryTargets(selected, fixedEvidence);
+export function validateWritingMetadata(data, selected, kind, { requireEnglish = false, fixedEvidence = false, primaryCount, issueDate = null, strictOutlookDates = false, fixedOutlook = null, dailyFactPolicy = null } = {}) {
+  const targets = summaryTargets(selected, fixedEvidence, primaryCount);
   const source = new Map(targets.map(it => [it.id, it]));
   const reserveIds = fixedEvidence ? new Set(selected.filter(it => !source.has(it.id)).map(it => it.id)) : null;
   const sentences = data.executive_summary?.sentences;
@@ -858,7 +870,7 @@ export function englishWordCount(text) { return String(text || '').trim().split(
 
 // Inspect all original metadata before dropping any trailing sentences.
 export function prepareWritingMetadata(data, selected, kind = 'daily', context = {}) {
-  const targets = summaryTargets(selected, context.fixedEvidence);
+  const targets = summaryTargets(selected, context.fixedEvidence, context.primaryCount);
   const withOutlook = kind === 'daily' && context.requireEnglish && data?.executive_summary && typeof data.executive_summary === 'object' && (context.fixedOutlook || data.executive_summary.outlook == null)
     ? { ...data, executive_summary: { ...data.executive_summary, outlook: context.fixedOutlook ?? buildDefaultOutlook(referenceDateForItems(targets, context)) } }
     : data;
@@ -897,8 +909,8 @@ function dailyFactWritingContext(item) {
     ...(item.rate_fallback_origin === 'archive' ? { archived_rate: true } : {}) };
 }
 
-export function writingPrompt(kind, items, { fixedOutlook = null, fixedEvidence = false, reserveIds = null, issueDate = null, dailyFactPolicy = null } = {}) {
-  const reserves = fixedEvidence ? reserveIds ?? new Set(items.filter((it, index) => index >= 20 || it.rate_reserve_only).map(it => it.id)) : null;
+export function writingPrompt(kind, items, { fixedOutlook = null, fixedEvidence = false, primaryCount = 20, reserveIds = null, issueDate = null, dailyFactPolicy = null } = {}) {
+  const reserves = fixedEvidence ? reserveIds ?? new Set(items.filter((it, index) => index >= primaryCount || it.rate_reserve_only).map(it => it.id)) : null;
   const calendarTargets = fixedEvidence ? items.filter(it => !reserves?.has(it.id)) : items;
   return JSON.stringify({
     kind,
@@ -925,7 +937,7 @@ export function createWritingRepair(data, selected, kind, validate, validationCo
   }
   const errors = new Map();
   const fixedEvidence = validationContext.fixedEvidence;
-  const summaryItems = summaryTargets(selected, fixedEvidence);
+  const summaryItems = summaryTargets(selected, fixedEvidence, validationContext.primaryCount);
   const summaryIds = new Set(summaryItems.map(it => it.id));
   const reserveIds = fixedEvidence ? new Set(selected.filter(it => !summaryIds.has(it.id)).map(it => it.id)) : null;
   const system = fixedEvidence ? dailyWritingSystem : writingSystem;

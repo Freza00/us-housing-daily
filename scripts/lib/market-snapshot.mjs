@@ -1,35 +1,16 @@
 import { createHash } from 'node:crypto';
+import { safeEvent, confirmed } from '../../public/daily-cards.mjs';
 import { beijingDateStr } from './dates.mjs';
 
 const DAY = 86_400_000;
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
-const numberPresent = value => (typeof value === 'string' || typeof value === 'number')
-  && /^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?%?$/.test(String(value).trim())
-  && Number.isFinite(Number(String(value).trim().replaceAll(',', '').replace(/%$/, '')));
-const validUrl = url => {
-  try {
-    const u = new URL(url);
-    return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password
-      && ![...u.searchParams.keys()].some(key => /token|api.?key|secret|password/i.test(key));
-  } catch { return false; }
-};
-function safeEvent(row) {
-  return row && ['id','code','name_zh','name_en','source','source_url'].every(k => typeof row[k] === 'string' && row[k].trim())
-    && validUrl(row.source_url) && (!row.schedule_source_url || validUrl(row.schedule_source_url))
-    && Number.isFinite(row.scheduled_at) && row.scheduled_at > 0;
-}
-function confirmed(row) {
-  const bounds = row.code === 'fed' && row.series === 'target-range' && /^(\d+(?:\.\d+)?)–(\d+(?:\.\d+)?)$/.exec(row.actual);
-  return row.status === 'published' && (numberPresent(row.actual) || (bounds && +bounds[1] <= +bounds[2])
-    || (row.code === 'fomc-minutes' && row.actual == null));
-}
 const sameRelease = (a,b) => a.code === b.code && a.series === b.series && a.unit === b.unit
   && (a.adjustment === b.adjustment || (b.adjustment == null && a.scheduled_at === b.scheduled_at))
   && a.stage === b.stage
   && (a.period && b.period ? a.period === b.period : a.scheduled_at === b.scheduled_at);
 const unavailable = { text: '重要数据发布日程暂未核实。', text_en: 'The upcoming release schedule could not be verified.' };
 
-// A separate edition section keeps every reported observation out of model selection and news quotas.
+// Freeze all observations before reserving daily slots by release, independently of model output.
 export async function freezeMarket({window, previous, collect, outlook}) {
   const upper = window.upper;
   // An acquisition watermark can have advanced during an unsuccessful build. Use the last delivered cutoff.

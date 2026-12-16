@@ -1,6 +1,8 @@
 import { assertMarketSnapshot } from './market-snapshot.mjs';
+import { DAILY_CARD_POLICY, makeMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
+import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
-import { validateWriting, routeSection, isMortgageRateStory, isFreshLeadRate, isBenchmarkRateStory, isQualifiedLeadRateStory } from './editorial.mjs';
+import { validateWriting, routeSection, isMortgageRateStory, isFreshLeadRate, isBenchmarkRateStory, isQualifiedLeadRateStory, isStandaloneRateQuote } from './editorial.mjs';
 import { DAILY_WRITING_POLICY, SUPPORTED_DAILY_WRITING_POLICIES, isDailyUSStory } from './daily-edition.mjs';
 import { SUPPORTED_EDITORIAL_PROTOCOLS, assertEditorialEvidence, contradictsUsScope } from './editor-evidence.mjs';
 import { DAILY_FACT_POLICY, assertDailyFactPolicy } from './daily-report-facts.mjs';
@@ -52,6 +54,27 @@ export function assertDailyLeadRate(issue) {
   }
 }
 
+function validateDailyCards(issue, frozen) {
+  if (frozen && frozen.daily_card_policy !== issue.daily_card_policy) throw new Error('Frozen daily card policy mismatch');
+  if (issue.daily_card_policy === undefined) {
+    if (issue.items.some(it => 'market_ids' in it || 'rate_quote' in it || 'rate_release' in it)) throw new Error('Missing daily card policy');
+    return issue.items;
+  }
+  if (issue.daily_card_policy !== DAILY_CARD_POLICY || issue.kind !== 'daily' || issue.editorial_schema !== 2 || !issue.editorial_protocol) {
+    throw new Error('Unsupported daily card policy');
+  }
+  const stories = issue.items.filter(it => !Object.hasOwn(it, 'market_ids'));
+  if (!stories.length || stories.slice(1).some(isStandaloneRateQuote) || stories.some(it => it.rate_reserve_only)) {
+    throw new Error('Daily mortgage quote must appear only in the lead');
+  }
+  const plan = makeMarketPlan(issue.hard_data);
+  const covered = plan.cards.flatMap(card => card.market_ids).length + plan.pmms.length;
+  if (covered !== (issue.hard_data?.length || 0) || !isDeepStrictEqual(issue.items, withMarketCards(stories, plan, issue.window))) {
+    throw new Error('Daily cards do not match the frozen releases and rate evidence');
+  }
+  return stories;
+}
+
 export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, period, frozenMarket, frozenDailyFacts } = {}) {
   if (!issue || issue.schema_version !== 2 || !['complete', 'degraded'].includes(issue.publication_status)) throw new Error('Invalid published issue status');
   if ((issue.kind || 'daily') !== kind || !['daily', 'weekly', 'monthly'].includes(kind)) throw new Error('Issue kind mismatch');
@@ -70,15 +93,17 @@ export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, per
   }
   const fixedEvidence = SUPPORTED_DAILY_WRITING_POLICIES.has(issue.writing_policy);
   const strictUsScope = issue.writing_policy === DAILY_WRITING_POLICY || issue.date > '2026-11-30';
+  assertMarketSnapshot(issue, frozenMarket);
+  const stories = validateDailyCards(issue, frozenDailyFacts);
   const evidenceProtocol = issue.editorial_protocol !== undefined || issue.items.some(item => item.editorial_protocol !== undefined);
   if (evidenceProtocol) {
-    if (!SUPPORTED_EDITORIAL_PROTOCOLS.has(issue.editorial_protocol) || kind !== 'daily' || issue.editorial_schema !== 2 || !fixedEvidence || issue.items.some(item => item.editorial_protocol !== issue.editorial_protocol)) throw new Error('Inconsistent editorial protocol');
-    for (const item of issue.items) assertEditorialEvidence(item, item, { strictUsScope });
+    if (!SUPPORTED_EDITORIAL_PROTOCOLS.has(issue.editorial_protocol) || kind !== 'daily' || issue.editorial_schema !== 2 || !fixedEvidence || stories.some(item => item.editorial_protocol !== issue.editorial_protocol)) throw new Error('Inconsistent editorial protocol');
+    for (const item of stories) assertEditorialEvidence(item, item, { strictUsScope });
     if (issue.selection_target !== 20 || !Number.isInteger(issue.selection_count) || issue.selection_count !== issue.content_target || issue.selection_shortfall !== 20 - issue.selection_count) throw new Error('Invalid selection target');
   }
   if (issue.writing_policy !== undefined && (!fixedEvidence || kind !== 'daily' || issue.editorial_schema !== 2)) throw new Error('Unsupported issue writing policy');
   if (fixedEvidence) {
-    if (issue.items.some(item => !isDailyUSStory(item, item, { strictUsScope }))) throw new Error('Daily issue contains a story outside its verified US scope');
+    if (stories.some(item => !isDailyUSStory(item, item, { strictUsScope }))) throw new Error('Daily issue contains a story outside its verified US scope');
     const target = issue.content_target, shortfall = target - issue.items.length;
     if (!Number.isInteger(target) || target < issue.items.length || target > 20 || shortfall > 3 || issue.items.length < Math.ceil(target * 0.8) ||
         issue.content_status !== (shortfall ? 'partial' : 'passed') || (shortfall && issue.publication_status !== 'degraded')) throw new Error('Invalid daily content status');
@@ -96,9 +121,9 @@ export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, per
     !['archive', 'normalized'].includes(item.rate_fallback_origin) || item.late_discovery ||
     item.rate_fallback_origin === 'archive' && !isBenchmarkRateStory(item) || !isQualifiedLeadRateStory(item, { upper: issue.window.upper })
   ))) throw new Error('Invalid daily mortgage rate fallback');
-  assertMarketSnapshot(issue, frozenMarket);
-  validateWriting(structuredClone(issue), issue.items, kind, { fixedOutlook: issue.market_outlook, requireEnglish: issue.editorial_schema === 2, fixedEvidence, allowMissingSummary: fixedEvidence, issueDate: issue.date });
-  if (issue.daily_fact_policy) assertDailyFactPolicy(issue, frozenDailyFacts?.recent_coverage || []);
+  const editorial = { ...issue, items: stories };
+  validateWriting(structuredClone(editorial), stories, kind, { fixedOutlook: issue.market_outlook, requireEnglish: issue.editorial_schema === 2, fixedEvidence, allowMissingSummary: fixedEvidence, issueDate: issue.date });
+  if (issue.daily_fact_policy) assertDailyFactPolicy(editorial, frozenDailyFacts?.recent_coverage || []);
   return issue;
 }
 

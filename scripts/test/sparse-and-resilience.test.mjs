@@ -1395,6 +1395,7 @@ test('Round 3 regressions: validate.yml fails closed when push baseline SHA is u
   await fs.mkdir(path.join(root, 'data'), { recursive: true });
   await fs.mkdir(path.join(root, 'scripts/lib'), { recursive: true });
   await fs.copyFile(new URL('../verify-archives.mjs', import.meta.url), path.join(root, 'scripts/verify-archives.mjs'));
+  await fs.copyFile(new URL('../../public/daily-cards.mjs', import.meta.url), path.join(root, 'public/daily-cards.mjs'));
   const libDir = fileURLToPath(new URL('../lib/', import.meta.url));
   for (const name of await fs.readdir(libDir)) {
     if (name.endsWith('.mjs')) await fs.copyFile(path.join(libDir, name), path.join(root, 'scripts/lib', name));
