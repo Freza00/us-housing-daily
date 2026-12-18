@@ -40,6 +40,16 @@ const I18N = {
     cron_info: '北京可读目标：日报 09:00；周报周一 15:00；月报月初首个工作日 16:00',
     contact_label: '纠错与线索',
     sources_label: '采集检查通过 ',
+    coverage: {
+      title: '来源与行业覆盖', market_hint: '部分市场数据待核实', gap_hint: '覆盖有缺口',
+      market: '本期部分市场数据缺失或待核实。',
+      history: '本期所覆盖周期内的部分历史记录缺失。',
+      history_revision: '若在修订期内补齐历史记录，系统将自动生成第 2 版。',
+      research: '本期部分关键研究来源或栏目未获完整覆盖。',
+      other: '本期部分研究来源或历史记录不完整。',
+      revised: (rev, complete) => complete ? `第 ${rev} 版：已补齐此前缺失的历史记录。` : `第 ${rev} 版：已补充历史记录。`,
+      partial: (count, target) => `本期刊出 ${count}／${target} 条，部分稿件暂缓刊出。`,
+    },
     updated_prefix: '更新于 ',
     timezone_label: '北京',
     loading: '加载中…',
@@ -64,8 +74,6 @@ const I18N = {
       partial: '本期部分数据来源或发布值待核实。',
       unavailable: '本期暂无法核实官方发布数据。',
       empty: '本期未收录指标发布。',
-      review_fallback: '终审回退，保留已通过校验的成稿。',
-      review_skipped: '本期跳过终审，保留已通过校验的成稿。',
       rate_published: date => '房贷利率采用此前报价，原发布日期为 ' + date + '（美东）。',
       rate_archive: date => '房贷利率采用此前报价，原归档期号为 ' + date + '。',
       rate_fallback: '房贷利率采用此前报价。',
@@ -120,6 +128,16 @@ const I18N = {
     cron_info: 'Published weekdays · Weekly on Mondays · Monthly on the first weekday',
     contact_label: 'Corrections & Tips',
     sources_label: 'Sources checked ',
+    coverage: {
+      title: 'Source and sector coverage', market_hint: 'Market data gaps', gap_hint: 'Coverage gaps',
+      market: 'Some market data is unavailable or pending verification.',
+      history: 'Some historical records for this issue are missing.',
+      history_revision: 'If these records are restored within the recovery window, Edition 2 will be generated automatically.',
+      research: 'Some key research sources or sections could not be fully covered.',
+      other: 'Some research sources or historical records are incomplete.',
+      revised: (rev, complete) => complete ? `Edition ${rev}: updated after missing historical records were restored.` : `Edition ${rev}: updated with additional historical records.`,
+      partial: (count, target) => `This issue includes ${count} of ${target} planned stories. Some stories were held back.`,
+    },
     updated_prefix: 'Updated ',
     timezone_label: 'ET',
     loading: 'Loading…',
@@ -144,8 +162,6 @@ const I18N = {
       partial: 'Some sources or release values are pending verification.',
       unavailable: 'Official releases could not be verified for this issue.',
       empty: 'This issue has no recorded releases.',
-      review_fallback: 'Final review fell back to the validated draft.',
-      review_skipped: 'Final review was skipped. The validated draft was retained.',
       rate_published: date => 'Mortgage rates use a previous quote, originally published on ' + date + ' (ET).',
       rate_archive: date => 'Mortgage rates use a previous quote from the ' + date + ' archive.',
       rate_fallback: 'Mortgage rates use a previous quote.',
@@ -433,15 +449,11 @@ const TAG_DEFINITIONS = {
 const TAG_LABEL = Object.fromEntries(Object.entries(TAG_DEFINITIONS).map(([id, row]) => [id, row[1]]));
 const TAG_LABEL_EN = Object.fromEntries(Object.entries(TAG_DEFINITIONS).map(([id, row]) => [id, row[2]]));
 const TAG_DIM = Object.fromEntries(Object.entries(TAG_DEFINITIONS).map(([id, row]) => [id, row[0]]));
-const HEAT_TAGS = new Set([
-  'btr-sfr','texas','dfw','houston','austin','sun-belt',
-  'institutional','policy','rates',
-]);
 const TAG_DIM_ORDER = ['asset','geo','topic','actor'];
 function tagLabel(id) { return TAG_LABEL[id] || id; }
 function sortTags(ids) {
   // 先 asset → geo → topic → actor，每组内按字母序
-  return [...ids].filter(t => t !== 'national' && TAG_LABEL[t]).sort((a, b) => {
+  return [...new Set(ids)].filter(t => t !== 'national' && Object.hasOwn(TAG_LABEL, t)).sort((a, b) => {
     const da = TAG_DIM_ORDER.indexOf(TAG_DIM[a] || 'topic');
     const db = TAG_DIM_ORDER.indexOf(TAG_DIM[b] || 'topic');
     if (da !== db) return da - db;
@@ -455,9 +467,15 @@ function renderAttributionLink(href, name, title = '') {
     : `<span>${escapeHtml(name)}</span>`;
 }
 
-function renderAttributionRow(label, links) {
-  if (!links.length) return '';
-  return `<div class="card-attribution-row"><span>${escapeHtml(label)}</span><ul>${links.map(link => `<li>${link}</li>`).join('')}</ul></div>`;
+function renderAttributionGroup(label, links) {
+  return links.map((link, index) => `<span class="source-list-item">${index === 0
+    ? `<span class="source-list-label">${escapeHtml(label)}</span>`
+    : ''}${link}</span>`).join('');
+}
+
+function cardMarketIds(item) {
+  return new Set([item.event_market_ids, item.market_ids, item.rate_release?.market_ids]
+    .filter(Array.isArray).flat().filter(id => typeof id === 'string' && id));
 }
 
 function renderEventAttribution(item, hardData) {
@@ -471,8 +489,7 @@ function renderEventAttribution(item, hardData) {
     const links = source.role === 'primary' ? primary : supporting;
     links.push(renderAttributionLink(href, sourceLabel(source.source_name, href), localizedText(source.title)));
   }
-  const ids = new Set([...(item.event_market_ids || []), ...(item.market_ids || []), ...(item.rate_release?.market_ids || [])]);
-  for (const id of ids) {
+  for (const id of cardMarketIds(item)) {
     const row = hardData.get(id);
     if (!row) continue;
     const name = releaseName(row);
@@ -480,9 +497,109 @@ function renderEventAttribution(item, hardData) {
     const link = renderAttributionLink(safeSourceUrl(row.source_url), label);
     if (link) metrics.push(link);
   }
-  const rows = renderAttributionRow(labels.primary, primary) + renderAttributionRow(labels.supporting, supporting)
-    + renderAttributionRow(labels.hard_data, metrics);
-  return rows ? `<div class="card-attribution">${rows}</div>` : '';
+  return renderAttributionGroup(labels.primary, primary) + renderAttributionGroup(labels.supporting, supporting)
+    + renderAttributionGroup(labels.hard_data, metrics);
+}
+
+function setVisibleSources(list, button, items, visibleCount) {
+  const hiddenCount = items.length - visibleCount;
+  const expanded = list.classList.contains('source-list-expanded');
+  const zh = currentLang === 'zh';
+  button.textContent = expanded ? (zh ? '收起' : 'Show less')
+    : visibleCount > 0 ? `+${hiddenCount}`
+    : zh ? `查看 ${hiddenCount} 个来源` : `Show ${hiddenCount} ${hiddenCount === 1 ? 'source' : 'sources'}`;
+  button.setAttribute('aria-label', expanded
+    ? (zh ? '收起来源' : 'Collapse sources')
+    : (zh ? `展开另外 ${hiddenCount} 个来源` : `Show ${hiddenCount} more sources`));
+  button.setAttribute('aria-expanded', String(expanded));
+  items.forEach((item, index) => {
+    if (!expanded && index >= visibleCount && item.contains(document.activeElement)) button.focus({ preventScroll: true });
+    item.hidden = !expanded && index >= visibleCount;
+  });
+}
+
+function createSourceToggle(list, items) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'source-list-toggle';
+  list.append(button);
+  button.addEventListener('click', () => {
+    const revealed = items.filter(item => item.hidden);
+    list.classList.toggle('source-list-expanded');
+    fitSourceLists([list]);
+    revealed.map(item => item.matches('a[href]') ? item : item.querySelector('a[href]'))
+      .find(Boolean)?.focus({ preventScroll: true });
+  });
+  return button;
+}
+
+function fitSourceLists(lists) {
+  // Expose intrinsic widths only for measurement. Apply visibility before the next paint.
+  const rows = lists.map(list => {
+    const items = Array.from(list.querySelectorAll(':scope > .source-list-item'));
+    list.classList.add('source-list-measuring');
+    items.forEach(item => { item.hidden = false; });
+    return { list, items };
+  });
+
+  const measurements = rows.map(({ list, items }) => {
+    const boxes = items.map(item => item.getBoundingClientRect());
+    const gap = boxes.length > 1 ? boxes[1].left - boxes[0].right : 0;
+    const available = list.getBoundingClientRect().width;
+    return { gap, available, widths: boxes.map(box => box.width) };
+  });
+  rows.forEach(({ list, items }, row) => {
+    const { gap, available, widths } = measurements[row];
+    let total = widths.reduce((sum, width) => sum + width + gap, -gap);
+    let count = widths.length;
+    let button = list.querySelector(':scope > .source-list-toggle');
+    if (total > available) {
+      button ||= createSourceToggle(list, items);
+      button.hidden = false;
+      do {
+        total -= widths[--count] + gap;
+        button.textContent = `+${widths.length - count}`;
+      } while (count > 0 && total + gap + button.getBoundingClientRect().width > available);
+      setVisibleSources(list, button, items, count);
+    } else if (button) {
+      list.classList.remove('source-list-expanded');
+      if (button === document.activeElement) list.querySelector('a[href]')?.focus({ preventScroll: true });
+      button.hidden = true;
+    }
+    list.classList.remove('source-list-measuring');
+  });
+}
+
+function watchSourceLists() {
+  if (typeof MutationObserver !== 'function') return;
+  const roots = [newsList, $('briefText')].filter(Boolean);
+  const widths = new WeakMap();
+  let pending = false;
+  const fit = () => fitSourceLists(roots.flatMap(root => Array.from(root.querySelectorAll('.source-list'))));
+  const schedule = () => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      fit();
+    });
+  };
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+    let changed = false;
+    for (const { target, contentRect } of entries) {
+      if (widths.get(target) !== contentRect.width) changed = true;
+      widths.set(target, contentRect.width);
+    }
+    if (changed) schedule();
+  }) : null;
+  if (!resize) window.addEventListener('resize', schedule);
+  const contents = new MutationObserver(fit);
+  for (const root of roots) {
+    resize?.observe(root);
+    contents.observe(root, { childList: true });
+  }
+  document.fonts?.ready.then(schedule);
+  document.fonts?.addEventListener('loadingdone', schedule);
 }
 
 const excerptPromotion = /\b(?:brought to you by|subscribe to our newsletter|media contacts?\b.{0,50}@)/i;
@@ -532,22 +649,28 @@ function englishExcerpt(item, primary, originalDate) {
   return `${label}: ${quote}`;
 }
 
-function renderCard(it, i, eventHardData = null) {
+function normalizeAssetLabel(label) {
+  return label.trim().toLowerCase().replace(/[\s-]+/g, ' ');
+}
+
+function renderCard(it, i, eventHardData = null, hardData = eventHardData) {
   const date = articleDate(it);
   const title = it.rate_quote || it;
-  const market = Boolean(it.market_ids || it.rate_release || (eventHardData && it.event_market_ids?.length));
+  const market = hardData && [...cardMarketIds(it)].some(id => hardData.has(id));
   const marketLabel = market ? `<span class="card-tag market-label">${currentLang === 'zh' ? '硬数据' : 'Hard data'}</span>` : '';
   // keyword tags
   const sorted = sortTags(it.tags || []).filter(tag => !market || tag !== 'data').slice(0, 6);
   const keywordTags = sorted.map(id => {
-    const isHeat = HEAT_TAGS.has(id);
     const dim = TAG_DIM[id] || 'topic';
-    // tag label — zh 用中文 label，en 用 canonical id（首字母大写）
     const label = currentLang === 'zh' ? tagLabel(id) : tagLabelEn(id);
-    return `<span class="card-tag tag-${dim}${isHeat ? ' heat' : ''}" data-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`;
+    return `<span class="card-tag tag-${dim}" data-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`;
   }).join('');
-  const category = currentLang === 'zh' ? it.cre_subcategory : creSubcategoryEn(it.cre_subcategory);
-  const creTag = category
+  const subcategory = typeof it.cre_subcategory === 'string' ? it.cre_subcategory.trim() : '';
+  const category = currentLang === 'zh' ? subcategory : creSubcategoryEn(subcategory);
+  const categoryKey = normalizeAssetLabel(subcategory);
+  const represented = sorted.some(id => TAG_DIM[id] === 'asset'
+    && [id, TAG_LABEL[id], TAG_LABEL_EN[id]].some(label => normalizeAssetLabel(label) === categoryKey));
+  const creTag = category && !represented
     ? `<span class="card-tag cre-cat">${escapeHtml(category)}</span>`
     : '';
   const numHtml = `<span class="card-num">${i}</span>`;
@@ -572,14 +695,15 @@ function renderCard(it, i, eventHardData = null) {
   const impactLabel = (t().impact[it.impact] || t().impact.neutral);
   const impactCls = IMPACT_CLS[it.impact] || 'imp-n';
   const impactPill = `<span class="impact-pill ${impactCls}">${impactLabel}</span>`;
-  const evidencePill = it.evidence_basis === 'title' || it.access === 'preview' || it.evidence_status === 'feed_excerpt' ? `<span class="card-tag">${currentLang === 'zh' ? '公开摘要' : 'Public excerpt'}</span>` : '';
+  const evidencePill = it.evidence_basis === 'title' || it.access === 'preview' || it.evidence_status === 'feed_excerpt' ? `<span class="card-tag evidence-label">${currentLang === 'zh' ? '公开摘要' : 'Public excerpt'}</span>` : '';
   const extPill = it.extended_window
     ? `<span class="ext-pill" title="${t().extended_title}">${t().extended_pill}</span>`
     : '';
-  const attribution = eventHardData ? renderEventAttribution(it, eventHardData) : '';
-  const link = eventHardData ? safeSourceUrl(it.link) : it.link;
-  const headline = link || !eventHardData
-    ? `<a class="card-link" href="${escapeHtml(link)}" target="_blank" rel="${eventHardData ? 'noopener noreferrer' : 'noopener'}">${titleBlock}</a>`
+  const link = safeSourceUrl(it.link, Boolean(eventHardData));
+  const attribution = (eventHardData && renderEventAttribution(it, eventHardData))
+    || `<span class="source-list-item card-source">${renderAttributionLink(eventHardData ? null : link, sourceLabel(it.source_name, it.link))}</span>`;
+  const headline = link
+    ? `<a class="card-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${titleBlock}</a>`
     : titleBlock;
   return `
     <article class="card">
@@ -590,12 +714,11 @@ function renderCard(it, i, eventHardData = null) {
         ${impactPill}${marketLabel}
         ${evidencePill}${it.late_discovery ? `<span class="card-tag">${currentLang === 'zh' ? '补采' : 'Late discovery'}</span>` : ''}
         ${extPill}
-        ${attribution ? '' : `<span class="card-source">${escapeHtml(sourceLabel(it.source_name, it.link))}</span>`}
         <span title="${escapeHtml(date.title)}">${it.rate_quote ? (currentLang === 'zh' ? '原文 ' : 'Article ') : ''}${escapeHtml(date.label)}</span>
         ${creTag}
         ${keywordTags}
       </div>
-      ${attribution}
+      <div class="card-attribution source-list">${attribution}</div>
     </article>
   `;
 }
@@ -614,11 +737,11 @@ function renderItems(items) {
     return;
   }
   const sections = (currentData && currentData.sections) || [];
-  const eventHardData = isDailyEventIssue(currentData)
-    ? new Map((currentData.hard_data || []).filter(Boolean).map(row => [row.id, row])) : null;
+  const hardData = new Map((currentData?.hard_data || []).filter(Boolean).map(row => [row.id, row]));
+  const eventHardData = isDailyEventIssue(currentData) ? hardData : null;
   if (sections.length === 0 || activeTag !== '__all') {
     // 1-based numbering — matches the grouped-section path (++globalIdx starting at 1)
-    newsList.innerHTML = items.map((it, i) => renderCard(it, i + 1, eventHardData)).join('');
+    newsList.innerHTML = items.map((it, i) => renderCard(it, i + 1, eventHardData, hardData)).join('');
     return;
   }
   const bySection = new Map(sections.map(s => [s.id, []]));
@@ -633,7 +756,7 @@ function renderItems(items) {
     const arr = bySection.get(sec.id) || [];
     const cardsHtml = arr.length === 0
       ? `<p class="section-empty">${sectionEmptyMessage(currentData, sec.id)}</p>`
-      : arr.map(it => renderCard(it, ++globalIdx, eventHardData)).join('');
+      : arr.map(it => renderCard(it, ++globalIdx, eventHardData, hardData)).join('');
     const label = t().sec[sec.id] || localizedText(sec.label) || 'More news';
     const desc = t().sec_desc[sec.id] || localizedText(sec.description);
     blocks.push(`
@@ -1089,7 +1212,7 @@ function applyLanguage() {
   const briefTitle = chinese ? '速读摘要' : 'Executive summary';
   $('briefBlock').setAttribute('aria-label', briefTitle);
   $('briefTitle').textContent = briefTitle;
-  $('researchTitle').textContent = chinese ? '来源与行业覆盖' : 'Source and sector coverage';
+  $('researchTitle').textContent = t().coverage.title;
   $('hardDataTitle').textContent = chinese ? '硬数据' : 'Hard data';
   $('themesTitle').textContent = chinese ? '本期主线' : 'Issue themes';
   calPrev.setAttribute('aria-label', chinese ? '上个月' : 'Previous month');
@@ -1142,6 +1265,7 @@ langSeg.addEventListener('click', (e) => {
 
 // ========== 启动 ==========
 (() => {
+  watchSourceLists();
   const checkRegion = shouldCheckRegionalLanguage();
   currentMode = initialMode();
   applyLanguage();
@@ -1183,22 +1307,21 @@ function historicalAlternate(source) {
   return !Object.hasOwn(source, 'used_alternate') && source.status === 'ok' && source.attempted_urls?.length > 1;
 }
 
-function sourceAuditText(summary, overview = false) {
-  const labels = currentLang === 'zh' ? ['入口失败', '使用备用', '补文不足', '有稿刊出'] : ['Entry failures', 'Fallbacks', 'Insufficient evidence', 'Published sources'];
+function sourceAuditText(summary) {
+  const labels = currentLang === 'zh' ? ['入口失败', '使用备用', '正文不足', '有稿刊出'] : ['Entry failures', 'Alternate sources used', 'Insufficient evidence', 'Published sources'];
   const values = [summary.entry_failures, summary.fallback, summary.insufficient_evidence_items, summary.published_sources];
   const unknown = currentLang === 'zh' ? '未记录' : 'unrecorded';
-  return labels.flatMap((label, index) => overview || index < 3 && values[index] > 0
-    ? [label + ' ' + (values[index] ?? unknown)] : []).join(' · ');
+  return labels.map((label, index) => label + ' ' + (values[index] ?? unknown)).join(' · ');
 }
 
 function renderSourceCheck(data) {
   const header = $('sourcesInfo');
-  const count = Number.isFinite(data?.sources_ok) && Number.isFinite(data?.sources_attempted) ? `${data.sources_ok}/${data.sources_attempted}` : '—';
   const field = $('sourcesCount');
-  if (field) field.textContent = count;
   if (!header || !field) return;
-  const warning = sourceAuditText(sourceAuditSummary(data));
-  header.replaceChildren(t().sources_label, field, warning ? ' · ' + warning : '');
+  const hasCount = Number.isFinite(data?.sources_ok) && Number.isFinite(data?.sources_attempted);
+  field.textContent = hasCount ? `${data.sources_ok}/${data.sources_attempted}` : '—';
+  header.replaceChildren(t().sources_label, field);
+  header.hidden = !hasCount;
 }
 
 function renderSourceCoverage(data, details, list) {
@@ -1225,8 +1348,7 @@ function renderSourceCoverage(data, details, list) {
   list.replaceChildren();
   details.hidden = !rows.size;
   if (!rows.size) return;
-  $('researchTitle').textContent = zh ? '来源与行业覆盖' : 'Source and sector coverage';
-  append(sourceAuditText(sourceAuditSummary(data), true));
+  append(sourceAuditText(sourceAuditSummary(data)));
   for (const source of [...rows.values()].sort((a, b) => attention(b) - attention(a))) {
     const counts = funnel[source.id];
     const status = statusLabels[source.status] || statusLabels[source.effective_status] || unknown;
@@ -1276,8 +1398,17 @@ function isDailyEventIssue(data) {
   return (data?.kind || 'daily') === 'daily' && data?.daily_event_policy === 'daily-events-v1';
 }
 
-function safeSourceUrl(raw) {
-  return eventSourceLink(raw) ? new URL(raw).href : null;
+function safeSourceUrl(raw, eventIssue = true) {
+  if (eventIssue) return eventSourceLink(raw) ? new URL(raw).href : null;
+  if (typeof raw !== 'string') return null;
+  try {
+    const url = new URL(raw);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+    const credential = /token|api.?key|secret|password|^(?:.*[_-])?(?:credential|signature|authorization|auth|jwt|session(?:[_-]?id)?|key|access[_-]?code)$/i;
+    return [...url.searchParams.keys()].some(key => credential.test(key)) ? null : url.href;
+  } catch {
+    return null;
+  }
 }
 
 function hasReleaseValue(value) {
@@ -1300,11 +1431,8 @@ function releaseUnit(unit) {
 
 function hardDataSource(row, label, eventIssue) {
   const source = document.createElement('span');
-  let url;
-  try {
-    const parsed = new URL(eventIssue ? safeSourceUrl(row.source_url) || '' : row.source_url);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') url = parsed;
-  } catch {}
+  const href = safeSourceUrl(row.source_url, eventIssue);
+  const url = href ? new URL(href) : null;
   if (!row.source && !url) return null;
   source.textContent = label + ' ';
   if (!url) {
@@ -1481,6 +1609,112 @@ function renderHardData(data) {
   for (const row of pending) rows.append(renderReleaseRow(row, 'pending', eventIssue));
 }
 
+function briefHighlight(statement) {
+  const chinese = currentLang === 'zh';
+  // Prefer a compact metric and its value, or a named transaction with its amount.
+  const zhMetric = /(?:(?:30 年期|美国|全美|独栋|多户|公寓|工业地产|固定|新屋|新房|成屋|住宅|建筑商|典型|在售|中位|平均|单项物业)\s*)*(?:开工|租金|成交量|成交额|交易量|销量|销售|签约量|库存|信心指数|空置率|出租率|入住率|资本化率|逾期率|房贷利率|按揭利率|营建许可|投入品?价格|住宅价值|租赁需求)(?:季调年率|中位数|均值|周均值|平均值)?/u;
+  const zhChange = /\s*(?:同比|环比)?(?:下降|下跌|下滑|降至|降|上涨|增长|升至|升|涨|持平于|均为|为)\s*(?:约|近)?[\d,]+(?:\.\d+)?(?:%|\s*(?:个?百分点|点(?:至\s*\d+)?|(?:万|亿)?(?:套|美元|平方英尺)))/u;
+  const enMetric = /\b(?:(?:U\.S\.|existing-home|pending home|new-home|single-family|single-property|multifamily|industrial|residential|fixed|30-year|contract|building|effective|asking|rental|average|median|home|apartment|builder|mortgage|input|deal|construction|cap|active|inventory|prices|rates?|confidence|sales|signings|starts|rents?|permits|occupancy|vacancy|demand|volume)\s+){1,9}/i;
+  const enChange = /(?:fell|rose|declined|increased|decreased|dropped|climbed|grew|shrank|was|were|held steady at)\s+(?:(?:by |to |at )?(?:nearly |about )?\d+(?:\.\d+)?(?:%| (?:basis points?|percentage points?|units|square feet))|to a seasonally adjusted annual rate of \d{1,3}(?:,\d{3})+)(?: (?:year over year|month over month|annually|monthly))?/i;
+  const patterns = chinese ? [
+    new RegExp(zhMetric.source + zhChange.source, 'gu'),
+    /[\p{L}\d&-]+(?: [\p{L}\d&-]+){0,2}\s*(?:完成|宣布|筹集)\s*[\d,.]+\s*(?:万|亿)?美元(?:募资|收购|投资|交易)/gu,
+  ] : [
+    new RegExp(enMetric.source + enChange.source, 'gi'),
+    /\b(?:U\.S\. )?builder confidence(?: in the market for (?:new )?single-family homes)? (?:fell|rose|held at) (?:(?:\d+|one|two|three|four|five) points? to )?\d{1,3}\b/gi,
+    /\b[A-Z][\w&-]*(?: [A-Z][\w&-]*){0,2} (?:closed|raised|secured|invested) (?:an? )?\$[\d,.]+ (?:million|billion)(?: fund| in financing| in capital)?/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of statement.matchAll(pattern)) {
+      if (!/^\s+and\s+[\d.,]+%[^.;]*?\brespectively\b/i.test(statement.slice(match.index + match[0].length))) {
+        return { start: match.index, text: match[0] };
+      }
+    }
+  }
+
+  const value = chinese ? /(?:\d(?:\.\d+)?\s*(?:%|基点|个百分点|点至|(?:万|亿)?(?:套|户|美元|平方英尺)))/ : /(?:\$[\d,.]+(?:\s+(?:million|billion))?|\d+(?:\.\d+)?(?:%|\s+(?:basis points?|percentage points?|units|homes|square feet))|\b(?:one|two|three|\d+)\s+points?\s+to\s+\d+\b)/i;
+  const finding = chinese ? /降|跌|缩|升|增|涨|回落|收窄|提供|续压|有优惠|签下|持平|达到|承压|分化|改善|转弱|收紧|放缓|加快|走强|成交|低\s*\d|占比/ : /\b(?:rose|fell|up|down|unchanged|increase[ds]?|decline[ds]?|cut|reached|accounted|were|was|closed|leased|sold|offered|provided|grew|contracted|raised|narrowed|widened|slowed|accelerated|weakened|diverged|tightened|improved|suppress|is mixed)\b/i;
+  const topic = chinese ? /房|租|公寓|地产|工业|开工|供给|成交|库存|资本|贷款|利率|交易/ : /\b(?:rates?|mortgages?|housing|homes?|sales|rent|rents|concessions|inventory|listings|starts|permits|prices|confidence|property|properties|apartments?|funding|loans?|financing|capital|pipeline|deliveries|transactions|multifamily)\b/i;
+  const clauses = chinese ? /[^，。；！？：、]+/gu : /[^;!?:]+?(?=[,:]\s|(?<!\b[A-Za-z])\.\s|[;!?]|$)[,:;.!?]?/g;
+  for (const clause of statement.matchAll(clauses)) {
+    const trimmed = clause[0].trim();
+    const introduction = chinese
+      ? /^(?:(?:20\d{2}\s*年)?\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?\s*|[\p{L}& -]{2,24}(?:公布|称|指出|报告显示|数据显示)[， ]*)/u
+      : /^(?:.{1,36}\b(?:reported|said|reports|found|estimates)\s+(?:that\s+)?|(?:in|as of)\s+(?:early\s+|late\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+(?:\d+\s+)?)/i;
+    const withoutIntro = trimmed.replace(introduction, '');
+    const cleaned = chinese ? withoutIntro : withoutIntro.replace(/[,:.!?;]$/, '')
+      .replace(/ (?:in|as of) (?:January|February|March|April|May|June|July|August|September|October|November|December)(?: \d{1,4})?$/i, '');
+    const hasTopic = topic.test(cleaned) || (chinese ? /(?:单元|房源).*提供/ : /\b(?:units?|listings?)\b.*\boffer(?:s|ed)?\b/i).test(cleaned);
+    const start = clause.index + clause[0].indexOf(cleaned);
+    const shortFinding = /^\s*[:：]/.test(statement.slice(start + cleaned.length)) && hasTopic;
+    const length = chinese ? cleaned.length : cleaned.split(/\s+/).length;
+    const compact = chinese ? length >= 6 && length <= 34 : length >= 4 && length <= 16;
+    if (compact && finding.test(cleaned) && ((hasTopic && value.test(cleaned)) || shortFinding)) return { start, text: cleaned };
+  }
+  return null;
+}
+
+function appendBriefStatement(paragraph, statement) {
+  const match = briefHighlight(statement);
+  if (!match) {
+    paragraph.textContent = statement;
+    return;
+  }
+  const emphasis = document.createElement('strong');
+  emphasis.className = 'brief-key';
+  emphasis.textContent = match.text;
+  paragraph.append(statement.slice(0, match.start), emphasis, statement.slice(match.start + match.text.length));
+}
+
+function appendOutlookDates(paragraph, text) {
+  const chinese = currentLang === 'zh';
+  const date = chinese
+    ? /(?<![\d.])(?:(?<month>1[0-2]|0?[1-9])\s*月\s*)?(?:(?<first>[12]\d|3[01]|0?[1-9])(?:\s*日)?\s*(?<separator>--|[-–—至])\s*)?(?<day>[12]\d|3[01]|0?[1-9])\s*日/gu
+    : /\b(?<month>Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(?<day>[12]\d|3[01]|0?[1-9])\b/gi;
+  const followingDay = /(?:,\s*(?:and\s+)?|\s+(?:and|to)\s+|\s*(?:--|[–—-])\s*)(?<day>[12]\d|3[01]|0?[1-9])\b/iy;
+  const quantitySuffix = /^(?:\s*[%$]|[.,]\d|\s+(?:basis points?|percentage points?|days?|months?|years?|dollars?|million|billion)\b)/i;
+  const months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  const daysPerMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let end = 0;
+  let monthIndex = -1;
+  const appendDate = (start, value) => {
+    const emphasis = document.createElement('strong');
+    emphasis.className = 'brief-outlook-date';
+    emphasis.textContent = value;
+    paragraph.append(text.slice(end, start), emphasis);
+    end = start + value.length;
+  };
+
+  for (const match of text.matchAll(date)) {
+    const { month, first, separator, day } = match.groups;
+    if (month) monthIndex = chinese ? Number(month) - 1 : months.indexOf(month.slice(0, 3).toLowerCase());
+    if (!(Number(day) <= daysPerMonth[monthIndex])) continue;
+    if (!chinese && quantitySuffix.test(text.slice(match.index + match[0].length))) continue;
+    if (!month && (!/(?:^|[，。；：、（]|和|及|于|与|列|同月)\s*$/.test(text.slice(0, match.index)) ||
+        /^\s*(?:内|后|前|间)/.test(text.slice(match.index + match[0].length)))) continue;
+    if (first) {
+      if (Number(first) > daysPerMonth[monthIndex]) continue;
+      const divider = match[0].indexOf(separator);
+      const left = match[0].slice(0, divider).trimEnd();
+      const right = match[0].slice(divider + separator.length).trimStart();
+      appendDate(match.index, left);
+      appendDate(match.index + match[0].length - right.length, right);
+    } else {
+      appendDate(match.index, match[0]);
+    }
+    if (chinese) continue;
+
+    // Older editions share one month across listed days, e.g. "December 17, 23, 29, and 31".
+    followingDay.lastIndex = end;
+    for (let next = followingDay.exec(text); next; next = followingDay.exec(text)) {
+      if (Number(next.groups.day) > daysPerMonth[monthIndex] || quantitySuffix.test(text.slice(followingDay.lastIndex))) break;
+      appendDate(followingDay.lastIndex - next.groups.day.length, next.groups.day);
+    }
+  }
+  if (end) paragraph.append(text.slice(end));
+  else paragraph.textContent = text;
+}
+
 function renderBrief(data) {
   const block=$('briefBlock'), text=$('briefText');
   if(!block||!text)return;
@@ -1492,7 +1726,10 @@ function renderBrief(data) {
   const eventIssue = isDailyEventIssue(data);
   for (const sentence of available ? sentences : []) {
     const p = document.createElement('p');
-    p.textContent = currentLang === 'zh' ? formatChinese(sentence.text) : sentence.text_en;
+    const statement = currentLang === 'zh' ? formatChinese(sentence.text) : sentence.text_en;
+    appendBriefStatement(p, statement);
+    const sourceList = document.createElement('span');
+    sourceList.className = 'brief-sources source-list';
     const citedLinks = new Set();
     for (const id of sentence.item_ids || []) {
       const item = (data.items || []).find(item => item.id === id);
@@ -1501,20 +1738,23 @@ function renderBrief(data) {
         ? (item.source_refs ?? ['1']).map(ref => item.daily_event.sources[Number(ref) - 1]).filter(Boolean)
         : [{ link: item.link, source_name: item.source_name }];
       for (const source of sources) {
-        const href = eventIssue ? safeSourceUrl(source.link) : source.link;
-        if (eventIssue && (!href || citedLinks.has(href))) continue;
+        const href = safeSourceUrl(source.link, eventIssue);
+        if (!href || citedLinks.has(href)) continue;
         citedLinks.add(href);
         const a = document.createElement('a');
         a.href = href;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
-        a.textContent = ' [' + sourceLabel(source.source_name, href) + ']';
-        p.append(a);
+        a.className = 'source-list-item';
+        a.textContent = sourceLabel(source.source_name, href);
+        sourceList.append(a);
       }
     }
+    if (citedLinks.size) p.append(sourceList);
     text.append(p);
   }
-  const marketOutlook = (data.kind || 'daily') === 'daily' ? data.market_outlook : null;
+  const daily = (data.kind || 'daily') === 'daily';
+  const marketOutlook = daily ? data.market_outlook : null;
   const outlook = marketOutlook ?? (available ? data.executive_summary?.outlook : null);
   const outlookText = currentLang === 'zh' ? outlook?.text : localizedText(outlook?.text_en);
   const showOutlook = typeof outlookText === 'string' && outlookText.trim();
@@ -1533,94 +1773,71 @@ function renderBrief(data) {
     }
     const p = document.createElement('p');
     p.className = 'brief-outlook';
-    p.textContent = currentLang === 'zh' ? formatChinese(outlookText) : outlookText;
-    if (marketOutlook && currentLang === 'zh') p.textContent = p.textContent.replace(/\s*（\s*/g, '（').replace(/\s*）\s*/g, '）');
+    let formatted = currentLang === 'zh' ? formatChinese(outlookText) : outlookText;
+    if (marketOutlook && currentLang === 'zh') formatted = formatted.replace(/\s*（\s*/g, '（').replace(/\s*）\s*/g, '）');
+    if (daily) appendOutlookDates(p, formatted);
+    else p.textContent = formatted;
     text.append(p);
   }
   if (missingNote && !marketOutlook) text.append(missingNote);
   block.hidden = !sentences.length && !summaryMissing && !((marketOutlook || hasHardData(data)) && showOutlook);
-  const note=$('coverageNote');
-  if (note) {
-    const messages = [];
-    if (hasHardData(data)) {
-      const labels = t().hard_data;
-      const review = data._diagnostics?.review;
-      if (review?.status === 'fallback' || (review?.status === 'pass' && review.fallback_reason)) {
-        messages.push(labels.review_fallback);
-      } else if (review?.status === 'skipped') {
-        messages.push(labels.review_skipped);
-      }
-      const rate = data.items?.[0];
-      if (rate?.rate_fallback_origin || (Number.isFinite(rate?.published_at) && rate.published_at > 0 &&
-          Number.isFinite(data.window?.lower) && rate.published_at < data.window.lower)) {
-        const originalDate = articleDate(rate).label;
-        const archiveDate = /^\d{4}-\d{2}-\d{2}$/.test(rate.rate_fallback_archive_date || '') ? rate.rate_fallback_archive_date : '';
-        messages.push(originalDate ? labels.rate_published(originalDate)
-          : archiveDate ? labels.rate_archive(archiveDate) : labels.rate_fallback);
-      }
-    }
-    const rev = data.edition?.revision || 1;
-    const recoveredFrom = data.recovered_from_revision ?? data._diagnostics?.recovered_from_revision;
-    if (recoveredFrom && rev >= 2 && (data.kind === 'weekly' || data.kind === 'monthly')) {
-      messages.push(currentLang === 'zh'
-        ? (data.coverage_status ?? data.publication_status) === 'complete'
-          ? `第 ${rev} 版：已补齐此前缺失的历史快照并完成重算。`
-          : `第 ${rev} 版：已按补全后的材料重新生成。`
-        : (data.coverage_status ?? data.publication_status) === 'complete'
-          ? `Edition ${rev}: updated after previously missing snapshot coverage was restored.`
-          : `Edition ${rev}: regenerated with updated historical inputs.`);
-    }
-    if (data.selection_shortfall > 0) messages.push(currentLang === 'zh'
-      ? `本期选出 ${data.selection_count}／${data.selection_target} 条；写稿完成 ${data.items.length}／${data.content_target} 条。`
-      : `Selected ${data.selection_count} of ${data.selection_target} target stories; writing completed for ${data.items.length} of ${data.content_target} planned stories.`);
-    if (data.content_status === 'partial') messages.push(currentLang === 'zh'
-      ? `本期刊出 ${data.items.length}／${data.content_target} 条，部分入选稿暂缓刊出。`
-      : `This issue includes ${data.items.length} of ${data.content_target} planned stories. Some stories were held back.`);
-    if ((data.coverage_status ?? data.publication_status) === 'degraded') {
-      const reasons = Array.isArray(data.coverage_reasons) ? data.coverage_reasons : null;
-      const fallback = currentLang === 'zh'
-        ? '本期部分研究来源、栏目线索正文或历史材料存在缺口，已按已采材料定稿，详情见来源覆盖记录。'
-        : 'Some research sources, section lead bodies, or historical inputs had gaps in this edition; see coverage details below.';
-      if (reasons) {
-        let added = 0;
-        if (reasons.includes('market_data_gap')) {
-          messages.push(currentLang === 'zh'
-            ? '本期市场数据覆盖存在缺口，详情见硬数据区。'
-            : 'Market data coverage is incomplete for this issue. See Hard data for details.');
-          added++;
-        }
-        if (reasons.includes('snapshot_gap')) {
-          const canAutoRevise = (data.kind === 'weekly' || data.kind === 'monthly') && rev === 1;
-          messages.push(currentLang === 'zh'
-            ? canAutoRevise
-              ? '本期所覆盖周期内的部分历史采集快照暂缺；若在补齐窗口内补全快照，将自动生成第 2 版。'
-              : '本期所覆盖周期内的部分历史采集快照存在缺口，已按当前已保留材料定稿，详情见来源与行业覆盖。'
-            : canAutoRevise
-              ? 'Some historical capture snapshots in this period are missing; if restored within the recovery window, Edition 2 will be generated automatically.'
-              : 'Some historical records were unavailable. See Source and sector coverage for details.');
-          added++;
-        }
-        if (reasons.includes('required_source') || reasons.includes('section_lead_gap')) {
-          messages.push(currentLang === 'zh'
-            ? '本期存在必需研究来源故障或重要栏目候选正文／时效缺口，详情见来源与行业覆盖。'
-            : 'Required research sources failed or key sections lacked verified leads in this issue; see Source and sector coverage.');
-          added++;
-        }
-        if (!added) messages.push(fallback);
-      } else {
-        messages.push(fallback);
-      }
-    }
-    note.textContent = messages.join(currentLang === 'zh' ? '' : ' ');
-    note.hidden = !messages.length;
+  renderCoverage(data);
+}
+
+function renderCoverage(data) {
+  const details = $('researchCoverage'), list = $('researchStatus');
+  const note = $('coverageNote'), hint = $('coverageHint');
+  if (!details || !list || !note) return;
+
+  const labels = t().coverage;
+  $('researchTitle').textContent = labels.title;
+  renderSourceCoverage(data, details, list);
+  const reasons = Array.isArray(data.coverage_reasons) ? data.coverage_reasons : [];
+  const status = data.coverage_status ?? data.publication_status;
+  const rev = data.edition?.revision || 1;
+  const marketGap = reasons.includes('market_data_gap') || ['partial', 'unavailable'].includes(data.data_quality?.status);
+  const historyGap = reasons.includes('snapshot_gap') || data._diagnostics?.coverage_gaps?.length > 0;
+  const researchGap = reasons.includes('required_source') || reasons.includes('section_lead_gap');
+  const otherGap = status === 'degraded' && !reasons.some(reason =>
+    ['market_data_gap', 'snapshot_gap', 'required_source', 'section_lead_gap'].includes(reason));
+  const messages = [];
+  if (marketGap) messages.push(labels.market);
+  if (historyGap) messages.push(labels.history);
+  if (status === 'degraded' && reasons.includes('snapshot_gap') && rev === 1 &&
+      (data.kind === 'weekly' || data.kind === 'monthly')) {
+    messages.push(labels.history_revision);
   }
-  const details=$('researchCoverage'), list=$('researchStatus');
-  if (details && list) renderSourceCoverage(data, details, list);
+  if (researchGap) messages.push(labels.research);
+  if (otherGap && !historyGap) messages.push(labels.other);
+  if (data.content_status === 'partial' && Array.isArray(data.items) && Number.isFinite(data.content_target)) {
+    messages.push(labels.partial(data.items.length, data.content_target));
+  }
+  const recoveredFrom = data.recovered_from_revision ?? data._diagnostics?.recovered_from_revision;
+  if (recoveredFrom && rev >= 2 && (data.kind === 'weekly' || data.kind === 'monthly')) {
+    messages.push(labels.revised(rev, status === 'complete'));
+  }
+  const rate = data.items?.[0];
+  if (rate?.rate_fallback_origin || (hasHardData(data) && rate?.published_at > 0 && rate.published_at < data.window?.lower)) {
+    const originalDate = articleDate(rate).label;
+    const archiveDate = /^\d{4}-\d{2}-\d{2}$/.test(rate.rate_fallback_archive_date || '') ? rate.rate_fallback_archive_date : '';
+    const rateLabels = t().hard_data;
+    messages.push(originalDate ? rateLabels.rate_published(originalDate)
+      : archiveDate ? rateLabels.rate_archive(archiveDate) : rateLabels.rate_fallback);
+  }
+
+  note.textContent = messages.join(currentLang === 'zh' ? '' : ' ');
+  note.hidden = !messages.length;
+  if (hint) {
+    hint.textContent = marketGap ? labels.market_hint : status === 'degraded' || historyGap || researchGap ? labels.gap_hint : '';
+    hint.hidden = !hint.textContent;
+  }
+  if (messages.length || hasHardData(data) || (Number.isFinite(data.sources_ok) && Number.isFinite(data.sources_attempted))) {
+    details.hidden = false;
+  }
 
   const audit = data._diagnostics?.editorial_coverage;
-  if (audit && details && list) {
+  if (audit) {
     details.hidden = false;
-    $('researchTitle').textContent = currentLang === 'zh' ? '来源与行业覆盖' : 'Source and sector coverage';
     for (const asset of audit.assets || []) {
       const li = document.createElement('li');
       li.textContent = currentLang === 'zh'
@@ -1650,10 +1867,6 @@ function renderBrief(data) {
       li.textContent = currentLang === 'zh' ? '近期记录有缺口，不能视为完整行业覆盖。' : 'Recent issue history has gaps; sector coverage is incomplete.';
       list.append(li);
     }
-  }
-  if (details && hasHardData(data)) {
-    details.hidden = false;
-    $('researchTitle').textContent = currentLang === 'zh' ? '来源与行业覆盖 · 数据明细' : 'Source and sector coverage · Data details';
   }
 }
 

@@ -48,7 +48,7 @@ test('Sun Belt count and filtering include every member once and reset only unma
 });
 
 test('English cards show the full escaped evidence quote and never raw navigation prefixes', () => {
-  const ctx = vm.createContext({ currentLang: 'en', URL, articleDate: () => ({ label: '2026-11-05', title: '' }),
+  const ctx = vm.createContext({ currentLang: 'en', URL, eventSourceLink, articleDate: () => ({ label: '2026-11-05', title: '' }),
     t: () => ({ source_excerpt: 'Source excerpt', excerpt_unavailable: 'Read the original article.', impact: { neutral: 'Neutral' }, importance_title: 'Importance' }),
     renderStars: () => '***', IMPACT_CLS: {}, formatChinese: x => x, creSubcategoryEn: x => x });
   vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
@@ -65,7 +65,7 @@ test('English cards show the full escaped evidence quote and never raw navigatio
   for (const quote of ['Today’s ResiClub letter is brought to you by Example!', 'Press Release Media Contact US: media@example.com Subscribe to our newsletter']) {
     html = ctx.renderCard({ ...item, evidence_quote: quote }, 1);
     assert.match(html, /Original news/);
-    assert.match(html, /href="https:\/\/example.com"/);
+    assert.match(html, /href="https:\/\/example\.com\/"/);
     assert.doesNotMatch(html, /brought to you|Media Contact|media@example|Subscribe|Source excerpt/i);
   }
   const sentence = 'The average top-tier 30yr fixed rate barely budged today, rising only 0.01%.';
@@ -78,7 +78,7 @@ test('English cards show the full escaped evidence quote and never raw navigatio
     market_ids: ['a'], summary_en: '混合 English', rate_release: { en: '利率' } }, 1);
   assert.doesNotMatch(html, /\p{Script=Han}/u);
   assert.match(html, /example\.com/);
-  assert.match(html, /href="https:\/\/example\.com"/);
+  assert.match(html, /href="https:\/\/example\.com\/"/);
   ctx.currentLang = 'zh'; html = ctx.renderCard({ ...item, summary_zh: '中文摘要。' }, 1);
   assert.match(html, /中文摘要。/); assert.doesNotMatch(html, /Source excerpt/);
 });
@@ -104,6 +104,112 @@ test('new English rate excerpts date the original commentary only when the quote
   assert.match(ctx.renderCard(item, 1), /Source excerpt: The average fixed rate barely budged today\./);
   ctx.currentLang = 'zh';
   assert.match(ctx.renderCard(item, 1, hardData), /<h2 class="card-title">Mortgage rates at 7\.33% on Dec 17<\/h2>/);
+});
+
+test('card attribution keeps primary, supporting and hard data sources in one list with safe links', () => {
+  const { ctx } = releaseHarness();
+  vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
+  vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
+  ctx.IMPACT_CLS = {};
+  ctx.renderStars = () => '***';
+  const first = 'https://example.com/main';
+  const second = 'https://example.com/support';
+  const third = 'https://example.com/metric';
+  const item = {
+    title: 'November home sales', link: first, source_name: 'Property Report',
+    daily_event: { sources: [
+      { link: first, source_name: 'Property Report', role: 'primary' },
+      { link: second, source_name: 'Housing Research', role: 'supporting' },
+      { link: second, source_name: 'Duplicate', role: 'supporting' },
+      { link: 'javascript:alert(1)', source_name: '<img>', role: 'supporting' },
+    ] },
+    event_market_ids: ['sales'],
+  };
+  const metrics = new Map([['sales', { name_en: 'Sales', name_zh: '销量', source: 'Market Data', source_url: third }]]);
+  for (const [lang, primary, supporting, data] of [
+    ['en', 'Primary source', 'Additional sources', 'Hard data sources'],
+    ['zh', '主要来源', '补充来源', '硬数据来源'],
+  ]) {
+    ctx.currentLang = lang;
+    const html = ctx.renderCard(item, 1, metrics);
+    const row = html.split('<div class="card-attribution source-list">')[1];
+    assert.ok(row);
+    assert.ok(row.indexOf(primary) < row.indexOf(supporting) && row.indexOf(supporting) < row.indexOf(data));
+    assert.deepEqual([...row.matchAll(/href="([^"]+)" target="_blank" rel="noopener noreferrer"/g)].map(match => match[1]),
+      [first, second, third]);
+    assert.match(row, /&lt;img&gt;/);
+    assert.doesNotMatch(row, /javascript:|<img>|Duplicate/);
+    assert.doesNotMatch(ctx.renderCard({ ...item, link: 'javascript:alert(1)' }, 1), /javascript:|class="card-link"/);
+    assert.doesNotMatch(ctx.renderCard({ ...item, link: 'https://reader:fixture@example.com/article' }, 1), /fixture|class="card-link"/);
+    const archive = { ...item, link: 'https://news.google.com/rss/articles/archive-example' };
+    assert.match(ctx.renderCard(archive, 1), /href="https:\/\/news\.google\.com\/rss\/articles\/archive-example"/);
+    assert.doesNotMatch(ctx.renderCard(archive, 1, metrics), /class="card-link"/);
+  }
+});
+
+test('card tags retain canonical asset IDs, distinct categories and the raw filtering inputs', () => {
+  const { ctx } = releaseHarness();
+  vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
+  vm.runInContext(between('const SUNBELT_GEOS', 'function renderTags('), ctx);
+  vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
+  ctx.IMPACT_CLS = {};
+  ctx.renderStars = () => '***';
+  const item = {
+    title: 'Recorded commercial property transaction', link: 'https://example.com/transaction',
+    tags: Object.freeze(['industrial', 'texas', 'texas', 'data', 'institutional', 'industrial']),
+    cre_subcategory: '工业',
+  };
+  const tagIds = html => [...html.matchAll(/data-id="([^"]+)"/g)].map(match => match[1]);
+  for (const [lang, canonical, warehouse, office, mixed] of [
+    ['en', 'Industrial', 'Warehouse', 'Office', 'Mixed-Asset'],
+    ['zh', '工业', '仓储 / 物流', '办公', '跨资产'],
+  ]) {
+    ctx.currentLang = lang;
+    for (const alias of ['工业', ' INDUSTRIAL ']) {
+      const fixture = { ...item, cre_subcategory: alias };
+      const html = ctx.renderCard(fixture, 1);
+      assert.deepEqual(tagIds(html), ['industrial', 'texas', 'data', 'institutional']);
+      assert.ok(html.includes('data-id="industrial">' + canonical + '</span>'));
+      assert.doesNotMatch(html, /cre-cat|class="[^"]*\bheat\b|market-label/);
+      assert.equal(ctx.filterItems([fixture], 'industrial')[0], fixture);
+      assert.equal(ctx.filterItems([fixture], 'sun-belt')[0], fixture);
+    }
+    const warehouseHtml = ctx.renderCard({ ...item, cre_subcategory: '仓储 / 物流' }, 1);
+    assert.ok(warehouseHtml.includes('data-id="industrial">' + canonical + '</span>'));
+    assert.ok(warehouseHtml.includes('class="card-tag cre-cat">' + warehouse + '</span>'));
+    const legacy = ctx.renderCard({ ...item, tags: ['deals'], cre_subcategory: '办公' }, 1);
+    assert.ok(legacy.includes('class="card-tag cre-cat">' + office + '</span>'));
+    assert.deepEqual(tagIds(legacy), ['deals']);
+    const mixedHtml = ctx.renderCard({ ...item, tags: ['mixed-asset'], cre_subcategory: 'Mixed Asset' }, 1);
+    assert.ok(mixedHtml.includes('data-id="mixed-asset">' + mixed + '</span>'));
+    assert.doesNotMatch(mixedHtml, /cre-cat/);
+  }
+  assert.deepEqual(item.tags, ['industrial', 'texas', 'texas', 'data', 'institutional', 'industrial']);
+});
+
+test('ordinary data topics and evidence stay visible without a verified hard data association', () => {
+  const { ctx } = releaseHarness();
+  vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
+  vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
+  ctx.IMPACT_CLS = { positive: 'imp-sp' };
+  ctx.renderStars = () => '***';
+  const item = {
+    title: 'Housing release', link: 'https://example.com/release', tags: ['housing', 'data'],
+    event_market_ids: ['released-series'], importance: 4, impact: 'positive', evidence_basis: 'title',
+    late_discovery: true, extended_window: true,
+  };
+  const unrelated = new Map([['other-series', {}]]);
+  const confirmed = new Map([['released-series', { name_zh: '新屋销售', source: 'Census', source_url: 'https://example.com/series' }]]);
+  assert.match(ctx.renderCard(item, 1, unrelated), /data-id="data">数据<\/span>/);
+  assert.doesNotMatch(ctx.renderCard(item, 1, unrelated), /market-label/);
+  const html = ctx.renderCard(item, 1, confirmed);
+  assert.match(html, /market-label">硬数据/);
+  assert.match(html, /evidence-label">公开摘要/);
+  assert.match(html, /class="card-stars" title="[^"]* 4\/5"/);
+  assert.match(html, /impact-pill imp-sp/);
+  assert.match(html, /class="card-tag">补采/);
+  assert.match(html, /class="ext-pill"/);
+  assert.match(html, /href="https:\/\/example.com\/series"/);
 });
 
 test('new English cards rescue promotional or holiday excerpts only from relevant frozen primary evidence', () => {
@@ -189,13 +295,14 @@ function releaseHarness() {
     }
   }
   const ids = Object.fromEntries(['hardDataBlock', 'hardDataTitle', 'hardDataRows', 'hardDataQuality',
-    'briefBlock', 'briefTitle', 'briefText', 'coverageNote'].map(id => [id, new Element(id)]));
+    'briefBlock', 'briefTitle', 'briefText', 'coverageNote', 'coverageHint', 'researchCoverage', 'researchStatus',
+    'researchTitle'].map(id => [id, new Element(id)]));
   const ctx = vm.createContext({
     currentLang: 'zh', document: { createElement: tag => new Element(tag) }, $: id => ids[id], URL, eventSourceLink, makeDailyEventMarketPlan,
   });
   vm.runInContext(between('const I18N', 'const LANG_STORAGE_KEY'), ctx);
   vm.runInContext(between('function articleDate(', 'function periodWindowText('), ctx);
-  vm.runInContext(app.slice(app.indexOf('function hasHardData(')), ctx);
+  vm.runInContext(app.slice(app.indexOf('function sourceAuditSummary(')), ctx);
   ctx.t = () => vm.runInContext('I18N[currentLang]', ctx);
   return { ctx, ids };
 }
@@ -378,7 +485,7 @@ test('pending, published and unavailable data preserve verification status throu
   }
 });
 
-test('daily outlook and provenance localize without leaking review errors or changing old archives', () => {
+test('daily outlook and prior quote provenance survive without showing internal review states', () => {
   const { ctx, ids } = releaseHarness();
   const report = {
     kind: 'daily', hard_data: [], window: { lower: Date.parse('2026-12-16T01:00:00Z') },
@@ -387,13 +494,14 @@ test('daily outlook and provenance localize without leaking review errors or cha
     _diagnostics: { review: { status: 'fallback', fallback_reason: 'test internal error' } },
   };
   ctx.renderBrief(report);
-  assert.match(ids.coverageNote.textContent, /终审回退.*采用此前报价.*2026-12-15（美东）/);
-  assert.doesNotMatch(ids.coverageNote.textContent, /test internal error/);
+  assert.match(ids.coverageNote.textContent, /采用此前报价.*2026-12-15（美东）/);
+  assert.doesNotMatch(ids.coverageNote.textContent, /终审|回退|test internal error/);
   assert.equal(ids.briefText.all('h3')[0].textContent, '未来 30 天前瞻');
   ctx.currentLang = 'en';
   report._diagnostics.review.status = 'skipped';
   ctx.renderBrief(report);
-  assert.match(ids.coverageNote.textContent, /review was skipped.*previous quote.*2026-12-15 \(ET\)/);
+  assert.match(ids.coverageNote.textContent, /previous quote.*2026-12-15 \(ET\)/);
+  assert.doesNotMatch(ids.coverageNote.textContent, /review|skipped|test internal error/i);
   assert.equal(ids.briefText.all('h3')[0].textContent, '30-day outlook');
   const { hard_data, ...oldArchive } = report;
   ctx.renderBrief(oldArchive);
@@ -402,12 +510,35 @@ test('daily outlook and provenance localize without leaking review errors or cha
   assert.match(ids.briefText.textContent, /Watch the next release/);
 });
 
+test('bilingual summary emphasis highlights a verbatim market fact without changing the archived text', () => {
+  const { ctx, ids } = releaseHarness();
+  const report = {
+    kind: 'daily', items: [],
+    executive_summary: { sentences: [
+      { text: '独栋租金同比涨2.4%，但环比跌0.4%。', text_en: 'Single-family rents rose 2.4% annually, but fell 0.4% monthly.' },
+      { text: '市场动向仍需关注。', text_en: 'Market developments warrant attention.' },
+    ] },
+  };
+  for (const [lang, expected, emphasis] of [
+    ['zh', '独栋租金同比涨 2.4%，但环比跌 0.4%。', '独栋租金同比涨 2.4%'],
+    ['en', 'Single-family rents rose 2.4% annually, but fell 0.4% monthly.', 'Single-family rents rose 2.4% annually'],
+  ]) {
+    ctx.currentLang = lang;
+    ctx.renderBrief(report);
+    const [metric, general] = ids.briefText.all('p');
+    assert.equal(metric.textContent, expected);
+    assert.deepEqual(metric.all('strong').map(node => node.textContent), [emphasis]);
+    assert.equal(general.textContent, report.executive_summary.sentences[1][lang === 'zh' ? 'text' : 'text_en']);
+    assert.equal(general.all('strong').length, 0);
+  }
+});
+
 test('a market data gap does not claim a gap in news sources or stories', () => {
   const { ctx, ids } = releaseHarness();
   const report = { kind: 'daily', items: [], coverage_status: 'degraded', coverage_reasons: ['market_data_gap'] };
-  for (const [lang, market, research] of [
-    ['zh', /市场数据覆盖存在缺口.*硬数据区/, /必需研究来源故障或重要栏目/],
-    ['en', /Market data coverage is incomplete.*Hard data/, /Required research sources failed or key sections/],
+  for (const [lang, market, research, hint] of [
+    ['zh', /部分市场数据缺失或待核实/, /部分关键研究来源或栏目未获完整覆盖/, /市场数据/],
+    ['en', /Some market data is unavailable or pending verification/, /Some key research sources or sections could not be fully covered/, /Market data/],
   ]) {
     ctx.currentLang = lang;
     ctx.renderBrief(report);
@@ -415,9 +546,15 @@ test('a market data gap does not claim a gap in news sources or stories', () => 
     assert.match(ids.coverageNote.textContent, market);
     assert.doesNotMatch(ids.coverageNote.textContent, /历史材料|historical inputs|market_data_gap/);
     assert.doesNotMatch(ids.coverageNote.textContent, research);
+    assert.equal(ids.researchCoverage.hidden, false);
+    assert.equal(ids.coverageHint.hidden, false);
+    assert.match(ids.coverageHint.textContent, hint);
     ctx.renderBrief({ ...report, coverage_reasons: ['market_data_gap', 'required_source'] });
     assert.match(ids.coverageNote.textContent, market);
     assert.match(ids.coverageNote.textContent, research);
+    ctx.renderBrief({ ...report, coverage_status: 'complete', coverage_reasons: [] });
+    assert.equal(ids.coverageNote.hidden, true);
+    assert.equal(ids.coverageHint.hidden, true);
   }
 });
 
@@ -436,6 +573,8 @@ test('the frozen bilingual market outlook survives a missing summary and takes p
     assert.equal(ids.briefBlock.hidden, false);
     assert.deepEqual(ids.briefText.parts.map(part => [part.tag, part.textContent]),
       [['p', missing], ['h3', heading], ['p', outlook]]);
+    assert.deepEqual(ids.briefText.all('strong').map(node => [node.className, node.textContent]),
+      [['brief-outlook-date', lang === 'zh' ? '12 月 16 日' : 'Dec 16']]);
     ctx.renderBrief({
       ...report, summary_status: 'complete',
       executive_summary: { sentences: [{ text: '速读。', text_en: 'A summary.' }], outlook: { text: '旧前瞻。', text_en: 'Draft outlook.' } },
@@ -445,4 +584,36 @@ test('the frozen bilingual market outlook survives a missing summary and takes p
   ctx.renderBrief({ ...report, kind: 'weekly' });
   assert.equal(ids.briefText.all('h3').length, 0);
   assert.doesNotMatch(ids.briefText.textContent, /NAHB/);
+});
+
+test('outlook emphasizes only calendar dates while keeping the full bilingual period and literal text', () => {
+  const { ctx, ids } = releaseHarness();
+  const mustRemainPlain = {
+    text: '未来 30 天关注 2027 年 CPI、5.2% 的利率和 3 项发布。2 月 31 日无效。<em>7</em>',
+    text_en: 'The next 30 days bring 3 releases and a 2027 outlook. Feb 31 is invalid. May 5% and May 2.5% are metric labels. <em>7</em>',
+  };
+  const range = {
+    text: '12 月 29 日至 2027 年 1 月 5 日期间关注 CPI 与 3 项指标（年率 5.2%）。<em>7</em>',
+    text_en: 'Dec 29 to January 5, 2027: three CPI releases at a 5.2% annual rate. <em>7</em>',
+  };
+  const sharedMonth = {
+    text: '12 月 15--17 日关注 2027 年 CPI、3 项数据和 PPI。',
+    text_en: 'December 17, 23, 29, and 31; December 15 to 17; January 7–8, 2027 (CPI).',
+  };
+  for (const [lang, field, dates] of [
+    ['zh', 'text', ['12 月 29 日', '1 月 5 日']],
+    ['en', 'text_en', ['Dec 29', 'January 5']],
+  ]) {
+    ctx.currentLang = lang;
+    const sameMonthDates = lang === 'zh' ? ['12 月 15', '17 日']
+      : ['December 17', '23', '29', '31', 'December 15', '17', 'January 7', '8'];
+    for (const [data, emphasis] of [[range, dates], [sharedMonth, sameMonthDates], [mustRemainPlain, []]]) {
+      ctx.renderBrief({ kind: 'daily', items: [], market_outlook: data });
+      const [paragraph] = ids.briefText.all('p');
+      assert.equal(paragraph.textContent, data[field]);
+      assert.equal(paragraph.all('em').length, 0);
+      assert.deepEqual(paragraph.all('strong').map(node => node.textContent), emphasis);
+      assert.ok(paragraph.all('strong').every(node => node.className === 'brief-outlook-date'));
+    }
+  }
 });

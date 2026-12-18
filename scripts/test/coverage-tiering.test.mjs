@@ -24,9 +24,12 @@ class Element {
 
 function loadRenderBrief(lang = 'zh') {
   return fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8').then(app => {
-    const ids = Object.fromEntries(['briefBlock', 'briefText', 'briefTitle', 'coverageNote', 'researchCoverage', 'researchStatus', 'researchTitle'].map(x => [x, new Element()]));
-    const ctx = { document: { createElement: () => new Element() }, $: id => ids[id], currentLang: lang, I18N: { zh: { sec: {} }, en: { sec: {} } }, tagLabelEn: x => x };
+    const ids = Object.fromEntries(['briefBlock', 'briefText', 'briefTitle', 'coverageNote', 'coverageHint', 'researchCoverage', 'researchStatus', 'researchTitle'].map(x => [x, new Element()]));
+    const ctx = { document: { createElement: () => new Element() }, $: id => ids[id], currentLang: lang, tagLabelEn: x => x };
     vm.createContext(ctx);
+    vm.runInContext(app.slice(app.indexOf('const I18N'), app.indexOf('const LANG_STORAGE_KEY')), ctx);
+    const labels = vm.runInContext('I18N', ctx);
+    ctx.t = () => labels[ctx.currentLang];
     vm.runInContext(app.slice(app.indexOf('function sourceAuditSummary(')), ctx);
     return { ctx, ids, app };
   });
@@ -373,14 +376,16 @@ test('frontend coverageNote renders honest mode-aware messages and eliminates fa
     const { ctx, ids, app } = await loadRenderBrief(lang);
     assert.doesNotMatch(app, /补齐后可更新|this issue can be updated/);
 
-    // Complete daily with non-required error stays clean with hidden banner
+    // A non-required failure remains in the details without adding a gap hint.
     ctx.renderBrief({ kind: 'daily', coverage_status: 'complete', coverage_reasons: [], publication_status: 'complete', items: [{ id: '1', link: 'https://a.invalid', source_name: 'S' }], _diagnostics: { source_health: [{ name: 'BTR List', research: true, status: 'error' }] } });
     assert.equal(ids.coverageNote.hidden, true);
+    assert.equal(ids.coverageHint.hidden, true);
     assert.equal(ids.researchCoverage.hidden, false);
 
     // Weekly r1 snapshot_gap states bounded r2 rule honestly
     ctx.renderBrief({ kind: 'weekly', edition: { revision: 1 }, coverage_status: 'degraded', coverage_reasons: ['snapshot_gap'], publication_status: 'degraded', items: [{ id: '1', link: 'https://a.invalid', source_name: 'S' }] });
     assert.equal(ids.coverageNote.hidden, false);
+    assert.equal(ids.coverageHint.hidden, false);
     assert.match(ids.coverageNote.textContent, lang === 'zh' ? /第 2 版/ : /Edition 2/);
 
     // Weekly r2 recovered banner

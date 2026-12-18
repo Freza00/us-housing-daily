@@ -76,6 +76,7 @@ function page({
     renderSourceCheck() {},
     renderLoadStatus() {},
     renderPeriodStrip() {},
+    watchSourceLists() {},
     initialMode: () => 'daily',
     setDigestMode(mode) {
       issueLoads.push(mode);

@@ -2,22 +2,44 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
+import { eventSourceLink } from '../../public/daily-cards.mjs';
 
 class Element {
- constructor(){this.children=[];this.hidden=false;this.textContent='';}
+ constructor(tag){this.tagName=tag;this.children=[];this.hidden=false;}
  replaceChildren(...nodes){this.children=nodes;}
  append(...nodes){this.children.push(...nodes);}
+ set textContent(value){this.children=[value];}
+ get textContent(){return this.children.map(node=>node instanceof Element ? node.textContent : node).join('');}
 }
+
+function readerHarness(app, extra = {}, start = 'function sourceAuditSummary(') {
+ const ids=Object.fromEntries(['briefBlock','briefText','briefTitle','coverageNote','coverageHint','researchCoverage','researchStatus','researchTitle'].map(id=>[id,new Element()]));
+ const ctx=vm.createContext({document:{createElement:tag=>new Element(tag)},$:id=>ids[id],currentLang:'zh',eventSourceLink,URL,...extra});
+ vm.runInContext(app.slice(app.indexOf('const I18N'),app.indexOf('const LANG_STORAGE_KEY')),ctx);
+ const labels=vm.runInContext('I18N',ctx);
+ ctx.t=()=>labels[ctx.currentLang];
+ vm.runInContext(app.slice(app.indexOf(start)),ctx);
+ return {ctx,ids};
+}
+
 test('summary and source status render safely with stable publisher references',async()=>{
  const app=await fs.readFile(new URL('../../public/app.js',import.meta.url),'utf8');
- const ids=Object.fromEntries(['briefBlock','briefText','briefTitle','coverageNote','researchCoverage','researchStatus','researchTitle'].map(x=>[x,new Element()]));
- const ctx={document:{createElement:()=>new Element()},$:id=>ids[id],currentLang:'zh'};
- vm.createContext(ctx);vm.runInContext(app.slice(app.indexOf('function sourceAuditSummary(')),ctx);
- ctx.renderBrief({items:[{id:'cre',link:'https://example.com/cre',source_name:'Research Publisher'}],publication_status:'degraded',executive_summary:{sentences:[{text:'增长5%,需要核实<script>。',item_ids:['cre']}]},_diagnostics:{source_health:[{name:'HAR',research:true,status:'ok'},{name:'Zillow',research:true,status:'error'}]}});
+ const {ctx,ids}=readerHarness(app);
+ const archiveLink='https://news.google.com/rss/articles/archive-example';
+ const items=[{id:'cre',link:'https://example.com/cre',source_name:'Research Publisher'},
+  {id:'legacy',link:archiveLink,source_name:'Original publisher'},
+  {id:'unsafe',link:'javascript:alert(1)',source_name:'Unsafe source'},
+  {id:'credential',link:'https://reader:fixture@example.com/article',source_name:'Private source'}];
+ ctx.renderBrief({items,publication_status:'degraded',executive_summary:{sentences:[{text:'增长5%,需要核实<script>。',item_ids:['cre','legacy','unsafe','credential','cre','missing']}]},_diagnostics:{source_health:[{name:'HAR',research:true,status:'ok'},{name:'Zillow',research:true,status:'error'}]}});
  assert.equal(ids.briefBlock.hidden,false);assert.equal(ids.coverageNote.hidden,false);
  assert.doesNotMatch(ids.coverageNote.textContent,/补齐后可更新/);
- const p=ids.briefText.children[0],a=p.children[0];
- assert.match(p.textContent,/增长 5%，需要核实/);assert.match(p.textContent,/<script>/);assert.equal(a.textContent,' [Research Publisher]');assert.equal(a.rel,'noopener noreferrer');
+ const p=ids.briefText.children[0],sources=p.children.at(-1);
+ assert.match(p.textContent,/增长 5%，需要核实/);assert.match(p.textContent,/<script>/);
+ assert.ok(p.children.filter(node=>node instanceof Element).every(node=>node.tagName!=='script'));
+ assert.match(sources.className,/\bsource-list\b/);
+ assert.deepEqual(sources.children.map(link=>[link.href,link.textContent,link.rel,link.target]),
+  [['https://example.com/cre','Research Publisher','noopener noreferrer','_blank'],
+   [archiveLink,'Original publisher','noopener noreferrer','_blank']]);
  assert.equal(ids.researchStatus.children.length,3);assert.equal(ids.researchTitle.textContent,'来源与行业覆盖');
  assert.match(ids.researchStatus.children[1].textContent,/Zillow.*首错未记录/);
  ctx.renderBrief({items:[]});assert.equal(ids.briefBlock.hidden,true);assert.equal(ids.researchCoverage.hidden,true);
@@ -45,9 +67,7 @@ test('empty sections distinguish source failures, observed candidates and select
 
 test('sector coverage renders zero counts and historical gaps without claiming complete monitoring',async()=>{
  const app=await fs.readFile(new URL('../../public/app.js',import.meta.url),'utf8');
- const ids=Object.fromEntries(['briefBlock','briefText','briefTitle','coverageNote','researchCoverage','researchStatus','researchTitle'].map(x=>[x,new Element()]));
- const ctx={document:{createElement:()=>new Element()},$:id=>ids[id],currentLang:'zh'};
- vm.createContext(ctx);vm.runInContext(app.slice(app.indexOf('function sourceAuditSummary(')),ctx);
+ const {ctx,ids}=readerHarness(app);
  ctx.renderBrief({kind:'daily',items:[],_diagnostics:{editorial_coverage:{assets:[{id:'self-storage',label:'自存储',selected:0,recent_selected:0}],unclassified_selected:2,sections:{btr:{source_failures:[{name:'INVH'}]}},history:{missing_dates:['2026-10-28']}}}});
  assert.equal(ids.researchCoverage.hidden,false);
  assert.equal(ids.researchTitle.textContent,'来源与行业覆盖');
@@ -60,11 +80,9 @@ test('sector coverage renders zero counts and historical gaps without claiming c
 test('all digest modes choose bilingual overviews on first render and both language switches, including legacy archives', async () => {
  const app=await fs.readFile(new URL('../../public/app.js',import.meta.url),'utf8');
  for(const mode of ['daily','weekly','monthly']) for(const legacy of [false,true]) {
-  const ids=Object.fromEntries(['briefBlock','briefText','briefTitle','coverageNote','researchCoverage','researchStatus','researchTitle'].map(id=>[id,new Element()]));
   const ul=new Element(),title=new Element(),themesBlock={hidden:false,querySelector:selector=>selector==='.themes-list'?ul:title};
   ul.appendChild=node=>ul.append(node);
-  const ctx={document:{createElement:()=>new Element()},$:id=>ids[id],currentLang:'en',currentMode:mode,themesBlock,t:()=>({themes_weekly_title:'Weekly themes',themes_monthly_title:'Monthly themes'})};
-  vm.createContext(ctx);vm.runInContext(app.slice(app.indexOf('function renderThemes(data)')),ctx);
+  const {ctx,ids}=readerHarness(app,{currentLang:'en',currentMode:mode,themesBlock},'function renderThemes(data)');
   const data={kind:mode,items:[],executive_summary:{sentences:[{text:'住宅市场分化。',...(!legacy?{text_en:'Housing markets diverge.'}:{}),item_ids:[]}]},themes:[{title:'库存压力',...(!legacy?{title_en:'Inventory pressure'}:{}),item_ids:[]}]};
   for(const lang of ['en','zh','en']) {
    ctx.currentLang=lang;ctx.renderBrief(data);ctx.renderThemes(data);
@@ -78,10 +96,7 @@ test('all digest modes choose bilingual overviews on first render and both langu
 
 test('daily executive summary renders 30-day upcoming release outlook paragraph at the end in both ZH and EN', async () => {
  const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
- const ids = Object.fromEntries(['briefBlock', 'briefText', 'briefTitle', 'coverageNote', 'researchCoverage', 'researchStatus', 'researchTitle'].map(id => [id, new Element()]));
- const ctx = { document: { createElement: () => new Element() }, $: id => ids[id], currentLang: 'zh', currentMode: 'daily' };
- vm.createContext(ctx);
- vm.runInContext(app.slice(app.indexOf('function sourceAuditSummary(')), ctx);
+ const { ctx, ids } = readerHarness(app, { currentMode: 'daily' });
  const data = {
   kind: 'daily',
   items: [{ id: '1', link: 'https://example.com/rates', source_name: 'Mortgage News Daily' }],
@@ -96,12 +111,16 @@ test('daily executive summary renders 30-day upcoming release outlook paragraph 
  ctx.renderBrief(data);
  assert.equal(ids.briefText.children.length, 2);
  assert.equal(ids.briefText.children[1].className, 'brief-outlook');
- assert.match(ids.briefText.children[1].textContent, /未来 30 天内，11 月 19 日将公布 NAR 成屋销售/);
+ assert.equal(ids.briefText.children[1].textContent, '未来 30 天内，11 月 19 日将公布 NAR 成屋销售，12 月 10 日将公布美联储 FOMC 利率决议。');
+ assert.deepEqual(ids.briefText.children[1].children.filter(node => node.tagName === 'strong').map(node => node.textContent),
+  ['11 月 19 日', '12 月 10 日']);
  ctx.currentLang = 'en';
  ctx.renderBrief(data);
  assert.equal(ids.briefText.children.length, 2);
  assert.equal(ids.briefText.children[1].className, 'brief-outlook');
- assert.match(ids.briefText.children[1].textContent, /Over the next 30 days, NAR Existing-Home Sales/);
+ assert.equal(ids.briefText.children[1].textContent, data.executive_summary.outlook.text_en);
+ assert.deepEqual(ids.briefText.children[1].children.filter(node => node.tagName === 'strong').map(node => node.textContent),
+  ['Nov 19', 'Dec 10']);
 });
 
 test('source check shows bilingual warnings and lists non-research and historical sources in attention order', async () => {
@@ -126,9 +145,10 @@ test('source check shows bilingual warnings and lists non-research and historica
   ctx.renderSourceCoverage(data, ids.researchCoverage, ids.researchStatus);
   assert.equal(ids.sourcesInfo.children[0], lang === 'zh' ? '采集检查通过 ' : 'Checked ');
   assert.equal(ids.sourcesCount.textContent, '3/4');
-  assert.match(ids.sourcesInfo.children[2], lang === 'zh' ? /入口失败 2.*使用备用 1.*补文不足 3/ : /Entry failures 2.*Fallbacks 1.*Insufficient evidence 3/);
+  assert.equal(ids.sourcesInfo.children.length, 2);
   const [summary, failed, legacy, limited, stable] = ids.researchStatus.children.map(node => node.textContent);
-  assert.match(summary, lang === 'zh' ? /有稿刊出 1/ : /Published sources 1/);
+  assert.match(summary, lang === 'zh' ? /入口失败 2.*使用备用 1.*正文不足 3.*有稿刊出 1/
+   : /Entry failures 2.*Alternate sources used 1.*Insufficient evidence 3.*Published sources 1/);
   assert.match(failed, /Blocked.*HTTP 403/);
   assert.match(legacy, lang === 'zh' ? /Legacy.*已用备用.*首错未记录/ : /Legacy.*Fallback used.*First error unrecorded/);
   assert.match(limited, lang === 'zh' ? /Limited.*正文不足 3/ : /Limited.*Insufficient evidence 3/);
@@ -139,5 +159,5 @@ test('source check shows bilingual warnings and lists non-research and historica
  }
  ctx.renderSourceCheck(null);
  assert.equal(ids.sourcesCount.textContent, '—');
- assert.equal(ids.sourcesInfo.children[2], '');
+ assert.equal(ids.sourcesInfo.hidden, true);
 });
