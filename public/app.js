@@ -61,7 +61,7 @@ const I18N = {
     history_unavailable_hint: '保留已知日期，点击刷新可重试。',
     archive_missing: p => `该期归档暂不可读取：${p}`,
     source_excerpt: '原文节选',
-    event_attribution: { primary: '主要来源', supporting: '补充来源', hard_data: '硬数据来源', excerpt: '主要来源节选' },
+    card_sources: { primary: '来源', other: '其他来源' },
     excerpt_unavailable: '本条暂无可核验原文节选，请查看原文。',
     outlook_title: '未来 30 天前瞻',
     hard_data: {
@@ -149,7 +149,7 @@ const I18N = {
     history_unavailable_hint: 'Known dates are retained. Refresh to try again.',
     archive_missing: p => `This archive is unavailable: ${p}`,
     source_excerpt: 'Source excerpt',
-    event_attribution: { primary: 'Primary source', supporting: 'Additional sources', hard_data: 'Hard data sources', excerpt: 'Primary source excerpt' },
+    card_sources: { primary: 'Source', other: 'Other sources' },
     excerpt_unavailable: 'No verified excerpt is available. Read the original article.',
     outlook_title: '30-day outlook',
     hard_data: {
@@ -478,27 +478,46 @@ function cardMarketIds(item) {
     .filter(Array.isArray).flat().filter(id => typeof id === 'string' && id));
 }
 
-function renderEventAttribution(item, hardData) {
-  const labels = t().event_attribution;
-  const primary = [], supporting = [], metrics = [];
+function renderCardAttribution(item, eventHardData, headlineLink) {
+  const primary = [], other = [], metrics = [];
   const seen = new Set();
-  for (const source of item.daily_event?.sources || []) {
+  for (const source of (eventHardData && item.daily_event?.sources) || []) {
     const href = safeSourceUrl(source.link);
-    if (!source.source_name || (href && seen.has(href))) continue;
+    const name = typeof source.source_name === 'string' ? source.source_name.trim() : '';
+    if ((!name && !href) || (href && seen.has(href))) continue;
     if (href) seen.add(href);
-    const links = source.role === 'primary' ? primary : supporting;
-    links.push(renderAttributionLink(href, sourceLabel(source.source_name, href), localizedText(source.title)));
+    const links = source.role === 'primary' ? primary : other;
+    links.push(renderAttributionLink(href, sourceLabel(name, href), localizedText(source.title)));
   }
   for (const id of cardMarketIds(item)) {
-    const row = hardData.get(id);
+    const row = eventHardData?.get(id);
     if (!row) continue;
-    const name = releaseName(row);
-    const label = [name, sourceLabel(row.source, row.source_url)].filter(Boolean).join(' · ');
-    const link = renderAttributionLink(safeSourceUrl(row.source_url), label);
-    if (link) metrics.push(link);
+    const href = safeSourceUrl(row.source_url);
+    const name = typeof row.source === 'string' ? row.source.trim() : '';
+    const publisher = name || href ? sourceLabel(name, href) : '';
+    const label = [releaseName(row), publisher].filter(Boolean).join(' · ');
+    metrics.push({ publisher, link: renderAttributionLink(href, label) });
   }
-  return renderAttributionGroup(labels.primary, primary) + renderAttributionGroup(labels.supporting, supporting)
-    + renderAttributionGroup(labels.hard_data, metrics);
+
+  // A standalone release can contain several indicators from the same publisher.
+  const standalone = metrics.length && !primary.length && !other.length
+    && Array.isArray(item.market_ids) && item.market_ids.length;
+  const sourceName = typeof item.source_name === 'string' ? item.source_name.trim() : '';
+  if (!standalone && !primary.length && (sourceName || headlineLink)) {
+    primary.push(renderAttributionLink(headlineLink, sourceLabel(sourceName, headlineLink)));
+  }
+  if (!primary.length && !other.length && metrics.length) {
+    const firstDifferent = metrics.findIndex(metric => metric.publisher !== metrics[0].publisher);
+    const split = firstDifferent < 0 ? metrics.length : firstDifferent;
+    primary.push(...metrics.slice(0, split).map(metric => metric.link));
+    other.push(...metrics.slice(split).map(metric => metric.link));
+  } else {
+    if (!primary.length && other.length) primary.push(other.shift());
+    other.push(...metrics.map(metric => metric.link));
+  }
+
+  const labels = t().card_sources;
+  return renderAttributionGroup(labels.primary, primary) + renderAttributionGroup(labels.other, other);
 }
 
 function setVisibleSources(list, button, items, visibleCount) {
@@ -640,7 +659,7 @@ function englishExcerpt(item, primary, originalDate) {
     if (quote.startsWith('By:')) return '';
   }
   if (!/[A-Za-z]/.test(quote)) return t().excerpt_unavailable;
-  let label = primary ? t().event_attribution.excerpt : t().source_excerpt;
+  let label = t().source_excerpt;
   if (primary && item.source_id === 'mnd-rates' && item.rate_quote?.date && item.rate_quote.date !== originalDate
     && /^\d{4}-\d{2}-\d{2}$/.test(originalDate) && Number.isFinite(Date.parse(originalDate))) {
     const date = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
@@ -700,8 +719,7 @@ function renderCard(it, i, eventHardData = null, hardData = eventHardData) {
     ? `<span class="ext-pill" title="${t().extended_title}">${t().extended_pill}</span>`
     : '';
   const link = safeSourceUrl(it.link, Boolean(eventHardData));
-  const attribution = (eventHardData && renderEventAttribution(it, eventHardData))
-    || `<span class="source-list-item card-source">${renderAttributionLink(eventHardData ? null : link, sourceLabel(it.source_name, it.link))}</span>`;
+  const attribution = renderCardAttribution(it, eventHardData, link);
   const headline = link
     ? `<a class="card-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${titleBlock}</a>`
     : titleBlock;
@@ -718,7 +736,7 @@ function renderCard(it, i, eventHardData = null, hardData = eventHardData) {
         ${creTag}
         ${keywordTags}
       </div>
-      <div class="card-attribution source-list">${attribution}</div>
+      ${attribution ? `<div class="card-attribution source-list">${attribution}</div>` : ''}
     </article>
   `;
 }

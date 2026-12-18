@@ -262,43 +262,55 @@ a { color: inherit; text-decoration: none; }
   .card {
     position: relative;
     isolation: isolate;
-    --card-hover-outset: min(260px, calc(max(0px, (100vw - var(--max-width)) / 2) + 8px));
+    --card-hover-gutter: calc(max(0px, (100vw - var(--max-width)) / 2) + 8px);
+    --card-hover-outset: min(360px, var(--card-hover-gutter));
+    --card-hover-right-outset: min(420px, var(--card-hover-gutter));
   }
   .card > .card-meta::before {
     content: "";
     position: absolute;
     z-index: -1;
     inset-block: 0;
-    inset-inline: calc(-1 * var(--card-hover-outset));
+    inset-inline: calc(-1 * var(--card-hover-outset)) calc(-1 * var(--card-hover-right-outset));
     pointer-events: none;
     opacity: 0;
     transition: opacity .18s ease-out;
-    --card-hover-fill: rgb(255 255 255 / .03);
-    --card-hover-edge: rgb(255 255 255 / .003);
-    --card-hover-mid: rgb(255 255 255 / .015);
-    --card-hover-inner: rgb(255 255 255 / .027);
+    --card-hover-fill: rgb(255 255 255 / .022);
+    --card-hover-edge: color-mix(in srgb, var(--card-hover-fill) 10%, transparent);
+    --card-hover-mid: color-mix(in srgb, var(--card-hover-fill) 50%, transparent);
+    --card-hover-inner: color-mix(in srgb, var(--card-hover-fill) 90%, transparent);
+    --card-hover-fade-y: min(38px, 30%);
     background-image: linear-gradient(
       to right,
       transparent,
       var(--card-hover-edge) calc(var(--card-hover-outset) * .25),
       var(--card-hover-mid) calc(var(--card-hover-outset) * .5),
       var(--card-hover-inner) calc(var(--card-hover-outset) * .75),
-      var(--card-hover-fill) var(--card-hover-outset) calc(100% - var(--card-hover-outset)),
-      var(--card-hover-inner) calc(100% - var(--card-hover-outset) * .75),
-      var(--card-hover-mid) calc(100% - var(--card-hover-outset) * .5),
-      var(--card-hover-edge) calc(100% - var(--card-hover-outset) * .25),
+      var(--card-hover-fill) var(--card-hover-outset) calc(100% - var(--card-hover-right-outset)),
+      color-mix(in srgb, var(--card-hover-fill) 87%, transparent) calc(100% - var(--card-hover-right-outset) * .75),
+      color-mix(in srgb, var(--card-hover-fill) 58%, transparent) calc(100% - var(--card-hover-right-outset) * .5),
+      color-mix(in srgb, var(--card-hover-fill) 24%, transparent) calc(100% - var(--card-hover-right-outset) * .25),
+      color-mix(in srgb, var(--card-hover-fill) 7%, transparent) calc(100% - var(--card-hover-right-outset) * .1),
       transparent
     );
     mask-image: linear-gradient(
       to bottom,
       transparent,
-      rgb(0 0 0 / .16) 5px,
-      rgb(0 0 0 / .5) 11px,
-      rgb(0 0 0 / .86) 17px,
-      black 22px calc(100% - 22px),
-      rgb(0 0 0 / .86) calc(100% - 17px),
-      rgb(0 0 0 / .5) calc(100% - 11px),
-      rgb(0 0 0 / .16) calc(100% - 5px),
+      rgb(0 0 0 / .06) calc(var(--card-hover-fade-y) * .125),
+      rgb(0 0 0 / .15) calc(var(--card-hover-fade-y) * .25),
+      rgb(0 0 0 / .31) calc(var(--card-hover-fade-y) * .375),
+      rgb(0 0 0 / .5) calc(var(--card-hover-fade-y) * .5),
+      rgb(0 0 0 / .69) calc(var(--card-hover-fade-y) * .625),
+      rgb(0 0 0 / .85) calc(var(--card-hover-fade-y) * .75),
+      rgb(0 0 0 / .94) calc(var(--card-hover-fade-y) * .875),
+      black var(--card-hover-fade-y) calc(100% - var(--card-hover-fade-y)),
+      rgb(0 0 0 / .94) calc(100% - var(--card-hover-fade-y) * .875),
+      rgb(0 0 0 / .85) calc(100% - var(--card-hover-fade-y) * .75),
+      rgb(0 0 0 / .69) calc(100% - var(--card-hover-fade-y) * .625),
+      rgb(0 0 0 / .5) calc(100% - var(--card-hover-fade-y) * .5),
+      rgb(0 0 0 / .31) calc(100% - var(--card-hover-fade-y) * .375),
+      rgb(0 0 0 / .15) calc(100% - var(--card-hover-fade-y) * .25),
+      rgb(0 0 0 / .06) calc(100% - var(--card-hover-fade-y) * .125),
       transparent
     );
   }

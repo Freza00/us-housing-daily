@@ -49,7 +49,7 @@ test('Sun Belt count and filtering include every member once and reset only unma
 
 test('English cards show the full escaped evidence quote and never raw navigation prefixes', () => {
   const ctx = vm.createContext({ currentLang: 'en', URL, eventSourceLink, articleDate: () => ({ label: '2026-11-05', title: '' }),
-    t: () => ({ source_excerpt: 'Source excerpt', excerpt_unavailable: 'Read the original article.', impact: { neutral: 'Neutral' }, importance_title: 'Importance' }),
+    t: () => ({ source_excerpt: 'Source excerpt', card_sources: { primary: 'Source', other: 'Other sources' }, excerpt_unavailable: 'Read the original article.', impact: { neutral: 'Neutral' }, importance_title: 'Importance' }),
     renderStars: () => '***', IMPACT_CLS: {}, formatChinese: x => x, creSubcategoryEn: x => x });
   vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
   vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
@@ -98,15 +98,20 @@ test('new English rate excerpts date the original commentary only when the quote
     daily_event: { sources: [] }, summary_zh: '房贷利率变化不大。',
   };
   const hardData = new Map();
-  assert.match(ctx.renderCard(item, 1, hardData), /Primary source excerpt \(Dec 16, 2026\): The average fixed rate barely budged today\./);
+  assert.match(ctx.renderCard(item, 1, hardData), /Source excerpt \(Dec 16, 2026\): The average fixed rate barely budged today\./);
   assert.match(ctx.renderCard({ ...item, rate_quote: { ...item.rate_quote, date: '2026-12-16' } }, 1, hardData),
-    /Primary source excerpt: The average fixed rate barely budged today\./);
+    /Source excerpt: The average fixed rate barely budged today\./);
   assert.match(ctx.renderCard(item, 1), /Source excerpt: The average fixed rate barely budged today\./);
   ctx.currentLang = 'zh';
   assert.match(ctx.renderCard(item, 1, hardData), /<h2 class="card-title">Mortgage rates at 7\.33% on Dec 17<\/h2>/);
 });
 
-test('card attribution keeps primary, supporting and hard data sources in one list with safe links', () => {
+const sourceLabels = html => [...html.matchAll(/class="source-list-label">([^<]+)<\/span>/g)].map(match => match[1]);
+const sourceLinks = html => [...html.matchAll(/href="([^"]+)" target="_blank" rel="noopener noreferrer"/g)]
+  .map(match => match[1].replaceAll('&amp;', '&'));
+const sourceRow = html => html.split('<div class="card-attribution source-list">')[1] || '';
+
+test('card attribution groups editorial and data references with safe links', () => {
   const { ctx } = releaseHarness();
   vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
   vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
@@ -126,24 +131,59 @@ test('card attribution keeps primary, supporting and hard data sources in one li
     event_market_ids: ['sales'],
   };
   const metrics = new Map([['sales', { name_en: 'Sales', name_zh: '销量', source: 'Market Data', source_url: third }]]);
-  for (const [lang, primary, supporting, data] of [
-    ['en', 'Primary source', 'Additional sources', 'Hard data sources'],
-    ['zh', '主要来源', '补充来源', '硬数据来源'],
+  for (const [lang, primary, other] of [
+    ['en', 'Source', 'Other sources'],
+    ['zh', '来源', '其他来源'],
   ]) {
     ctx.currentLang = lang;
     const html = ctx.renderCard(item, 1, metrics);
-    const row = html.split('<div class="card-attribution source-list">')[1];
-    assert.ok(row);
-    assert.ok(row.indexOf(primary) < row.indexOf(supporting) && row.indexOf(supporting) < row.indexOf(data));
-    assert.deepEqual([...row.matchAll(/href="([^"]+)" target="_blank" rel="noopener noreferrer"/g)].map(match => match[1]),
-      [first, second, third]);
+    const row = sourceRow(html);
+    assert.deepEqual(sourceLabels(row), [primary, other]);
+    assert.deepEqual(sourceLinks(row), [first, second, third]);
+    assert.match(row, new RegExp(other + '</span><a[^>]+>Housing Research</a>'));
+    assert.match(row, /(?:Sales|销量) · Market Data/);
     assert.match(row, /&lt;img&gt;/);
     assert.doesNotMatch(row, /javascript:|<img>|Duplicate/);
     assert.doesNotMatch(ctx.renderCard({ ...item, link: 'javascript:alert(1)' }, 1), /javascript:|class="card-link"/);
     assert.doesNotMatch(ctx.renderCard({ ...item, link: 'https://reader:fixture@example.com/article' }, 1), /fixture|class="card-link"/);
     const archive = { ...item, link: 'https://news.google.com/rss/articles/archive-example' };
-    assert.match(ctx.renderCard(archive, 1), /href="https:\/\/news\.google\.com\/rss\/articles\/archive-example"/);
+    const legacy = sourceRow(ctx.renderCard({ ...archive, market_ids: ['sales'] }, 1, null, metrics));
+    assert.deepEqual(sourceLabels(legacy), [primary]);
+    assert.deepEqual(sourceLinks(legacy), [archive.link]);
     assert.doesNotMatch(ctx.renderCard(archive, 1, metrics), /class="card-link"/);
+    const empty = ctx.renderCard({ title: 'No attribution', link: 'file:///archive', source_name: ' ' }, 1);
+    assert.doesNotMatch(empty, /source-list|card-link|file:\/\//);
+  }
+});
+
+test('current archive source rows preserve every metric link and group a standalone release once', async () => {
+  const { ctx } = releaseHarness();
+  vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
+  vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
+  ctx.IMPACT_CLS = {};
+  ctx.renderStars = () => '***';
+  const archive = JSON.parse(await fs.readFile(new URL('../../data/2026-12-18.json', import.meta.url), 'utf8'));
+  const hardData = new Map(archive.hard_data.map(row => [row.id, row]));
+  for (const [lang, primary, other] of [['en', 'Source', 'Other sources'], ['zh', '来源', '其他来源']]) {
+    ctx.currentLang = lang;
+    for (const [index, expectedLabels, count] of [
+      [0, [primary, other], 3], [1, [primary, other], 6], [3, [primary], 3],
+      [4, [primary, other], 10], [6, [primary], 1],
+    ]) {
+      const item = archive.items[index];
+      const row = sourceRow(ctx.renderCard(item, index + 1, hardData));
+      const ids = [...item.event_market_ids || [], ...item.market_ids || [], ...item.rate_release?.market_ids || []];
+      const expectedLinks = [...(item.daily_event?.sources || []).map(source => source.link),
+        ...ids.map(id => hardData.get(id).source_url)];
+      assert.equal(expectedLinks.length, count);
+      assert.deepEqual(sourceLabels(row), expectedLabels);
+      assert.deepEqual(sourceLinks(row), expectedLinks.map(href => new URL(href).href));
+      for (const id of ids) {
+        const metric = hardData.get(id);
+        assert.ok(row.includes(ctx.escapeHtml(ctx.releaseName(metric))));
+        assert.ok(row.includes(ctx.escapeHtml(metric.source)));
+      }
+    }
   }
 });
 
@@ -231,7 +271,7 @@ test('new English cards rescue promotional or holiday excerpts only from relevan
   ]) {
     const promoted = { ...item, evidence_quote };
     const excerpt = ctx.englishExcerpt(promoted, true);
-    assert.equal(excerpt, 'Primary source excerpt: ' + expected);
+    assert.equal(excerpt, 'Source excerpt: ' + expected);
     assert.doesNotMatch(ctx.englishExcerpt(promoted, false), new RegExp(expected));
     for (const update of [
       { id: 'another-source' }, { link: 'https://example.com/other' }, { role: 'supporting' },
@@ -242,7 +282,7 @@ test('new English cards rescue promotional or holiday excerpts only from relevan
     }
   }
   const evidence_quote = 'Rent rose 0.8%.';
-  assert.equal(ctx.englishExcerpt({ ...item, evidence_quote }, true), 'Primary source excerpt: ' + evidence_quote);
+  assert.equal(ctx.englishExcerpt({ ...item, evidence_quote }, true), 'Source excerpt: ' + evidence_quote);
 });
 
 test('daily issue today follows Beijing midnight while source dates stay in New York', () => {
