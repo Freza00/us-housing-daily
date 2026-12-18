@@ -79,6 +79,7 @@ test('publication safely retries unrelated main progress and never stages drafts
     await commit(fixture.seed,'unrelated update'); await gitCommand(fixture.seed,['push','origin','main']);
   }});
   await gitCommand(fixture.seed,['fetch','origin','main']);
+  assert.equal(await gitCommand(fixture.seed,['log','-1','--format=%s','origin/main']), 'Publish daily edition for 2026-10-28 (revision 1)');
   assert.equal((await remoteJson(fixture,'data/latest.json')).items.length,1);
   assert.equal(await gitCommand(fixture.seed,['show','origin/main:README.md']),'Unrelated concurrent documentation');
   assert.equal(await gitCommand(fixture.root,['rev-parse','HEAD']),head);

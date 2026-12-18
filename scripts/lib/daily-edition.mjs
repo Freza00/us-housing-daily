@@ -44,7 +44,7 @@ export function isDailyUSStory(item, decision, { strictUsScope = true } = {}) {
     geographyEvidenceMatches(text, evidence).some(match => !headquartersOverlap(text, match) || index === 0 && officeOpening));
 }
 
-export function assembleDailyEdition(primary, pool, cards, metadata, { fixedOutlook = null, allowPartial = false, requireSummary = false, requireLeadRate = false, sourceCap = 3, spareSourceCap = sourceCap, spilloverAllowed = false, issueDate = null, windowLower = null, windowUpper = null, dailyFactPolicy, onSummaryError } = {}) {
+export function assembleDailyEdition(primary, pool, cards, metadata, { fixedOutlook = null, allowPartial = false, requireSummary = false, requireLeadRate = false, sourceCap = 3, spareSourceCap = sourceCap, spilloverAllowed = false, issueDate = null, windowLower = null, windowUpper = null, dailyFactPolicy, dailyEventPolicy, mayReplace = () => true, onSummaryError } = {}) {
   const byId = new Map(cards.map(item => [item.id, item]));
   const primaryIds = new Set(primary.map(item => item.id));
   const baseSlots = primary.map(item => byId.get(item.id));
@@ -64,7 +64,7 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { fixedOutl
     const familyExceptions = [];
     const slotFamilyCount = family => !family ? 0 : slots.filter(it => it && it.source_family === family).length;
     const reserveFor = (index, predicate, deferredIndex = index) => {
-      const reserveIndex = reserves.findIndex(predicate);
+      const reserveIndex = reserves.findIndex(reserve => predicate(reserve) && mayReplace(reserve, primary[deferredIndex]));
       if (reserveIndex < 0) return null;
       const [reserve] = reserves.splice(reserveIndex, 1);
       const card = byId.get(reserve.id);
@@ -169,14 +169,14 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { fixedOutl
     const candidateOutlook = metadata?.executive_summary?.outlook ? structuredClone(metadata.executive_summary.outlook) : defaultOutlook;
     try {
       executiveSummary = validateWritingMetadata({ executive_summary: { sentences: structuredClone(sentences), outlook: candidateOutlook }, themes: [] }, items, 'daily',
-        { requireEnglish: true, fixedEvidence: true, issueDate, fixedOutlook, dailyFactPolicy }).executive_summary;
+        { requireEnglish: true, fixedEvidence: true, issueDate, fixedOutlook, dailyFactPolicy, dailyEventPolicy }).executive_summary;
     } catch (error) {
       if (!(error instanceof LlmError)) throw error;
       summaryError = error;
       if (metadata?.executive_summary?.outlook) {
         try {
           executiveSummary = validateWritingMetadata({ executive_summary: { sentences: structuredClone(sentences), outlook: defaultOutlook }, themes: [] }, items, 'daily',
-            { requireEnglish: true, fixedEvidence: true, issueDate, fixedOutlook, dailyFactPolicy }).executive_summary;
+            { requireEnglish: true, fixedEvidence: true, issueDate, fixedOutlook, dailyFactPolicy, dailyEventPolicy }).executive_summary;
           outlookFallback = error.message;
         } catch (fallbackError) {
           if (!(fallbackError instanceof LlmError)) throw fallbackError;

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { validateIssue, digest, periodKey } from './issue-contract.mjs';
+import { validateIssueBundle, digest, periodKey } from './issue-contract.mjs';
 import { readJson, readDerivedJson, writeJson, loadWindowSnapshots, loadRecentDailyCoverage } from './issue-store.mjs';
 import { materializeIssue } from './pipeline.mjs';
 import { shouldRun, buildWindow, canAttemptRecoverySchedule, recoverableRevision } from './calendar.mjs';
@@ -53,7 +53,7 @@ async function projectionMatches(root, issue) {
 }
 
 export async function pushCandidate(bundle, { root, now = new Date(), force = false, git = gitCommand, retries = 1, onBeforePush } = {}) {
-  const issue = validateIssue(bundle.payload, { frozenMarket: bundle.snapshot?.market, frozenDailyFacts: bundle.snapshot }), kind = issue.kind, label = periodKey(kind, issue.window);
+  const issue = validateIssueBundle(bundle, { archived: bundle.archived === true }), kind = issue.kind, label = periodKey(kind, issue.window);
   let recoveryPush = false;
   if (!shouldRun(kind, now, { force })) {
     if (force || issue.edition?.revision !== 2 || !canAttemptRecoverySchedule(kind, now)) throw new Error('Publishing is outside the current calendar guard');
@@ -96,20 +96,21 @@ export async function pushCandidate(bundle, { root, now = new Date(), force = fa
           throw new Error('Publishing is outside the current calendar guard');
         }
       }
+      if (!archiveMatches && bundle.archived === true) throw new Error('Published archive no longer matches the remote issue');
       if (!archiveMatches && (!bundle.base || (remoteIssue ? digest(remoteIssue) : null) !== bundle.base.archive_sha256)) throw new Error('Published issue changed while candidate was prepared');
       if (!archiveMatches && bundle.base.producer_commit) {
         const changed = await git(checkout, ['diff', '--name-only', bundle.base.producer_commit + '..HEAD', '--', 'scripts/lib', 'config', 'public/daily-cards.mjs']);
         if (changed) throw new Error('Generation rules changed since candidate was prepared');
       }
       const outDir = path.join(checkout, kind === 'daily' ? 'data' : 'data/' + kind);
-      await materializeIssue(bundle, { root: checkout, dataDir: path.join(checkout, 'data'), outDir, stateDir: path.join(checkout, 'state'), now });
+      await materializeIssue(bundle, { root: checkout, dataDir: path.join(checkout, 'data'), outDir, stateDir: path.join(checkout, 'state'), now, archived: bundle.archived === true });
       const files = [];
       for (const file of publicationFiles(issue)) { try { await fs.access(path.join(checkout, file)); files.push(file); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
       await assertPublicationFilesFit(checkout,files);
       await git(checkout, ['add', '--', ...files]);
       await git(checkout, ['diff', '--cached', '--check']);
       if (!await git(checkout, ['diff', '--cached', '--name-only'])) return { commit: await git(checkout, ['rev-parse', 'HEAD']), already_pushed: true };
-      await git(checkout, ['-c', 'user.name=Freza00', '-c', 'user.email=Freza00@users.noreply.github.com', 'commit', '-m', `chore: 发布 ${kind} ${label} 修订 ${issue.edition?.revision || 0} 并保存采集状态`]);
+      await git(checkout, ['-c', 'user.name=Freza00', '-c', 'user.email=Freza00@users.noreply.github.com', 'commit', '-m', `Publish ${kind} edition for ${label} (revision ${issue.edition?.revision || 0})`]);
       commit = await git(checkout, ['rev-parse', 'HEAD']);
       await onBeforePush?.({ checkout, attempt, commit });
       try { await git(checkout, ['push', 'origin', 'HEAD:main']); return { commit, already_pushed: false }; }
@@ -126,7 +127,7 @@ export async function pushCandidate(bundle, { root, now = new Date(), force = fa
 }
 
 export async function deliverCandidate(bundle, { root, push = false, host, now = new Date(), redeploy = false, hook, ...options } = {}) {
-  const issue = validateIssue(bundle.payload, { frozenMarket: bundle.snapshot?.market, frozenDailyFacts: bundle.snapshot });
+  const issue = validateIssueBundle(bundle, { archived: bundle.archived === true });
   const pushed = push ? await pushCandidate(bundle, { root, now, ...options }) : { commit: null, verified_only: true };
   let receipt = await waitForDelivery(issue, { host, commit: pushed.commit, ...options });
   let recovery;

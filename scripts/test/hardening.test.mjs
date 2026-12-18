@@ -6,7 +6,6 @@ import { runPipeline, materializeIssue } from '../lib/pipeline.mjs';
 import { digest, validateIssue, reusableIssue } from '../lib/issue-contract.mjs';
 import { openIssueStore, ruleDigest } from '../lib/issue-store.mjs';
 import { ISSUE_MODEL_BUDGET_MS, createLlmClient } from '../lib/llm-client.mjs';
-import { selectItems, prepareWritingCard } from '../lib/editorial.mjs';
 import { mergeCheckpoints } from '../lib/collection-checkpoint.mjs';
 import { loadCurrentCandidate } from '../publish.mjs';
 import { installCheckpoint, trustedArtifactRun } from '../lib/artifact-recovery.mjs';
@@ -36,19 +35,18 @@ test('the shared issue model budget is 1500 seconds', () => assert.equal(ISSUE_M
 for (const offsetMs of [300001, 300000, 120000, 1, 0, -60000, null]) {
   for (const spentMs of [267026, ISSUE_MODEL_BUDGET_MS, (ISSUE_MODEL_BUDGET_MS + 1)]) test(`frozen writer recovery shares the total budget: deadline offset=${offsetMs}, spent=${spentMs}`, async t => {
     const opts = await setup(t);
-    await runPipeline('daily', { ...opts, env: { ...opts.env, PIPELINE_UNTIL: 'editor' }, client: fakeClient() });
+    await runPipeline('daily', { ...opts, env: { ...opts.env, PIPELINE_UNTIL: 'writer' }, client: fakeClient() });
     const manifest = JSON.parse(await fs.readFile(path.join(stageDir(opts.root), 'manifest.json')));
     const store = await openIssueStore(opts.env.NEWS_STATE_DIR, { ...manifest.identity, period: '2026-10-28', upper, rules: manifest.rules, model: manifest.model });
-    const selected = selectItems((await store.get('prepared')).snapshot.items, await store.get('editor')).items;
-    const valid = answer({ items: selected.map(it => ({ ...it, evidence: it.description })) });
+    const seeded = await store.get('cards');
+    assert.equal(seeded.items.length, 3);
     const originalAttempts = {
       editor: [{ request_id: 'editor-1', ms: 87904, retry_delay_ms: 15000 }, { request_id: 'editor-2', ms: 91343 }],
       writer: [{ request_id: 'writer-1', ms: 49316, retry_delay_ms: 15000 }, { request_id: 'writer-2', ms: spentMs - 258563 }]
     };
     store.manifest.attempts = structuredClone(originalAttempts);
     store.manifest.model_ms = spentMs - 30000;
-    await store.put('metadata', { selected_digest: digest(selected), executive_summary: valid.executive_summary, themes: [] });
-    await store.put('cards', { selected_digest: digest(selected), items: valid.items.slice(0, 2).map((card, i) => prepareWritingCard(card, selected[i], { fixedEvidence: true })) });
+    await store.put('cards', { ...seeded, items: seeded.items.slice(0, 2) });
     const clock = Date.parse('2026-11-09T00:58:00Z');
     t.mock.method(Date, 'now', () => clock);
     let requests = 0;

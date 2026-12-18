@@ -90,6 +90,77 @@ test('late vintage can resolve unspecified adjustment but cannot silently cross 
   assert.equal(conflict.data_pending.length,1);
 });
 
+test('same-cutoff retry keeps verified readings and upcoming releases when the calendar is unavailable', async () => {
+  const published = event('published', upper - 1);
+  const original = await freeze([published, future]);
+  const retried = await freeze([], {previous:issue(original), collect:async()=>{throw new Error('offline')}});
+  assert.deepEqual(retried.hard_data, [published]);
+  assert.deepEqual(retried.release_schedule, [future]);
+  assert.equal(retried.data_quality.status, 'partial');
+  assert.equal(retried.data_quality.errors, 1);
+  assert.deepEqual(retried.data_quality.problems, ['calendar/unavailable','calendar/retained_same_cutoff']);
+  assertMarketSnapshot(issue(retried));
+});
+
+test('same-cutoff retry prefers fresh same-series revisions and retains missing or pending series', async () => {
+  const published = event('published-sa', upper - 1, {adjustment:'sa', actual:'1.0'});
+  const retained = event('published-yoy', upper - 1, {series:'yoy', actual:'2.0'});
+  const original = await freeze([published, retained, future]);
+  const newValue = {...published, id:'revision-sa', actual:'1.1'};
+  const pending = {...retained, id:'pending-yoy', status:'pending', actual:null};
+  const distinct = {...published, id:'new-nsa', adjustment:'nsa', actual:'3.0'};
+  const newDate = {...future, id:'new-date', scheduled_at:future.scheduled_at+day};
+  const full = await freeze([newValue, retained, newDate], {previous:issue(original)});
+  assert.deepEqual(full.hard_data, [retained, newValue]);
+  assert.deepEqual(full.release_schedule, [newDate]);
+  assert.equal(full.data_quality.status, 'complete');
+
+  const partial = await freeze([], {previous:issue(original), collect:async()=>({
+    events:[newValue, pending, distinct], errors:[{source:'BLS',code:'timeout'}]
+  })});
+  assert.deepEqual(partial.hard_data, [distinct, retained, newValue]);
+  assert.deepEqual(partial.data_pending, []);
+  assert.deepEqual(partial.release_schedule, [future]);
+  assert.equal(partial.data_quality.status, 'partial');
+  assert.deepEqual(partial.data_quality.problems, ['BLS/timeout','calendar/retained_same_cutoff']);
+  assertMarketSnapshot(issue(partial));
+});
+
+test('same-cutoff fallback ignores other issues and snapshots with modified data', async () => {
+  const previous = issue(await freeze([event('published', upper-1), future]));
+  const tampered = structuredClone(previous);
+  tampered.hard_data[0].actual = 1000;
+  const outcomes = [
+    await freeze([], {previous:tampered}),
+    await freeze([], {previous:{...previous, kind:'weekly'}}),
+    await freeze([], {previous, window:{lower:upper, upper:upper+day}}),
+  ];
+  for (const result of outcomes) {
+    assert.deepEqual(result.hard_data, []);
+    assert.deepEqual(result.release_schedule, []);
+    assert(!result.data_quality.problems.includes('calendar/retained_same_cutoff'));
+  }
+});
+
+test('same-cutoff retry preserves a late confirmation even when its provider omits or revises it', async () => {
+  const scheduled = window.lower-6*day;
+  const pending = event('late', scheduled, {status:'pending', actual:null});
+  const observed = {...pending, status:'published', actual:'4.0'};
+  const original = await freeze([observed, future], {previous:{data_pending:[pending]}});
+  const previous = issue(original);
+  const failed = await freeze([], {previous});
+  assert.deepEqual(failed.hard_data, [{...observed, late_confirmation:true}]);
+
+  const revised = {...observed, id:'revised-late', actual:'4.1'};
+  const updated = await freeze([], {previous, collect:async({recheck})=>{
+    assert.deepEqual(recheck, original.hard_data);
+    return {events:[revised,future]};
+  }});
+  assert.deepEqual(updated.hard_data, [{...revised, late_confirmation:true}]);
+  assert.equal(updated.data_quality.status, 'complete');
+  assertMarketSnapshot(issue(updated));
+});
+
 test('daily pipeline freezes the calendar once and publishes all values independently of the editor and reviewer',async t=>{
   const root = await sandbox(t);
   const env = {PUBLISH_NOW:'2026-12-16T06:00:00+08:00',NEWS_DATA_DIR:path.join(root,'data'),NEWS_STATE_DIR:path.join(root,'state')};
@@ -135,4 +206,17 @@ test('daily pipeline freezes the calendar once and publishes all values independ
   assert.throws(()=>validate(duplicate),/mortgage quote/);
   archive.hard_data.pop();
   assert.throws(()=>validateIssue(archive,{frozenMarket:saved.market}),/frozen/);
+
+  await fs.writeFile(path.join(root,'data','latest.json'),'{incomplete');
+  const retry = await runPipeline('daily',{
+    ...opts,
+    env:{...env,FORCE_RUN:'1',PIPELINE_UNTIL:'prepared'},
+    marketProvider:{marketOutlook,collectMarketCalendar:async()=>{throw new Error('offline');}},
+  });
+  assert.equal(retry.stage,'prepared');
+  assert.equal(retry.identity.revision,payload.edition.revision+1);
+  const retryInputs = JSON.parse(await fs.readFile(path.join(root,'state','inputs','daily-2026-12-16.json')));
+  assert.deepEqual(retryInputs.market.hard_data,payload.hard_data);
+  assert.deepEqual(retryInputs.market.release_schedule,payload.release_schedule);
+  assert.equal(retryInputs.market.data_quality.status,'partial');
 });

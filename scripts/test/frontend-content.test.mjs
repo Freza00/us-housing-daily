@@ -39,14 +39,20 @@ test('Sun Belt count and filtering include every member once and reset only unma
   assert.equal(ctx.activeTag, 'multifamily'); assert.equal(writes.length, 1);
   ctx.activeTag = 'data-center'; ctx.retainMatchingFilter([]);
   assert.equal(ctx.activeTag, '__all'); assert.equal(writes.length, 2);
+  ctx.sessionStorage = { setItem() { throw new Error('Storage disabled'); } };
+  ctx.selectTag('office');
+  assert.equal(ctx.activeTag, 'office');
+  ctx.retainMatchingFilter([]);
+  assert.equal(ctx.activeTag, '__all');
 });
 
 test('English cards show the full escaped evidence quote and never raw navigation prefixes', () => {
-  const ctx = vm.createContext({ currentLang: 'en', articleDate: () => ({ label: '2026-11-05', title: '' }),
+  const ctx = vm.createContext({ currentLang: 'en', URL, articleDate: () => ({ label: '2026-11-05', title: '' }),
     t: () => ({ source_excerpt: 'Source excerpt', excerpt_unavailable: 'Read the original article.', impact: { neutral: 'Neutral' }, importance_title: 'Importance' }),
     renderStars: () => '***', IMPACT_CLS: {}, formatChinese: x => x, creSubcategoryEn: x => x });
   vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
   vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
+  vm.runInContext(between('function hasHardData(', 'function hasReleaseValue('), ctx);
   const item = { title: 'Original news', link: 'https://example.com', tags: [], description: 'Sign up for our newsletter. National CRE News In Your Inbox.', evidence_quote: 'Quoted evidence <script>alert(1)</script> & the full final sentence.', source_name: 'Source' };
   let html = ctx.renderCard(item, 1);
   assert.match(html, /Source excerpt: Quoted evidence &lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; the full final sentence\./);
@@ -55,6 +61,23 @@ test('English cards show the full escaped evidence quote and never raw navigatio
     html = ctx.renderCard({ ...item, evidence_quote: quote }, 1);
     assert.match(html, /Read the original article\./); assert.doesNotMatch(html, /Sign up|In Your Inbox/);
   }
+  for (const quote of ['Today’s ResiClub letter is brought to you by Example!', 'Press Release Media Contact US: media@example.com Subscribe to our newsletter']) {
+    html = ctx.renderCard({ ...item, evidence_quote: quote }, 1);
+    assert.match(html, /Original news/);
+    assert.match(html, /href="https:\/\/example.com"/);
+    assert.doesNotMatch(html, /brought to you|Media Contact|media@example|Subscribe|Source excerpt/i);
+  }
+  const sentence = 'The average top-tier 30yr fixed rate barely budged today, rising only 0.01%.';
+  html = ctx.renderCard({ ...item, source_id: 'mnd-rates', evidence_quote: 'Original news By: Author Wed, Dec 16 2026, 4:04 PM ' + sentence }, 1);
+  assert.ok(html.includes('Source excerpt: ' + sentence));
+  assert.doesNotMatch(html, /By: Author/);
+  html = ctx.renderCard({ ...item, evidence_quote: 'The project was sponsored by a developer and opened in May.' }, 1);
+  assert.match(html, /Source excerpt: The project was sponsored by a developer/);
+  html = ctx.renderCard({ ...item, title: '中文标题', source_name: '新闻社', cre_subcategory: '新分类', importance: '重要',
+    market_ids: ['a'], summary_en: '混合 English', rate_release: { en: '利率' } }, 1);
+  assert.doesNotMatch(html, /\p{Script=Han}/u);
+  assert.match(html, /example\.com/);
+  assert.match(html, /href="https:\/\/example\.com"/);
   ctx.currentLang = 'zh'; html = ctx.renderCard({ ...item, summary_zh: '中文摘要。' }, 1);
   assert.match(html, /中文摘要。/); assert.doesNotMatch(html, /Source excerpt/);
 });
@@ -82,6 +105,15 @@ test('daily holiday banners preserve priority and recovery information in both l
       assert.equal(ctx.windowBanner.hidden, false); assert.match(ctx.windowBanner.textContent, /Labor Day/); assert.match(ctx.windowBanner.textContent, /9\/9/);
       if (lang === 'en') assert.doesNotMatch(ctx.windowBanner.textContent, /\p{Script=Han}/u);
     }
+  }
+  ctx.currentLang = 'en';
+  for (const us_holiday of [
+    { holidays: [{ name: '假日' }], label_en: 'Holiday 假日' },
+    { today_us_holiday: '假日' }, { yesterday_us_holiday: '假日' },
+  ]) {
+    ctx.renderWindowBanner({ items: [], _diagnostics: { window_hours: 24, us_holiday } });
+    assert.match(ctx.windowBanner.textContent, /federal holiday/);
+    assert.doesNotMatch(ctx.windowBanner.textContent, /\p{Script=Han}/u);
   }
   ctx.renderWindowBanner({ items: [], _diagnostics: { window_hours: 24 } }); assert.equal(ctx.windowBanner.hidden, true);
   ctx.currentMode = 'monthly'; ctx.renderWindowBanner({ items: [] }); assert.equal(ctx.windowBanner.textContent, 'Period window');
@@ -111,7 +143,7 @@ function releaseHarness() {
   return { ctx, ids };
 }
 
-test('daily data displays zero, safe links, original precision, Beijing date and localized labels', () => {
+test('daily data displays zero, safe links and the same release instant in Beijing or Eastern time', () => {
   const { ctx, ids } = releaseHarness();
   const metric = {
     name_zh: '核心CPI月率', name_en: 'Core CPI (month over month)', period: '2026-11',
@@ -130,11 +162,28 @@ test('daily data displays zero, safe links, original precision, Beijing date and
     assert.match(row.textContent, new RegExp(released));
     assert.deepEqual(row.all('dd').map(el => el.textContent), ['0%', '0.30%', '—']);
     assert.match(row.textContent, /2026-11/);
-    assert.equal(row.all('time')[0].textContent, '2026-12-17 03:00');
+    assert.equal(row.all('time')[0].textContent, lang === 'zh' ? '2026-12-17 03:00' : '2026-12-16 14:00');
+    assert.match(row.textContent, lang === 'zh' ? /计划发布时间（北京）/ : /Scheduled \(ET\)/);
     assert.equal(row.all('time')[0].dateTime, '2026-12-16T19:00:00.000Z');
     assert.equal(row.all('a')[0].href, 'https://example.com/release');
     assert.equal(row.all('a')[0].rel, 'noopener noreferrer');
   }
+});
+
+test('English releases keep source links and codes without Chinese fallbacks, including daylight saving time', () => {
+  const {ctx, ids} = releaseHarness();
+  const row = { name_zh: '新屋销售', code: 'New home sales', unit: '未知单位', source: '人口普查局',
+    source_url: 'https://www.census.gov/', period: '六月', scheduled_at: Date.parse('2026-07-14T14:00:00Z'), actual: 1 };
+  ctx.currentLang = 'en';
+  ctx.renderHardData({ hard_data: [row] });
+  const release = ids.hardDataRows.all('article')[0];
+  assert.doesNotMatch(release.textContent, /\p{Script=Han}/u);
+  assert.equal(release.all('h3')[0].textContent, 'New home sales');
+  assert.equal(release.all('time')[0].textContent, '2026-07-14 10:00');
+  assert.equal(release.all('a')[0].textContent, 'www.census.gov');
+  ctx.currentLang = 'zh';
+  ctx.renderHardData({ hard_data: [row] });
+  assert.match(ids.hardDataRows.textContent, /新屋销售.*未知单位.*人口普查局/);
 });
 
 test('late confirmations and previous-value revision notices remain distinct from new releases', () => {

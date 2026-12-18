@@ -1,11 +1,13 @@
+import { SECTIONS } from './news-core.mjs';
 import { assertMarketSnapshot } from './market-snapshot.mjs';
-import { DAILY_CARD_POLICY, makeMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
+import { DAILY_CARD_POLICY, DAILY_EVENT_POLICY, makeMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { validateWriting, routeSection, isMortgageRateStory, isFreshLeadRate, isBenchmarkRateStory, isQualifiedLeadRateStory, isStandaloneRateQuote } from './editorial.mjs';
 import { DAILY_WRITING_POLICY, SUPPORTED_DAILY_WRITING_POLICIES, isDailyUSStory } from './daily-edition.mjs';
 import { SUPPORTED_EDITORIAL_PROTOCOLS, assertEditorialEvidence, contradictsUsScope } from './editor-evidence.mjs';
 import { DAILY_FACT_POLICY, assertDailyFactPolicy } from './daily-report-facts.mjs';
+import { assertDailyEventReleaseEvidence, assertDailyEvents } from './daily-events.mjs';
 
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function periodKey(kind, window) { return kind === 'daily' ? window.date : kind === 'weekly' ? window.periodStart : window.label; }
@@ -54,8 +56,18 @@ export function assertDailyLeadRate(issue) {
   }
 }
 
-function validateDailyCards(issue, frozen) {
+function validateDailyCards(issue, frozen, eventPlan) {
   if (frozen && frozen.daily_card_policy !== issue.daily_card_policy) throw new Error('Frozen daily card policy mismatch');
+  if (frozen && frozen.daily_event_policy !== issue.daily_event_policy) throw new Error('Frozen daily event policy mismatch');
+  if (issue.daily_event_policy !== undefined &&
+      (issue.daily_event_policy !== DAILY_EVENT_POLICY || issue.daily_card_policy !== DAILY_CARD_POLICY)) {
+    throw new Error('Unsupported daily event policy');
+  }
+  if (issue.daily_event_policy === undefined && (issue.market_overflow_ids !== undefined ||
+      issue._diagnostics?.daily_event_market_cards !== undefined ||
+      issue.items.some(item => Object.hasOwn(item, 'daily_event') || Object.hasOwn(item, 'event_market_ids') || Object.hasOwn(item, 'source_refs')))) {
+    throw new Error('Missing daily event policy');
+  }
   if (issue.daily_card_policy === undefined) {
     if (issue.items.some(it => 'market_ids' in it || 'rate_quote' in it || 'rate_release' in it)) throw new Error('Missing daily card policy');
     return issue.items;
@@ -67,6 +79,35 @@ function validateDailyCards(issue, frozen) {
   if (!stories.length || stories.slice(1).some(isStandaloneRateQuote) || stories.some(it => it.rate_reserve_only)) {
     throw new Error('Daily mortgage quote must appear only in the lead');
   }
+  if (issue.daily_event_policy) {
+    const order = new Map(SECTIONS.map((section, index) => [section.id, index]));
+    if (issue.items.some((item, index) => !order.has(item.section) ||
+        index > 0 && order.get(item.section) < order.get(issue.items[index - 1].section))) {
+      throw new Error('Daily event cards are outside the issue section order');
+    }
+    const cardIds = issue._diagnostics?.daily_event_market_cards;
+    if (!Array.isArray(cardIds) || new Set(cardIds).size !== cardIds.length || cardIds.length > 3 ||
+        cardIds.some(id => typeof id !== 'string' || !id.startsWith('market-')) ||
+        eventPlan && !isDeepStrictEqual(cardIds, eventPlan.cardIds)) throw new Error('Invalid standalone daily event card plan');
+    assertDailyEvents(issue, { events: eventPlan?.events, hardData: frozen?.market?.hard_data, cardIds: eventPlan?.cardIds });
+    if (frozen) {
+      // A final card can use evidence only from the immutable prepared input.
+      if (!Array.isArray(frozen.items)) throw new Error('Missing prepared daily event evidence');
+      const candidates = new Map(frozen.items.map(item => [item.id, item]));
+      for (const { daily_event: event } of stories) {
+        assertDailyEventReleaseEvidence(event, candidates);
+        for (const source of event.sources) {
+          const candidate = candidates.get(source.id);
+          if (!candidate || source.source_id !== candidate.source_id || source.link !== candidate.link ||
+              source.title !== candidate.title || source.published_at !== candidate.published_at ||
+              source.source_family !== (candidate.source_family || candidate.source_id) ||
+              source.source_name !== (candidate.source_name || candidate.source_id) ||
+              !candidate.description?.includes(source.evidence)) throw new Error('Daily event source differs from prepared evidence');
+        }
+      }
+    }
+    return stories;
+  }
   const plan = makeMarketPlan(issue.hard_data);
   const covered = plan.cards.flatMap(card => card.market_ids).length + plan.pmms.length;
   if (covered !== (issue.hard_data?.length || 0) || !isDeepStrictEqual(issue.items, withMarketCards(stories, plan, issue.window))) {
@@ -75,7 +116,7 @@ function validateDailyCards(issue, frozen) {
   return stories;
 }
 
-export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, period, frozenMarket, frozenDailyFacts } = {}) {
+export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, period, frozenMarket, frozenDailyFacts, frozenEventPlan } = {}) {
   if (!issue || issue.schema_version !== 2 || !['complete', 'degraded'].includes(issue.publication_status)) throw new Error('Invalid published issue status');
   if ((issue.kind || 'daily') !== kind || !['daily', 'weekly', 'monthly'].includes(kind)) throw new Error('Issue kind mismatch');
   if (!Number.isFinite(issue.window?.lower) || !Number.isFinite(issue.window?.upper) || issue.window.lower >= issue.window.upper) throw new Error('Invalid issue window');
@@ -94,7 +135,7 @@ export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, per
   const fixedEvidence = SUPPORTED_DAILY_WRITING_POLICIES.has(issue.writing_policy);
   const strictUsScope = issue.writing_policy === DAILY_WRITING_POLICY || issue.date > '2026-11-30';
   assertMarketSnapshot(issue, frozenMarket);
-  const stories = validateDailyCards(issue, frozenDailyFacts);
+  const stories = validateDailyCards(issue, frozenDailyFacts, frozenEventPlan);
   const evidenceProtocol = issue.editorial_protocol !== undefined || issue.items.some(item => item.editorial_protocol !== undefined);
   if (evidenceProtocol) {
     if (!SUPPORTED_EDITORIAL_PROTOCOLS.has(issue.editorial_protocol) || kind !== 'daily' || issue.editorial_schema !== 2 || !fixedEvidence || stories.some(item => item.editorial_protocol !== issue.editorial_protocol)) throw new Error('Inconsistent editorial protocol');
@@ -122,8 +163,23 @@ export function validateIssue(issue, { kind = issue?.kind || 'daily', upper, per
     item.rate_fallback_origin === 'archive' && !isBenchmarkRateStory(item) || !isQualifiedLeadRateStory(item, { upper: issue.window.upper })
   ))) throw new Error('Invalid daily mortgage rate fallback');
   const editorial = { ...issue, items: stories };
-  validateWriting(structuredClone(editorial), stories, kind, { fixedOutlook: issue.market_outlook, requireEnglish: issue.editorial_schema === 2, fixedEvidence, allowMissingSummary: fixedEvidence, issueDate: issue.date });
+  validateWriting(structuredClone(editorial), stories, kind, { fixedOutlook: issue.market_outlook, requireEnglish: issue.editorial_schema === 2, fixedEvidence, allowMissingSummary: fixedEvidence, issueDate: issue.date, dailyEventPolicy: issue.daily_event_policy });
   if (issue.daily_fact_policy) assertDailyFactPolicy(editorial, frozenDailyFacts?.recent_coverage || []);
+  return issue;
+}
+
+export function dailyEventCompositionDigest(issue) {
+  const { items, executive_summary, themes, selection_count, content_target, market_overflow_ids } = issue;
+  return digest({ items, executive_summary, themes, selection_count, content_target, market_overflow_ids });
+}
+export function validateIssueBundle(bundle, expected = {}) {
+  const { payload, snapshot, dailyEventPlan } = bundle;
+  const { archived = false, ...identity } = expected;
+  const issue = validateIssue(payload, { ...identity, frozenMarket: snapshot?.market, frozenDailyFacts: snapshot, frozenEventPlan: dailyEventPlan });
+  if (issue.daily_event_policy && !archived && (snapshot?.daily_event_policy !== DAILY_EVENT_POLICY || !Array.isArray(dailyEventPlan?.events) ||
+      dailyEventPlan.events.length !== issue.items.filter(item => !item.market_ids).length ||
+      dailyEventPlan.approved !== dailyEventCompositionDigest(issue))) throw new Error('Missing or modified approved daily event composition');
+  if (!issue.daily_event_policy && dailyEventPlan !== undefined) throw new Error('Missing daily event policy for approved composition');
   return issue;
 }
 

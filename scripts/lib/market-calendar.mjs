@@ -441,7 +441,7 @@ export function marketOutlook(events = [], { now = Date.now() } = {}) {
       : event.code === 'permits' && event.stage === 'revised' ? ['修订后营建许可', 'revised building permits']
         : OUTLOOK_NAMES[event.code] ?? DEFAULTS[event.code];
     const key = date + '|' + en;
-    if (!future.has(key)) future.set(key, { date, zh, en, rank: OUTLOOK_CODES.indexOf(event.code) });
+    if (!future.has(key)) future.set(key, { date, easternDate: localDay(event.scheduled_at), zh, en, rank: OUTLOOK_CODES.indexOf(event.code) });
   }
   if (!future.size) return {
     text: '当前可用日历未核实到未来 30 天的发布安排。',
@@ -454,21 +454,18 @@ export function marketOutlook(events = [], { now = Date.now() } = {}) {
       seen.add(event.en);
       return true;
     }).slice(0, 12).sort((a, b) => a.date.localeCompare(b.date) || a.rank - b.rank);
-  const groups = new Map();
+  // Select reports once. A U.S. afternoon release can fall on the next day in Beijing.
+  const zhGroups = new Map(), enGroups = new Map();
   for (const event of chosen) {
-    const group = groups.get(event.date) ?? { zh: [], en: [] };
-    group.zh.push(event.zh);
-    group.en.push(event.en);
-    groups.set(event.date, group);
+    if (!zhGroups.has(event.date)) zhGroups.set(event.date, []);
+    if (!enGroups.has(event.easternDate)) enGroups.set(event.easternDate, []);
+    zhGroups.get(event.date).push(event.zh);
+    enGroups.get(event.easternDate).push(event.en);
   }
-  const zhParts = [];
-  const enParts = [];
-  for (const [date, group] of groups) {
-    const month = Number(date.slice(5, 7));
-    const day = Number(date.slice(8, 10));
-    zhParts.push(month + ' 月 ' + day + ' 日（' + group.zh.join('、') + '）');
-    enParts.push(MONTHS[month - 1].slice(0, 3) + ' ' + day + ' (' + group.en.join(', ') + ')');
-  }
+  const zhParts = [...zhGroups].map(([date, names]) =>
+    Number(date.slice(5, 7)) + ' 月 ' + Number(date.slice(8, 10)) + ' 日（' + names.join('、') + '）');
+  const enParts = [...enGroups.keys()].sort().map(date =>
+    MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3) + ' ' + Number(date.slice(8, 10)) + ' (' + enGroups.get(date).join(', ') + ')');
   return { text: '未来 30 天关注 ' + zhParts.join('、') + '的发布安排，日期为北京时间。',
-    text_en: 'Watch for releases on ' + enParts.join(', ') + ' over the next 30 days (Beijing dates).' };
+    text_en: 'Watch for releases on ' + enParts.join(', ') + '. All dates are in Eastern time.' };
 }

@@ -113,7 +113,7 @@ export async function writeJson(file, data) {
 export async function ruleDigest() {
   const names = ['pipeline.mjs', 'editorial.mjs', 'editor-evidence.mjs', 'daily-edition.mjs', 'release-calendar.mjs', 'llm-client.mjs', 'model-references.mjs', 'issue-contract.mjs', 'issue-store.mjs', 'news-core.mjs', 'event-groups.mjs', 'collection-checkpoint.mjs', 'calendar.mjs', 'dates.mjs', 'editorial-coverage.mjs', 'sources.mjs', 'source-http.mjs'];
   names.push('../../public/daily-cards.mjs', 'market-snapshot.mjs', 'market-calendar.mjs', 'market-calendar-utils.mjs',
-    'market-calendar-official.mjs', 'market-calendar-fred.mjs', 'fx-calendar.mjs', 'daily-report-facts.mjs');
+    'market-calendar-official.mjs', 'market-calendar-fred.mjs', 'fx-calendar.mjs', 'daily-report-facts.mjs', 'daily-events.mjs', 'edition-review.mjs');
   const h = createHash('sha256');
   for (const name of names) h.update(name).update(await fs.readFile(fileURLToPath(new URL(name, import.meta.url))));
   return h.digest('hex');

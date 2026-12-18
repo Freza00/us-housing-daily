@@ -145,7 +145,7 @@ test('an invalid range throws and an outage has honest bilingual outlook', async
   assert.doesNotMatch(outlook.text, /\d+\s*月\s*\d+\s*日/);
 });
 
-test('outlook groups records of one report in Beijing and stays within both budgets', async () => {
+test('outlook groups records of one report in each language and stays within both budgets', async () => {
   const codes = ['fed', 'fomc-minutes', 'cpi', 'core-cpi', 'pce', 'core-pce', 'ppi', 'payrolls', 'unemployment',
     'jolts', 'claims', 'gdp', 'retail', 'sentiment', 'starts', 'permits', 'completions', 'new-sales', 'existing-sales',
     'pending-sales', 'case-shiller', 'fhfa', 'nahb', 'mba', 'pmms', 'zillow', 'apartmentlist'];
@@ -153,8 +153,21 @@ test('outlook groups records of one report in Beijing and stays within both budg
   const outlook = marketOutlook(events, { now: cutoff('2026-12-16T12:00:00Z') });
   assert.match(outlook.text, /12 月 17 日/);
   assert.match(outlook.text_en, /Dec 17/);
+  assert.match(outlook.text_en, /Dec 16 \(FOMC Rate Decision/);
   assert.ok([...outlook.text.replace(/\s/g, '')].length <= 240);
   assert.ok(outlook.text_en.trim().split(/\s+/).length <= 150);
+});
+
+test('Eastern dates split and regroup the same releases without changing the Chinese schedule', () => {
+  const outlook = marketOutlook([
+    { code: 'fed', scheduled_at: cutoff('2026-12-31T19:00:00Z') },
+    { code: 'cpi', scheduled_at: cutoff('2027-01-01T13:30:00Z') },
+    { code: 'gdp', scheduled_at: cutoff('2027-01-01T18:00:00Z') },
+    { code: 'claims', scheduled_at: cutoff('2027-01-01T19:00:00Z'), time_precision: 'day' },
+  ], { now: cutoff('2026-12-30T12:00:00Z') });
+  assert.match(outlook.text, /1 月 1 日（美联储利率决议、CPI）、1 月 2 日（实际 GDP）/);
+  assert.match(outlook.text_en, /Dec 31 \(FOMC Rate Decision\).*Jan 1 \(CPI, Real GDP\).*Eastern/);
+  assert.doesNotMatch(outlook.text_en, /Beijing|Jan 2|Claims/);
 });
 
 test('Census preliminary construction and revised permits stay distinct from a composite FRED date', async () => {

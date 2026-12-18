@@ -4,11 +4,14 @@ import { policyEventKeys } from './event-groups.mjs';
 import { EDITORIAL_PROTOCOL, PRIMARY_EVENTS, MARKET_ROLES, geographyEvidenceMatches, editorEvidenceBody, editorEvidenceReferences, editorialEvidenceProblems, bindEditorialEvidence, assertEditorialEvidence, stripComparativeClauses, contradictsUsScope, hasPositiveUsRateSubject } from './editor-evidence.mjs';
 import { buildDefaultOutlook, releaseCalendarPrompt, releaseCalendarEvidence, referenceDateForItems, outlookAllowedDates, outlookDateMentions } from './release-calendar.mjs';
 import { hasPublicationEvidence } from './sources.mjs';
+import { DAILY_EVENT_POLICY } from '../../public/daily-cards.mjs';
 import { DAILY_BACKLOG_MAX_AGE_MS } from './collection-checkpoint.mjs';
 import { DAILY_FACT_POLICY, DAILY_NEW_FACT_FIELDS, dailyReportCandidatePrompt, dailyReportDecisionProblems, assertRenderedDailyFact, assertFreshSummaryLead } from './daily-report-facts.mjs';
 
 export { geographyEvidenceMatches } from './editor-evidence.mjs';
 export { DAILY_BACKLOG_MAX_AGE_MS };
+
+export { DAILY_EVENT_POLICY };
 
 export const RATE_LEAD_MAX_AGE_MS = 10 * 86400000;
 
@@ -317,12 +320,13 @@ export function routeSection(item) {
   return tags.includes('multifamily') ? 'cre' : 'national';
 }
 const dailyFactEditorInstructions = '\n日报按原报告、统计期及指标（含研究样本、范围、同比／环比口径）判断重复。带有 new_fact_required 的稿件必须有独立新增事实；若只是转述或重复已知数字，请拒稿。保留时返回 new_fact_evidence_id（选择 new_fact_options 中的编号）和 new_fact_zh（一句有明确主体、指标或行动的中文事实）。保留统计期、方向、单位；独立样本注明测量机构；修订应直接陈述修改的数值或对结论的影响。正文证据须支持整句。new_fact_evidence_id 不替代 event_evidence_id 或 market_evidence_id。';
-export function editorInstructions(tagConfig, { usOnly = false, evidenceRefs = false, editorialProtocol = EDITORIAL_PROTOCOL, dailyFactPolicy = null } = {}) {
+export function editorInstructions(tagConfig, { usOnly = false, evidenceRefs = false, editorialProtocol = EDITORIAL_PROTOCOL, dailyFactPolicy = null, dailyEventPolicy = null } = {}) {
   const vocabulary = tagConfig ? Object.entries(tagConfig.dimensions).map(([dim, value]) => `${dim}（${value._desc}）：${value.tags.map(t => `${t.id}=${t.applies_to}`).join('；')}`).join('\n') : '';
   const market = usOnly ? '\n日报只收美国主事件。每条 keep=true 还必须输出 market_scope（us/non-us/unclear）及 market_evidence（主资产、市场或政策发生在美国的逐字连续原文；如无明确原句则为 null）。national 表示全美，不可用于海外或不明范围。看标的和主事件所在地，伦敦投资者收购德州资产仍属美国，伦敦资产交易不属美国。明显海外或范围不明用 keep=false。' : '';
   if (evidenceRefs) return decisionSystem.replace('"capital_focus":false,"geo_evidence":null,"asset":"housing","geo":"national","topics":[],"actor":null,"duplicate_of":null,"reason":"简短证据依据"',
     '"primary_event":"market_research_policy","event_evidence_id":"body-1","market_scope":"us","market_evidence_id":"body-1","market_role":"market_policy","asset":"housing","geo":"national","geo_evidence":null,"topics":[],"actor":null,"duplicate_of":null,"reason":"简短证据依据"')
-    + '\n新日报使用 ' + editorialProtocol + '。日报第 1 条固定为最新美国房贷利率基准：对最新按揭利率追踪或调查（如 Mortgage News Daily、Freddie Mac PMMS 或 30 年期固定房贷利率动态）须设 keep=true、importance 至少为 4、primary_event="market_research_policy"、market_scope="us"、market_role="market_policy"、asset="housing"、geo="national"、topics 包含 "rates"。只输出 primary_event 与示例中的字段，绝不输出 title、evidence_refs、capital_focus 或 tags 字段（"title" 与 "body-N" 仅作编号字符串填入 *_evidence_id）；程序从主事件派生资本属性。primary_event 合法值：' + JSON.stringify(PRIMARY_EVENTS) + '。property_transaction_financing 包含单物业及物业组合买卖、贷款、再融资和 recapitalization；property_development_leasing 包含开发、租赁、总部搬迁；fund_platform_capital 限基金／策略募资、平台公司并购或IPO；institutional_allocation 为机构整体配置或配置调查；capital_governance 为特定资本主体的资本治理风险；company_operations 为经营财报；market_research_policy 为其他研究或行业政策。每条保留稿返回 event_evidence_id，选择支持主事件的原文编号。title 引用原始标题，body-N 引用本条 evidence_refs 中的对应原句。不得编造编号或复写长引文。market_scope=us/non-us/unclear；market_evidence_id 为主题范围证据编号，无法确认时 scope=unclear、编号=null。market_role 合法值：' + JSON.stringify(MARKET_ROLES) + '。asset_location=主资产所在地；market_policy=主市场或政策范围；capital_subject=主资本主体范围；headquarters_event=总部搬迁本身；participant_background=参与者背景；unverified=无法验证。美国标的可有海外投资方；美国总部不能证明海外标的是美国。保留的美国稿件中，primary_event 为 fund_platform_capital、institutional_allocation 或 capital_governance 时，market_role 必须为 capital_subject，market_evidence_id 必须指向能证明主资本主体美国范围的原文。物业交易或开发租赁使用 asset_location，符合总部搬迁条件时可用 headquarters_event。先选定 market_evidence_id，再确定 geo_evidence：geo="national" 且 market_role="market_policy" 或 "capital_subject" 时优先直接填 geo_evidence:null（若填非 null 短锚也必须逐字落在选中 market_evidence_id 内）；market_role="asset_location" 且 geo="national" 时仍必须给出命中选中 market_evidence_id 原文的短锚，如 "across the U.S." 或 "U.S."。非 national geo 与 headquarters_event 也必须从你刚选中的同一条 market_evidence_id 原句逐字连续复制不超过100字符的短锚，严禁从 title 或 event_evidence_id 复制短锚却在 market_evidence_id 填另一编号，也不要跨句改写、拼接或修正标点。asset／geo／topics／actor 严格从下方词表合法 ID 选择，不得自创（如 manufactured housing／mobile home 归入 housing，不得自创 manufactured-housing）。其余四维标签规则保持。\n' + vocabulary + '\n' + (tagConfig ? JSON.stringify(tagConfig.constraints) : '') + (dailyFactPolicy === DAILY_FACT_POLICY ? dailyFactEditorInstructions : '');
+    + '\n新日报使用 ' + editorialProtocol + '。日报第 1 条固定为最新美国房贷利率基准：对最新按揭利率追踪或调查（如 Mortgage News Daily、Freddie Mac PMMS 或 30 年期固定房贷利率动态）须设 keep=true、importance 至少为 4、primary_event="market_research_policy"、market_scope="us"、market_role="market_policy"、asset="housing"、geo="national"、topics 包含 "rates"。只输出 primary_event 与示例中的字段，绝不输出 title、evidence_refs、capital_focus 或 tags 字段（"title" 与 "body-N" 仅作编号字符串填入 *_evidence_id）；程序从主事件派生资本属性。primary_event 合法值：' + JSON.stringify(PRIMARY_EVENTS) + '。property_transaction_financing 包含单物业及物业组合买卖、贷款、再融资和 recapitalization；property_development_leasing 包含开发、租赁、总部搬迁；fund_platform_capital 限基金／策略募资、平台公司并购或IPO；institutional_allocation 为机构整体配置或配置调查；capital_governance 为特定资本主体的资本治理风险；company_operations 为经营财报；market_research_policy 为其他研究或行业政策。每条保留稿返回 event_evidence_id，选择支持主事件的原文编号。title 引用原始标题，body-N 引用本条 evidence_refs 中的对应原句。不得编造编号或复写长引文。market_scope=us/non-us/unclear；market_evidence_id 为主题范围证据编号，无法确认时 scope=unclear、编号=null。market_role 合法值：' + JSON.stringify(MARKET_ROLES) + '。asset_location=主资产所在地；market_policy=主市场或政策范围；capital_subject=主资本主体范围；headquarters_event=总部搬迁本身；participant_background=参与者背景；unverified=无法验证。美国标的可有海外投资方；美国总部不能证明海外标的是美国。保留的美国稿件中，primary_event 为 fund_platform_capital、institutional_allocation 或 capital_governance 时，market_role 必须为 capital_subject，market_evidence_id 必须指向能证明主资本主体美国范围的原文。物业交易或开发租赁使用 asset_location，符合总部搬迁条件时可用 headquarters_event。先选定 market_evidence_id，再确定 geo_evidence：geo="national" 且 market_role="market_policy" 或 "capital_subject" 时优先直接填 geo_evidence:null（若填非 null 短锚也必须逐字落在选中 market_evidence_id 内）；market_role="asset_location" 且 geo="national" 时仍必须给出命中选中 market_evidence_id 原文的短锚，如 "across the U.S." 或 "U.S."。非 national geo 与 headquarters_event 也必须从你刚选中的同一条 market_evidence_id 原句逐字连续复制不超过100字符的短锚，严禁从 title 或 event_evidence_id 复制短锚却在 market_evidence_id 填另一编号，也不要跨句改写、拼接或修正标点。asset／geo／topics／actor 严格从下方词表合法 ID 选择，不得自创（如 manufactured housing／mobile home 归入 housing，不得自创 manufactured-housing）。其余四维标签规则保持。\n' + vocabulary + '\n' + (tagConfig ? JSON.stringify(tagConfig.constraints) : '') + (dailyFactPolicy === DAILY_FACT_POLICY ? dailyFactEditorInstructions : '')
+    + (dailyEventPolicy === DAILY_EVENT_POLICY ? '\n同一真实发布、会议、交易或政策行动的不同来源用 daily_event_of 指向同批主条短编号。必须比对发布机构、原发布名称、统计期、地理范围和行动主体。同次发布中的独有分项、不同口径和有证据的独立观点可让主条综合，但要保持原文与归因；有可独立成稿的新研究或后续行动应另成事件。带独有正文的来源可设 keep:true 并填 daily_event_of；无独立新增时也可设 keep:false 并保留该关联。主条保留且没有上级关联，优先官方原始发布或证据最全面的报道。不要把原发布的日期当作统计期，勿用相似标题或同日作为关联依据；保留独立房贷基准用于备用。只为同一事件添加该字段，取字符串短编号或 null。' : '');
   return decisionSystem + '\n保留稿必须输出 capital_focus 布尔值；仅当主事件是基金募资／资本配置／平台或公司级并购／IPO／机构资本治理或监管风险时为 true。普通公司经营财报、物业买卖或再融资为 false，背景交易不改变主事件。监管风险为 true 仅限主事件直接针对可识别基金、资管／投资平台或公司资本主体的资金管理、受托责任、资本运作或治理风险。行业普适规则、监管机构自身预算／裁员／监管范围或行动收缩、按揭及消费者金融行业政策均为 false；regulator 标签或机构名称不能单独推出 true。例：CFPB 缩小全行业监管范围、关闭既有监管行动为 false；Deutsche Finance／BVK 的特定资本治理调查可为 true。\n必须提供实际资产标签；地域按新闻主题选最具体层级，排除总部、人物和 source_region（来源所在地）。非 national 地域必须附 geo_evidence，为给定标题或 evidence 中逐字连续的主题地域证据，不可只摘总部介绍。无主题地域证据用 national。\n' + vocabulary + '\n' + (tagConfig ? JSON.stringify(tagConfig.constraints) : '') + market;
 }
 function validateDecisionIdentities(data, items) {
@@ -351,10 +355,27 @@ function duplicateReferenceProblems(byId) {
   return errors;
 }
 
-function validateDecisionReferences(data, items) {
+function dailyEventReferenceProblems(byId) {
+  const errors = new Map();
+  for (const decision of byId.values()) {
+    const ref = decision.daily_event_of, target = byId.get(ref);
+    if (ref != null && (typeof ref !== 'string' || !target?.keep || ref === decision.id
+      || target.daily_event_of != null || target.duplicate_of != null || (decision.duplicate_of != null && decision.duplicate_of !== ref))) {
+      errors.set(decision.id, { error: 'Invalid daily_event_of reference on ' + decision.id,
+        related_fields: ['daily_event_of'], hint: '指向同一事件保留且无上级关联的主条短编号，独立事件填 null。' });
+    }
+  }
+  return errors;
+}
+
+function validateDecisionReferences(data, items, dailyEventPolicy) {
   const byId = validateDecisionIdentities(data, items);
   const errors = duplicateReferenceProblems(byId);
   if (errors.size) throw new LlmError(errors.values().next().value.error);
+  if (dailyEventPolicy === DAILY_EVENT_POLICY) {
+    const eventErrors = dailyEventReferenceProblems(byId);
+    if (eventErrors.size) throw new LlmError(eventErrors.values().next().value.error);
+  }
   return byId;
 }
 
@@ -371,9 +392,10 @@ function decodeDecisionFields(d, tagConfig) {
   return { ...rest, tags: [asset, geo, ...topics, ...(actor === null ? [] : [actor])] };
 }
 
-export function prepareModelDecisions(data, items, tagConfig, { evidenceRefs = false, editorialProtocol = EDITORIAL_PROTOCOL } = {}) {
-  validateDecisionReferences(data, items);
+export function prepareModelDecisions(data, items, tagConfig, { evidenceRefs = false, editorialProtocol = EDITORIAL_PROTOCOL, dailyEventPolicy = null } = {}) {
+  validateDecisionReferences(data, items, dailyEventPolicy);
   return { ...data, decisions: data.decisions.map(({ daily_fact, prior_report_facts, ...d }) => {
+    if (dailyEventPolicy !== DAILY_EVENT_POLICY) delete d.daily_event_of;
     const decoded = decodeDecisionFields(d, tagConfig), item = items.find(item => item.id === d.id);
     return evidenceRefs && d.keep ? bindEditorialEvidence(item, decoded, item.editorial_protocol || editorialProtocol) : decoded;
   }) };
@@ -384,7 +406,9 @@ export function createDecisionRepair(data, items, tagConfig, validate, decisionC
   try { decisions = validateDecisionIdentities(data, items); } catch (error) { if (error instanceof LlmError) return null; throw error; }
   const edgeErrors = duplicateReferenceProblems(decisions);
   const byId = new Map(items.map(it => [it.id, it])), errors = new Map();
+  const eventErrors = decisionContext.dailyEventPolicy === DAILY_EVENT_POLICY ? dailyEventReferenceProblems(decisions) : new Map();
   for (const [id, error] of edgeErrors) errors.set(id, [error]);
+  for (const [id, error] of eventErrors) errors.set(id, [...(errors.get(id) || []), error]);
   for (const d of data.decisions.filter(row => row.keep)) {
     if (!Number.isInteger(d.importance) || d.importance < 1 || d.importance > 5 || (!decisionContext.evidenceRefs && typeof d.capital_focus !== 'boolean')) return null;
     const item = byId.get(d.id), protocol = item.editorial_protocol || decisionContext.editorialProtocol || EDITORIAL_PROTOCOL;
@@ -393,7 +417,7 @@ export function createDecisionRepair(data, items, tagConfig, validate, decisionC
     try {
       let decoded = decodeDecisionFields(d, tagConfig);
       if (decisionContext.evidenceRefs) decoded = bindEditorialEvidence(item, decoded, protocol);
-      validateDecisions({ decisions: [{ ...decoded, duplicate_of: null }] }, [byId.get(d.id)], tagConfig, { scriptRouting: true, ...decisionContext, dailyFactPolicy: null });
+      validateDecisions({ decisions: [{ ...decoded, duplicate_of: null, daily_event_of: null }] }, [byId.get(d.id)], tagConfig, { scriptRouting: true, ...decisionContext, dailyFactPolicy: null });
     } catch (error) {
       if (!(error instanceof LlmError)) throw error;
       if (!problems.some(problem => problem.error === error.message)) problems.push({ error: error.message, related_fields: ['asset', 'geo', 'topics', 'actor', 'geo_evidence'] });
@@ -408,8 +432,8 @@ export function createDecisionRepair(data, items, tagConfig, validate, decisionC
   const fieldsFor = id => {
     const problems = errors.get(id) || [];
     const permitsFactRepair = problems.some(problem => problem.related_fields.includes('new_fact_evidence_id'));
-    const otherRepair = problems.some(problem => !problem.related_fields.includes('new_fact_evidence_id'));
-    return [...(otherRepair ? repairFields : []), ...(permitsFactRepair ? DAILY_NEW_FACT_FIELDS : []), ...(edgeErrors.has(id) ? ['keep', 'duplicate_of', 'reason'] : [])];
+    const otherRepair = problems.some(problem => !problem.related_fields.includes('new_fact_evidence_id') && !problem.related_fields.includes('daily_event_of'));
+    return [...(otherRepair ? repairFields : []), ...(permitsFactRepair ? DAILY_NEW_FACT_FIELDS : []), ...(eventErrors.has(id) ? ['daily_event_of'] : []), ...(edgeErrors.has(id) ? ['keep', 'duplicate_of', 'reason'] : [])];
   };
   return {
     system: editorInstructions(tagConfig, { ...decisionContext, usOnly: decisionContext.requireMarketScope }) + '\n仅修复指定ID的 allowed_fields，返回{"decisions":[...]}。已通过校验的其他字段和条目由程序保留。纯语义／证据错误不得输出或修改 keep、importance、capital_focus、duplicate_of、reason；只有 duplicate_of 边错误条目可额外修改 keep、duplicate_of、reason，且必须显式返回这三个字段，其他权限不扩大。未知引用若改为 null 必须 keep:false，历史重复不能清空引用后保留放行。修改 geo_evidence 时必须确认它逐字连续落在本次返回的 market_evidence_id 原文内；修改 primary_event 时必须同步确保 market_role 满足约束：物业交易／开发租赁用 asset_location／headquarters_event，基金／资本治理用 capital_subject。合并后完整复验全局去重图和全部语义证据。',
@@ -439,8 +463,8 @@ export function createDecisionRepair(data, items, tagConfig, validate, decisionC
   };
 }
 
-export function validateDecisions(data, items, tagConfig = null, { scriptRouting = false, requireMarketScope = false, evidenceRefs = false, dailyFactPolicy = null } = {}) {
-  const byId = validateDecisionReferences(data, items);
+export function validateDecisions(data, items, tagConfig = null, { scriptRouting = false, requireMarketScope = false, evidenceRefs = false, dailyFactPolicy = null, dailyEventPolicy = null } = {}) {
+  const byId = validateDecisionReferences(data, items, dailyEventPolicy);
   for (const d of data.decisions) {
     if (!d.keep) {
       d.importance = 1; d.section = null; d.tags = [];
@@ -492,7 +516,7 @@ export function validateDecisions(data, items, tagConfig = null, { scriptRouting
   }
   return data;
 }
-export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spareSourceCap = sourceCap, spareTarget = limit, spareMinFamilies = 3, liveWindowFamilies = null, windowLower = null, windowUpper = null, pinMortgageRate = false, singleRate = false, reservedNational = 0 } = {}) {
+export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spareSourceCap = sourceCap, spareTarget = limit, spareMinFamilies = 3, liveWindowFamilies = null, windowLower = null, windowUpper = null, pinMortgageRate = false, singleRate = false, reservedNational = 0, dailyEventPolicy = null } = {}) {
   const byId = new Map(decisions.map(d => [d.id, d]));
   const pool = items.map(({ daily_report_facts, ...it }) => { const d = byId.get(it.id) || {}; return { ...it, keep: d.keep, importance: d.importance, section: d.section, tags: d.tags, ...(typeof d.capital_focus === 'boolean' ? { capital_focus: d.capital_focus, geo_evidence: d.geo_evidence } : {}),
     ...(d.novelty_evidence !== undefined ? { novelty_evidence: d.novelty_evidence } : {}),
@@ -503,7 +527,7 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
     .filter(it => it.keep && !it.duplicate_of && it.importance >= 3);
   const picked = [], family = new Map(), section = new Map(), assets = new Map(), exceptions = [], exclusions = [], cappedPool = [];
   if (reservedNational) section.set('national', reservedNational);
-  const eventKeys = policyEventKeys(items), admittedEvents = new Set();
+  const eventKeys = dailyEventPolicy === DAILY_EVENT_POLICY ? new Map() : policyEventKeys(items), admittedEvents = new Set();
   const assetTags = new Set(['housing', 'multifamily', 'btr-sfr', 'office', 'industrial', 'data-center', 'hotel', 'retail', 'self-storage', 'senior-housing', 'life-sciences']);
   const assetOf = it => (Array.isArray(it.tags) ? it.tags : []).find(tag => assetTags.has(tag));
   const assetUse = it => { const asset = assetOf(it); return asset && !assets.has(asset) ? 0 : 1; };
@@ -685,6 +709,9 @@ export const dailyWritingSystem = writingInstructions('，只用本条标题和 
   + '\n若输入含 "reserve": true 的候补条目，items 仍须逐条覆盖全部输入 ID，但 executive_summary.sentences 只能概括并引用非候补主选条目，严禁引用 "reserve": true 的候补 ID。'
   + '\n此外，日报必须在 executive_summary 中额外输出 "outlook":{"text":"...","text_en":"..."}，作为速读摘要最后一段，专门概述未来 30 天内将发布的重要信息、政策决议与研究报告（如美联储 FOMC 利率决议、BLS 非农就业与 CPI、NAR 成屋销售与成屋签约销售指数、Census 新屋开工／营建许可与新屋销售、Case-Shiller 与 FHFA 房价指数、NAHB 住房市场指数及每周 Freddie Mac PMMS／MBA 按揭调查等）。outlook 必须严格依据输入提供的 upcoming_release_calendar 及当期文章内明确提及的近期发布安排撰写，严禁凭记忆编造日期或未证实数字；outlook 单独计算字数预算（中文 text 上限 240 个非空白 Unicode 字符，英文 text_en 上限 150 词，不含中文），不挤占 sentences 的 250 字符上限。';
 
+export const dailyEventWritingSystem = dailyWritingSystem
+  + '\n本期按事件写稿。若条目含 sources，来源 "1" 使用该条顶层 evidence，其余来源各有冻结原文；综合时，同篇保留不同口径和确有信息增量的分项，明确原始发布机构、独有观点／数字的出处，禁止把不同来源的样本或口径混成一种。卡片新增 source_refs，填实际用于标题、摘要的本条 sources 短编号数组，例如 ["1","2"]，至少保留主源 "1"；单源卡可省略该字段。只使用填入的来源编号所对应的证据。先写来源再写可核实数字，不跨卡取数，不发明来源名、引文、链接或计算值。速读每个有数字的断句都应能在所引用卡的一条实际使用来源中核实；不同出处的事实应加标点分开。';
+
 const newFactWritingRule = '\n如有 new_fact，标题或摘要须实际陈述该新增事实，宜在标题或开头呈现。保留主体、统计期、指标、数值与单位；给出修订时须说清修订与结果。已刊数据可作背景。中英速读都以当天新事实开篇，旧数据或归档房贷报价不能独自领衔。';
 const writingEvidenceWindow = it => String(it.description || '').slice(0, 1800);
 const writingSource = (it, fixedEvidence) => it.title + ' ' + (fixedEvidence ? writingEvidenceWindow(it) : it.description);
@@ -698,6 +725,137 @@ function validateWritingNumbers(text, evidence, fixedEvidence, boundMonths) {
   const available = new Set(percentages(evidence));
   const unmatched = percentages(text).filter(value => !available.has(value));
   if (unmatched.length) throw new LlmError('Output percentage unit is absent from its evidence: ' + [...new Set(unmatched)].join(','));
+}
+
+export function dailyEventSourcePrompt(item) {
+  return (item.daily_event?.sources || []).map((source, index) => ({
+    id: String(index + 1), source: source.source_name, title: source.title, role: source.role,
+    published_at: source.published_at, ...(index ? { evidence: String(source.evidence || '').slice(0, 1800) } : {})
+  }));
+}
+
+export const hasGeneratedLink = text => /(?:https?:\/\/|www\.|\]\(\S)/i.test(text);
+
+function eventSourceReferences(card, item, { requireMultiSourceReferences = true } = {}) {
+  const sources = dailyEventSourcePrompt(item);
+  const refs = card.source_refs ?? (sources.length < 2 || !requireMultiSourceReferences ? ['1'] : null);
+  if (!Array.isArray(refs) || !refs.length || refs[0] !== '1'
+    || new Set(refs).size !== refs.length || refs.some(ref => typeof ref !== 'string'
+      || !/^[1-9]\d*$/.test(ref) || Number(ref) > Math.max(1, sources.length))) {
+    throw new LlmError('Invalid source_refs on ' + card.id + ': use this card’s displayed source IDs, with "1" first');
+  }
+  return refs;
+}
+
+function dailyEventSources(item, refs) {
+  const sources = dailyEventSourcePrompt(item);
+  const claims = item.daily_event?.release?.claims || [];
+  return refs.map(ref => ref === '1' ? { text: writingSource(item, true), months: dailyFactMonths(item), claims }
+    : { text: sources[Number(ref) - 1].title + ' ' + sources[Number(ref) - 1].evidence, months: [], claims });
+}
+
+const directedPercentages = value => {
+  const down = /^(?:降|下降|下滑|下跌|下挫|减少|回落|跌|跌幅|降幅|down|fell|dropped|declined|decreased|slipped)$/i;
+  return [...String(value).matchAll(/(?:(下降|下滑|下跌|下挫|减少|回落|跌幅|降幅|降|跌|上升|上涨|增加|增长|涨幅|升幅|升|涨|\bdown|\bfell|\bdropped|\bdeclined|\bdecreased|\bslipped|\bup|\brose|\bjumped|\bgrew|\bincreased|\bgained)\s*(?:了|近|约|达|by\s+|about\s+|roughly\s+)?\s*|([+−-])\s*)(\d+(?:\.\d+)?)\s*(?:[%％]|(?:percent|per\s+cent|pct)\b(?!\s+points?\b))/gi)]
+    .map(match => {
+      const [, verb, sign, magnitude] = match;
+      const direction = sign ? (sign === '+' ? 'up' : 'down') : (down.test(verb) ? 'down' : 'up');
+      return { value: Number(magnitude), direction, start: match.index, end: match.index + match[0].length };
+    });
+};
+
+function validateDailyEventDirections(claim, source) {
+  const exactDirections = directedPercentages(source);
+  for (const { value, direction } of directedPercentages(claim)) {
+    const known = exactDirections.filter(entry => entry.value === value);
+    if (known.length && !known.some(entry => entry.direction === direction)) {
+      throw new LlmError('Output percentage direction contradicts its evidence: ' + value);
+    }
+  }
+}
+
+const releaseMetricPatterns = [
+  ['starts', /(?:新屋|住宅|住房)?开工|\b(?:housing|home) starts\b/gi],
+  ['permits', /(?:营建|新建|建筑|建设)许可|\b(?:building permits|permits for new homes)\b/gi],
+  ['completions', /(?:新屋|住宅|住房)?竣工|\b(?:housing|home) completions\b/gi],
+  ['new-sales', /新屋销售|\b(?:new home sales|sales of new homes)\b/gi],
+  ['existing-sales', /成屋销售|\bexisting[- ]home sales\b/gi],
+  ['pending-sales', /成屋签约(?:量|销售(?:指数)?)?|住宅签约量|\b(?:pending (?:home )?sales|contract signings|PHSI)\b/gi]
+];
+const submarketMetric = /独栋|独立屋|单户|多户|分地区|区域|\b(?:single[- ]family|multi[- ]?family|regional|regional breakdown)\b/i;
+const ratePeriod = /环比|同比|month[- ]over[- ]month|year[- ]over[- ]year|from (?:a year ago|the prior month)|\b(?:mom|yoy)\b/gi;
+const annualizedBasis = /季调年率|季节调整后年率|折合年率|年化|年率|\bannual(?:ized)? (?:rate|pace)\b|\bannualized\b/gi;
+const periodMeasure = phrase => /同比|year|yoy/i.test(phrase) ? 'yoy' : 'mom';
+const clauseBoundary = /([。；;！？!?，、]|(?<!\d),(?!\d)|,(?=\s)|\.\s+)/;
+
+function assertBoundReleaseClaims(text, evidence) {
+  const known = new Set(evidence.flatMap(source => source.claims || []));
+  if (!known.size) return;
+  let metric = null, subset = false;
+  for (const clause of String(text).split(clauseBoundary)) {
+    if (clauseBoundary.test(clause)) {
+      if (!/^[，、,]/.test(clause)) { metric = null; subset = false; }
+      continue;
+    }
+    const percentages = directedPercentages(clause);
+    const measures = [...clause.matchAll(ratePeriod)];
+    const annualized = [...clause.matchAll(annualizedBasis)];
+    const metrics = releaseMetricPatterns.flatMap(([code, pattern]) => [...clause.matchAll(pattern)].map(match => ({
+      code, index: match.index, subset: submarketMetric.test(clause.slice(Math.max(match.index - 30, 0), match.index))
+    }))).sort((a, b) => a.index - b.index);
+    for (const { value, direction, start, end } of percentages) {
+      const nearestMetric = metrics.filter(entry => entry.index < start).at(-1);
+      const code = nearestMetric?.code ?? metric;
+      if (!code || (nearestMetric?.subset ?? subset)) continue;
+      // Only apply the structured check when the writer makes the comparison
+      // basis explicit. Underspecified percentages still need raw source support.
+      const ahead = measures.find(match => match.index >= end && !clause.slice(end, match.index).trim());
+      const before = measures.filter(match => match.index < start).at(-1);
+      const basis = ahead ?? before;
+      if (!basis) continue;
+      const measure = periodMeasure(basis[0]);
+      const candidates = [...known].filter(claim => claim.code === code && claim.measure === measure);
+      if (candidates.length && !candidates.some(claim => claim.value === (direction === 'down' ? -value : value))) {
+        throw new LlmError('Output percentage or direction differs from verified release metric evidence: ' + code + ' ' + measure);
+      }
+    }
+    for (const marker of annualized) {
+      const nearestMetric = metrics.filter(entry => entry.index < marker.index).at(-1);
+      const code = nearestMetric?.code ?? metric;
+      if (!code || (nearestMetric?.subset ?? subset)) continue;
+      const tail = clause.slice(marker.index + marker[0].length);
+      const amount = /^\s*(?:为|达|报|降至|升至|增至|减至|在|折合|was |of |at |reached |to )?\s*([\d,]+(?:\.\d+)?\s*(?:万亿|亿|万|million|thousand)?)(?![\d.])(?!\s*(?:%|％|percent))/i.exec(tail);
+      if (!amount) continue;
+      const candidates = [...known].filter(claim => claim.code === code && claim.measure === 'annualized-level');
+      const value = Number([...numericValues(amount[1])][0]);
+      if (candidates.length && !candidates.some(claim => claim.value === value)) {
+        throw new LlmError('Output level differs from the verified release metric: ' + code + ' annualized-level');
+      }
+    }
+    const last = metrics.at(-1);
+    if (last) { metric = last.code; subset = last.subset; }
+  }
+}
+
+function validateDailyEventClaim(text, evidence) {
+  if (hasGeneratedLink(text)) throw new LlmError('Model output cannot contain links');
+  assertBoundReleaseClaims(text, evidence);
+  // Require every numeric clause to be supported by one original source rather
+  // than assembling new numeric claims from several unrelated windows.
+  const clauses = String(text).split(clauseBoundary).filter(clause => !clauseBoundary.test(clause));
+  for (const clause of clauses) {
+    let failure;
+    for (const source of evidence) {
+      try {
+        validateWritingNumbers(clause, source.text, true, source.months);
+        validateDailyEventDirections(clause, source.text);
+        failure = null;
+        break;
+      }
+      catch (error) { if (!(error instanceof LlmError)) throw error; failure = error; }
+    }
+    if (failure) throw failure;
+  }
 }
 
 function writingEvidenceSegments(it) {
@@ -719,6 +877,9 @@ export function prepareWritingCard(card, it, context = {}) {
   if (context.cacheHit || context.canonicalIds?.has(card.id)) return validateWritingCard(card, it, context);
   const missing = ['title_zh', 'summary_zh', 'impact'].filter(field => typeof card[field] !== 'string' || !card[field].trim());
   if (missing.length) throw new LlmError('Invalid writing ID/fields: required ' + missing.join(',') + ' for ' + card.id);
+  if (context.dailyEventPolicy === DAILY_EVENT_POLICY && Object.keys(card).some(key => !['id', 'title_zh', 'summary_zh', 'impact', 'source_refs', 'evidence_quote'].includes(key))) {
+    throw new LlmError('Invalid daily event writing field for ' + card.id);
+  }
   if (context.fixedEvidence) return validateWritingCard({ ...card, evidence_quote: boundWritingExcerpt(it) }, it, context);
   if (context.requireEvidenceIds || Object.hasOwn(card, 'evidence_id')) {
     const options = writingEvidenceOptions(it), option = typeof card.evidence_id === 'string' && options.find(row => row.id === card.evidence_id);
@@ -755,11 +916,17 @@ export function validateWritingCard(card, it, context = {}) {
   if (context.fixedEvidence && card.evidence_quote !== boundWritingExcerpt(it)) throw new LlmError('Writing excerpt differs from the frozen source for ' + card.id);
   const title_zh = normalizeChinese(card.title_zh), summary_zh = normalizeChinese(card.summary_zh);
   if (context.dailyFactPolicy === DAILY_FACT_POLICY) assertRenderedDailyFact(it, { title_zh, summary_zh });
-  validateWritingNumbers(title_zh + ' ' + summary_zh, writingSource(it, context.fixedEvidence), context.fixedEvidence, dailyFactMonths(it));
+  const sourceRefs = context.dailyEventPolicy === DAILY_EVENT_POLICY ? eventSourceReferences(card, it) : null;
+  if (sourceRefs) {
+    const evidence = dailyEventSources(it, sourceRefs);
+    validateDailyEventClaim(title_zh, evidence);
+    validateDailyEventClaim(summary_zh, evidence);
+  } else validateWritingNumbers(title_zh + ' ' + summary_zh, writingSource(it, context.fixedEvidence), context.fixedEvidence, dailyFactMonths(it));
   if (context.recentReports && repeatedEmploymentReport({ ...it, title_zh, summary_zh }, context.recentReports, { requireWrittenFact: true })) {
     throw new LlmError('Summary must present the evidenced new employment data for ' + card.id);
   }
   return { ...it, title_zh, summary_zh, impact: card.impact,
+    ...(sourceRefs ? { source_refs: sourceRefs.slice() } : {}),
     evidence_quote: card.evidence_quote, evidence_basis: bodyMatch ? 'body' : 'title', cre_subcategory: it.section === 'cre' ? detectCreSubcategory(it) : null };
 }
 export function validateWriting(data, selected, kind = 'daily', context = {}) {
@@ -778,11 +945,11 @@ export function validateWriting(data, selected, kind = 'daily', context = {}) {
   if (context.allowMissingSummary && data.executive_summary === null && Array.isArray(data.themes) && !data.themes.length) {
     return { validation_notes: { discarded_output_ids: discardedIds }, items: cards, executive_summary: null, themes: [] };
   }
-  return { validation_notes: { discarded_output_ids: discardedIds }, items: cards, ...validateWritingMetadata(data, selected, kind, context) };
+  return { validation_notes: { discarded_output_ids: discardedIds }, items: cards, ...validateWritingMetadata(data, context.dailyEventPolicy === DAILY_EVENT_POLICY ? selected.map(item => cards.find(card => card.id === item.id)) : selected, kind, context) };
 }
 const summaryTargets = (selected, fixedEvidence, primaryCount = 20) => fixedEvidence ? selected.filter((it, index) => index < primaryCount && !it.rate_reserve_only) : selected;
 
-export function validateWritingMetadata(data, selected, kind, { requireEnglish = false, fixedEvidence = false, primaryCount, issueDate = null, strictOutlookDates = false, fixedOutlook = null, dailyFactPolicy = null } = {}) {
+export function validateWritingMetadata(data, selected, kind, { requireEnglish = false, fixedEvidence = false, primaryCount, issueDate = null, strictOutlookDates = false, fixedOutlook = null, dailyFactPolicy = null, dailyEventPolicy = null } = {}) {
   const targets = summaryTargets(selected, fixedEvidence, primaryCount);
   const source = new Map(targets.map(it => [it.id, it]));
   const reserveIds = fixedEvidence ? new Set(selected.filter(it => !source.has(it.id)).map(it => it.id)) : null;
@@ -793,9 +960,22 @@ export function validateWritingMetadata(data, selected, kind, { requireEnglish =
     if (usedReserves.length) throw new LlmError(`Executive summary cannot reference reserve items (${usedReserves.join(',')}); cite only primary item IDs (${targets.map(it => it.id).join(',')})`);
     if (!sentence?.text || !Array.isArray(sentence.item_ids) || !sentence.item_ids.length || sentence.item_ids.some(id => !source.has(id))) throw new LlmError('Invalid summary evidence reference');
     sentence.text = normalizeChinese(sentence.text);
-    const evidence = sentence.item_ids.map(id => writingSource(source.get(id), fixedEvidence)).join(' ');
-    validateWritingNumbers(sentence.text, evidence, fixedEvidence, sentence.item_ids.flatMap(id => dailyFactMonths(source.get(id))));
-    if (requireEnglish) sentence.text_en = validateEnglish(sentence.text_en, evidence, fixedEvidence);
+    if (dailyEventPolicy === DAILY_EVENT_POLICY) {
+      const evidence = sentence.item_ids.flatMap(id => {
+        const item = source.get(id);
+        return dailyEventSources(item, eventSourceReferences(item, item, { requireMultiSourceReferences: false }));
+      });
+      validateDailyEventClaim(sentence.text, evidence);
+      if (requireEnglish) {
+        if (typeof sentence.text_en !== 'string' || !/[A-Za-z]/.test(sentence.text_en) || /\p{Script=Han}/u.test(sentence.text_en)) throw new LlmError('Missing or invalid English overview');
+        sentence.text_en = sentence.text_en.trim().replace(/[—–]/g, '--');
+        validateDailyEventClaim(sentence.text_en, evidence);
+      }
+    } else {
+      const evidence = sentence.item_ids.map(id => writingSource(source.get(id), fixedEvidence)).join(' ');
+      validateWritingNumbers(sentence.text, evidence, fixedEvidence, sentence.item_ids.flatMap(id => dailyFactMonths(source.get(id))));
+      if (requireEnglish) sentence.text_en = validateEnglish(sentence.text_en, evidence, fixedEvidence);
+    }
   }
   if (kind === 'daily' && dailyFactPolicy === DAILY_FACT_POLICY) assertFreshSummaryLead({ sentences }, targets);
   const text = sentences.map(x => x.text).join('');
@@ -893,9 +1073,11 @@ export function prepareWritingMetadata(data, selected, kind = 'daily', context =
 
 // Generation-only preparation; published issues still use strict validateWriting.
 export function prepareWriting(data, selected, kind = 'daily', context = {}) {
-  const { summary_shortening, ...metadata } = prepareWritingMetadata(data, selected, kind, context);
   const source = new Map(selected.map(it => [it.id, it]));
   const decoded = Array.isArray(data?.items) ? data.items.map(card => source.has(card?.id) ? prepareWritingCard(card, source.get(card.id), context) : card) : data?.items;
+  const metadataItems = context.dailyEventPolicy === DAILY_EVENT_POLICY && Array.isArray(decoded)
+    ? selected.map(item => ({ ...item, source_refs: decoded.find(card => card.id === item.id)?.source_refs })) : selected;
+  const { summary_shortening, ...metadata } = prepareWritingMetadata(data, metadataItems, kind, context);
   const result = validateWriting({ ...data, ...metadata, items: decoded }, selected, kind, context);
   if (summary_shortening) result.validation_notes.summary_shortening = summary_shortening;
   return result;
@@ -909,7 +1091,7 @@ function dailyFactWritingContext(item) {
     ...(item.rate_fallback_origin === 'archive' ? { archived_rate: true } : {}) };
 }
 
-export function writingPrompt(kind, items, { fixedOutlook = null, fixedEvidence = false, primaryCount = 20, reserveIds = null, issueDate = null, dailyFactPolicy = null } = {}) {
+export function writingPrompt(kind, items, { fixedOutlook = null, fixedEvidence = false, primaryCount = 20, reserveIds = null, issueDate = null, dailyFactPolicy = null, dailyEventPolicy = null } = {}) {
   const reserves = fixedEvidence ? reserveIds ?? new Set(items.filter((it, index) => index >= primaryCount || it.rate_reserve_only).map(it => it.id)) : null;
   const calendarTargets = fixedEvidence ? items.filter(it => !reserves?.has(it.id)) : items;
   return JSON.stringify({
@@ -921,6 +1103,7 @@ export function writingPrompt(kind, items, { fixedOutlook = null, fixedEvidence 
       ...(reserves?.has(it.id) ? { reserve: true } : {}),
       ...(it.novelty_evidence ? { novelty_evidence: it.novelty_evidence } : {}),
       ...(dailyFactPolicy === DAILY_FACT_POLICY ? dailyFactWritingContext(it) : {}),
+      ...(dailyEventPolicy === DAILY_EVENT_POLICY && it.daily_event?.sources?.length ? { sources: dailyEventSourcePrompt(it) } : {}),
       ...(fixedEvidence ? { evidence: writingEvidenceWindow(it) } : {
         evidence_segments: writingEvidenceSegments(it).map((row, i) => ({ id: i + 1, text: row.segment })),
         evidence_options: writingEvidenceOptions(it).map(option => option.id)
@@ -940,7 +1123,7 @@ export function createWritingRepair(data, selected, kind, validate, validationCo
   const summaryItems = summaryTargets(selected, fixedEvidence, validationContext.primaryCount);
   const summaryIds = new Set(summaryItems.map(it => it.id));
   const reserveIds = fixedEvidence ? new Set(selected.filter(it => !summaryIds.has(it.id)).map(it => it.id)) : null;
-  const system = fixedEvidence ? dailyWritingSystem : writingSystem;
+  const system = validationContext.dailyEventPolicy === DAILY_EVENT_POLICY ? dailyEventWritingSystem : fixedEvidence ? dailyWritingSystem : writingSystem;
   const prompt = items => JSON.parse(writingPrompt(kind, items, { ...validationContext, reserveIds }));
   const invalid = selected.filter(it => {
     if (!cards.has(it.id)) { errors.set(it.id, 'Missing writing card'); return true; }
@@ -958,7 +1141,9 @@ export function createWritingRepair(data, selected, kind, validate, validationCo
   });
   let metadataError = validationContext.assembledSummaryError, metadata, summaryShortening;
   try {
-    const prepared = prepareWritingMetadata(structuredClone(data), selected, kind, validationContext);
+    const metadataItems = validationContext.dailyEventPolicy === DAILY_EVENT_POLICY
+      ? selected.map(it => ({ ...it, source_refs: cards.get(it.id)?.source_refs })) : selected;
+    const prepared = prepareWritingMetadata(structuredClone(data), metadataItems, kind, validationContext);
     ({ summary_shortening: summaryShortening, ...metadata } = prepared);
     summaryShortening ||= validationContext.summaryShortening;
     // A valid primary-only summary can still disappear when all its cited

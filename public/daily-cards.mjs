@@ -1,5 +1,6 @@
 // Shared by the publisher, frozen-edition validator and the archive reader.
 export const DAILY_CARD_POLICY = 'daily-cards-v1';
+export const DAILY_EVENT_POLICY = 'daily-events-v1';
 
 const numberPresent = value => (typeof value === 'string' || typeof value === 'number')
   && /^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?%?$/.test(String(value).trim())
@@ -11,6 +12,12 @@ const validUrl = url => {
       && ![...u.searchParams.keys()].some(key => /token|api.?key|secret|password/i.test(key));
   } catch { return false; }
 };
+export function eventSourceLink(url) {
+  if (typeof url !== 'string' || !validUrl(url)) return false;
+  const parsed = new URL(url);
+  return parsed.hostname !== 'news.google.com'
+    && ![...parsed.searchParams.keys()].some(key => /^(?:.*[_-])?(?:credential|signature|authorization|auth|jwt|session(?:[_-]?id)?|key|access[_-]?code)$/i.test(key));
+}
 export function safeEvent(row) {
   return row && ['id','code','name_zh','name_en','source','source_url'].every(k => typeof row[k] === 'string' && row[k].trim())
     && validUrl(row.source_url) && (!row.schedule_source_url || validUrl(row.schedule_source_url))
@@ -150,6 +157,129 @@ export function makeMarketPlan(rows = []) {
   return { cards, pmms };
 }
 
+const newFamily = code => ({ nahb: 'hmi', 'nahb-hmi': 'hmi', 'builder-confidence': 'hmi' })[code] || family(code);
+const agencyDomains = {
+  census: 'census.gov', nar: 'nar.realtor', nahb: 'nahb.org', bls: 'bls.gov', bea: 'bea.gov',
+  fed: 'federalreserve.gov', labor: 'dol.gov', freddie: 'freddiemac.com'
+};
+const reportAgency = {
+  starts: 'census', 'new-sales': 'census', 'existing-sales': 'nar', 'pending-sales': 'nar', hmi: 'nahb',
+  cpi: 'bls', ppi: 'bls', payrolls: 'bls', pce: 'bea', gdp: 'bea', fed: 'fed', 'fomc-minutes': 'fed',
+  claims: 'labor', pmms: 'freddie'
+};
+function fromAgency(url, agency) {
+  const hostname = new URL(url).hostname.toLowerCase(), domain = agencyDomains[agency];
+  return Boolean(domain && (hostname === domain || hostname.endsWith('.' + domain)
+    || (agency === 'nahb' && (hostname === 'eyeonhousing.org' || hostname.endsWith('.eyeonhousing.org')))));
+}
+
+function releaseGroup(row) {
+  const series = newFamily(row.code), agency = reportAgency[series];
+  const officialSchedule = agency && (fromAgency(row.source_url, agency)
+    || (row.schedule_source_url && fromAgency(row.schedule_source_url, agency)));
+  const publisher = officialSchedule || series === 'claims' && row.source === 'FRED'
+    ? agency : new URL(row.schedule_source_url || row.source_url).hostname;
+  // Continued claims describe the preceding week of the same weekly release.
+  let period = row.period;
+  if (series === 'claims' && row.series === 'continuing' && /^\d{4}-\d\d-\d\d$/.test(period)) {
+    const nextWeek = Date.parse(period) + 7 * 86400000;
+    if (Number.isFinite(nextWeek)) period = new Date(nextWeek).toISOString().slice(0, 10);
+  }
+  return [publisher, series, period || row.id, row.stage || '', Math.floor(row.scheduled_at / 60000)].join('|');
+}
+
+function rowMatchesRelease(row, release) {
+  return release && reportAgency[newFamily(row.code)] === release.issuer && newFamily(row.code) === release.series
+    && row.period === release.period && (row.release_day || time.format(row.scheduled_at)) === release.released_on
+    && (row.stage === 'revised' ? release.version === 'revised' : release.version === 'current')
+    && (!row.schedule_source_url || fromAgency(row.schedule_source_url, release.issuer)
+      || fromAgency(row.source_url, release.issuer) || row.schedule_source === 'FRED');
+}
+
+function actualMatchesRelease(row, releases) {
+  const [release] = releases;
+  const measure = row.series, code = newFamily(row.code) === 'hmi' ? 'hmi' : row.code;
+  const claims = releases.flatMap(entry => (entry.claims || []).filter(claim => claim.code === code && claim.measure === measure));
+  const actual = number(row.actual) * (row.unit === '千户' && measure === 'annualized-level' ? 1000 : 1);
+  if (claims.length && !claims.some(claim => claim.value === actual)) return false;
+  if (fromAgency(row.source_url, release.issuer)) return true;
+  return claims.some(claim => claim.value === actual) && (row.adjustment === 'sa' || row.adjustment == null);
+}
+
+function observationPriority(row) {
+  if (fromAgency(row.source_url, reportAgency[newFamily(row.code)])) return 2;
+  if (row.source === 'FRED') return 1;
+  return 0;
+}
+
+function distinctObservations(rows, overflow) {
+  const bySeries = new Map(), repeated = [];
+  for (const row of rows) {
+    const key = row.code + '|' + row.series;
+    const existing = bySeries.get(key);
+    if (!existing) bySeries.set(key, row);
+    else if (row.actual === existing.actual && row.adjustment === existing.adjustment && row.source_url === existing.source_url) {
+      repeated.push(row);
+    } else if (observationPriority(row) > observationPriority(existing)) {
+      bySeries.set(key, row);
+      overflow.push(existing);
+    } else {
+      overflow.push(row);
+    }
+  }
+  return [...bySeries.values(), ...repeated.filter(row => {
+    const selected = bySeries.get(row.code + '|' + row.series);
+    if (row.source_url === selected.source_url && row.actual === selected.actual && row.adjustment === selected.adjustment) return true;
+    overflow.push(row);
+    return false;
+  })];
+}
+
+// A card holds observations from one release. Frozen standalone slots can only
+// disappear if the release is covered elsewhere or no eligible row remains.
+export function makeDailyEventMarketPlan(rows = [], stories = [], { cardIds, maxCards = 3 } = {}) {
+  const releases = new Map(), pmms = [], attached = new Map(), overflow = [];
+  const available = stories.filter(item => item.daily_event?.release);
+  for (const row of rows) {
+    if (!safeEvent(row) || !confirmed(row) || !eventSourceLink(row.source_url)
+      || (row.schedule_source_url && !eventSourceLink(row.schedule_source_url))) continue;
+    if (row.code === 'pmms') { pmms.push(row); continue; }
+    const cover = available.filter(item => rowMatchesRelease(row, item.daily_event.release));
+    if (cover.length === 1) {
+      const [story] = cover;
+      if (actualMatchesRelease(row, [story.daily_event.release])) {
+        if (!attached.has(story.id)) attached.set(story.id, []);
+        attached.get(story.id).push(row);
+      } else {
+        overflow.push(row);
+      }
+      continue;
+    }
+    if (cover.length > 1) {
+      overflow.push(row);
+      continue;
+    }
+    const key = releaseGroup(row);
+    if (!releases.has(key)) releases.set(key, []);
+    releases.get(key).push(row);
+  }
+  for (const [id, storyRows] of attached) attached.set(id, distinctObservations(storyRows, overflow));
+  const groups = [...releases.values()].map(group => distinctObservations(group, overflow));
+  for (const group of groups) group.sort((a, b) => Number(a.code !== newFamily(a.code)) - Number(b.code !== newFamily(b.code))
+    || rank(['mom', 'yoy', 'core-mom', 'core-yoy', 'annualized-level', 'initial', 'continuing', 'four-week-average'], a.series)
+      - rank(['mom', 'yoy', 'core-mom', 'core-yoy', 'annualized-level', 'initial', 'continuing', 'four-week-average'], b.series)
+    || a.id.localeCompare(b.id));
+  groups.sort(([a], [b]) => rank(order, newFamily(a.code)) - rank(order, newFamily(b.code))
+    || b.scheduled_at - a.scheduled_at || a.id.localeCompare(b.id));
+  const limit = Math.max(0, Math.min(maxCards, pmms.length ? 2 : 3)), cards = [];
+  for (const group of groups) {
+    const card = makeCard([group]);
+    if (cards.length < limit && (!cardIds || cardIds.includes(card.id))) cards.push(card);
+    else overflow.push(...group);
+  }
+  return { cards, pmms, attached, overflow };
+}
+
 // MND pages can include a newer dated rate table alongside an older commentary.
 export function mndQuote(item, upper) {
   if (item?.source_id !== 'mnd-rates' || !Number.isFinite(upper) || !Number.isFinite(item.published_at)) return null;
@@ -171,8 +301,14 @@ export function mndQuote(item, upper) {
     title: `U.S. 30-year fixed mortgage rate at ${rate}% on ${englishDay.format(new Date(date))}` };
 }
 
-export function withMarketCards(stories, { cards, pmms }, window) {
-  const items = stories.map(({ rate_quote, rate_release, ...item }) => item);
+export function withMarketCards(stories, { cards, pmms, attached }, window) {
+  const items = stories.map(({ rate_quote, rate_release, ...item }) => {
+    if (!attached) return item;
+    const { event_market_ids, ...story } = item;
+    const rows = attached.get(item.id);
+    if (rows?.length) story.event_market_ids = rows.map(row => row.id);
+    return story;
+  });
   if (!items.length) return items;
   const quote = mndQuote(items[0], window.upper);
   if (quote) items[0].rate_quote = quote;

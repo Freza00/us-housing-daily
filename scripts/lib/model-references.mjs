@@ -11,7 +11,7 @@ export function createModelBatch(items) {
     items: items.map((item, index) => ({ ...item, id: String(index + 1) })),
     decisions(data) {
       if (!Array.isArray(data?.decisions)) throw new LlmError('Missing decisions array');
-      return { ...data, decisions: data.decisions.map(value => ({ ...value, id: restore(value?.id), duplicate_of: value.duplicate_of == null ? null : restore(value.duplicate_of) })) };
+      return { ...data, decisions: data.decisions.map(value => ({ ...value, id: restore(value?.id), duplicate_of: value.duplicate_of == null ? null : restore(value.duplicate_of), ...(value.daily_event_of == null ? {} : { daily_event_of: restore(value.daily_event_of) }) })) };
     },
     writing(data) {
       if (!Array.isArray(data?.items)) throw new LlmError('Missing writing items array');

@@ -119,10 +119,17 @@ test('language switch keeps periodic coverage instead of replacing it with the d
   hardDataRows:{children:['Previous release'],replaceChildren(){this.children=[];}},
  };
  const ctx={currentLang:'en',currentMode:'monthly',currentData:{kind:'monthly',generated_at:1,window:buildWindow('monthly',new Date('2026-11-02T07:00:00Z')),_diagnostics:{window_hours:744}},document:{documentElement:{}},langSeg:{querySelectorAll:()=>[]},digestTabs:{querySelectorAll:()=>[]},$:id=>ids[id]||{setAttribute:()=>{}},t:()=>({window_banner:()=> 'daily-window-fallback'}),updatedEl:{},refreshBtn:{},datestrip:{setAttribute:()=>{}},calPrev:{setAttribute:()=>{}},calNext:{setAttribute:()=>{}},calendarDialog:{open:false},renderPeriodStrip:()=>{},renderBrief:()=>{},renderSourceCheck:()=>{},renderThemes:()=>{},applyFilter:()=>{},themesBlock:{hidden:true},windowBanner:{hidden:false,textContent:''},formatUpdated:()=>''};
+ let contactUpdates=0, calendarUpdates=0;
+ ctx.calendarMonth={year:2026,month:9};
+ ctx.renderCalendar=()=>{calendarUpdates++;};
+ ctx.renderContactLink=()=>{contactUpdates++;};
+ for (const node of [ctx.langSeg, ctx.digestTabs, ctx.refreshBtn]) node.setAttribute=()=>{};
  vm.createContext(ctx);vm.runInContext(app.slice(app.indexOf('function articleDate('),app.indexOf('// "2026-05-28"')),ctx);
  vm.runInContext(app.slice(app.indexOf('function renderWindowBanner('),app.indexOf('function isCurrentLoad(')),ctx);
  vm.runInContext(app.slice(app.indexOf('function hasHardData('),app.indexOf('function hasReleaseValue(')),ctx);
  vm.runInContext(app.slice(app.indexOf('function renderHardData('),app.indexOf('function renderBrief(')),ctx);
  vm.runInContext(app.slice(app.indexOf('function applyLanguage()'),app.indexOf("langSeg.addEventListener('click'")),ctx);ctx.applyLanguage();assert.match(ctx.windowBanner.textContent,/Coverage:.*2026-10-01.*ET/);
+ assert.equal(contactUpdates,1);
+ assert.equal(calendarUpdates,1,'The last viewed calendar also changes language while closed');
  assert.equal(ids.hardDataBlock.hidden,true);assert.equal(ids.hardDataQuality.textContent,'');assert.deepEqual(ids.hardDataRows.children,[]);
 });

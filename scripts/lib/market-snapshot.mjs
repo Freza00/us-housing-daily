@@ -4,11 +4,23 @@ import { beijingDateStr } from './dates.mjs';
 
 const DAY = 86_400_000;
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
-const sameRelease = (a,b) => a.code === b.code && a.series === b.series && a.unit === b.unit
+const sameMeasure = (a,b) => a.code === b.code && a.series === b.series && a.unit === b.unit;
+const samePeriod = (a,b) => a.period && b.period ? a.period === b.period : a.scheduled_at === b.scheduled_at;
+const sameRelease = (a,b) => sameMeasure(a,b)
   && (a.adjustment === b.adjustment || (b.adjustment == null && a.scheduled_at === b.scheduled_at))
-  && a.stage === b.stage
-  && (a.period && b.period ? a.period === b.period : a.scheduled_at === b.scheduled_at);
+  && a.stage === b.stage && samePeriod(a,b);
+const sameConfirmedSeries = (a,b) => sameMeasure(a,b)
+  && (a.adjustment ?? null) === (b.adjustment ?? null)
+  && (a.stage ?? null) === (b.stage ?? null) && samePeriod(a,b);
 const unavailable = { text: '重要数据发布日程暂未核实。', text_en: 'The upcoming release schedule could not be verified.' };
+
+function validSameCutoff(previous, upper) {
+  if (previous?.kind !== 'daily' || previous.window?.upper !== upper
+      || (previous.edition?.cutoff_upper ?? upper) !== upper || !previous.data_quality) return null;
+  try { assertMarketSnapshot(previous); }
+  catch { return null; }
+  return previous;
+}
 
 // Freeze all observations before reserving daily slots by release, independently of model output.
 export async function freezeMarket({window, previous, collect, outlook}) {
@@ -16,28 +28,34 @@ export async function freezeMarket({window, previous, collect, outlook}) {
   // An acquisition watermark can have advanced during an unsuccessful build. Use the last delivered cutoff.
   const last = previous?.edition?.cutoff_upper ?? previous?.window?.upper;
   const normalLower = upper - (new Date(upper + 8 * 3600_000).getUTCDay() === 1 ? 3 : 1) * DAY;
-  const lower = Math.min(normalLower, Number.isFinite(last) && last < upper ? last : window.lower);
-  const priorPending = (previous?.data_pending || []).filter(safeEvent).filter(x => x.scheduled_at < upper);
+  const sameCutoff = last === upper || previous?.window?.upper === upper;
+  const retained = validSameCutoff(previous, upper);
+  const previousForPending = sameCutoff ? retained : previous;
+  const lower = Math.min(normalLower, Number.isFinite(last) && last < upper ? last : window.lower,
+    retained?.data_quality.lower ?? upper);
+  const priorPending = (previousForPending?.data_pending || []).filter(safeEvent).filter(x => x.scheduled_at < upper);
+  const priorLate = (retained?.hard_data || []).filter(x => x.late_confirmation === true);
+  const rechecks = [...priorPending, ...priorLate];
   const pendingIds = new Set(priorPending.map(x => x.id));
   // Never expire an unconfirmed release. Query recent dates first and isolate older gaps
   // so that one stale series cannot invalidate the provider's 120-day request window.
   const raw = [], failures = [];
   const read = async (from, to) => {
     let result;
-    const recheck = priorPending.filter(x => x.scheduled_at >= from && x.scheduled_at <= to);
+    const recheck = rechecks.filter(x => x.scheduled_at >= from && x.scheduled_at <= to);
     try { result = await collect({ from:beijingDateStr(from), to:beijingDateStr(to), now:upper-1, recheck }); }
     catch { result = null; }
     if (Array.isArray(result?.events)) raw.push(...result.events);
     else failures.push({source:'calendar', code:'unavailable'});
     if (Array.isArray(result?.errors)) failures.push(...result.errors);
   };
-  const first = Math.min(lower, ...priorPending.map(x => x.scheduled_at));
+  const first = Math.min(lower, ...rechecks.map(x => x.scheduled_at));
   let start = Math.max(first, upper - 37 * DAY);
   await read(start, upper + 30 * DAY);
   const recentVisible = raw.length > 0;
   while (first < start) {
     const before = start;
-    const needs = priorPending.filter(x => x.scheduled_at < before).map(x => x.scheduled_at);
+    const needs = rechecks.filter(x => x.scheduled_at < before).map(x => x.scheduled_at);
     const end = lower < before ? before - 1 : Math.max(...needs);
     start = Math.max(first, end - 37 * DAY);
     await read(start, end);
@@ -56,24 +74,47 @@ export async function freezeMarket({window, previous, collect, outlook}) {
     events.set(row.id, row);
   }
   // Previously announced events stay visible as pending when a provider is temporarily unavailable.
-  for (const row of [...priorPending, ...(previous?.release_schedule || [])]) {
+  for (const row of [...priorPending, ...(previousForPending?.release_schedule || [])]) {
     if (!safeEvent(row) || events.has(row.id) || row.scheduled_at >= upper) continue;
     const matches = [...events.values()].filter(x => sameRelease(x,row));
     const replacement = matches.length === 1 ? matches[0] : null;
     if (replacement && pendingIds.has(row.id)) pendingIds.add(replacement.id);
     if (!replacement) events.set(row.id, { ...row, actual: null, status: 'pending' });
   }
+  // A retry can lose individual observations even when the provider still returns some rows.
+  // Keep confirmed values with their own series, adjustment and release stage.
+  const lateIds = new Set();
+  let carried = false;
+  const saved = retained ? [...retained.hard_data, ...retained.release_schedule] : [];
+  const reservedIds = new Set(saved.map(x => x.id));
+  for (const row of saved) {
+    const matches = [...events.values()].filter(x =>
+      (x.id === row.id || !reservedIds.has(x.id)) && sameConfirmedSeries(x, row));
+    const eligible = matches.filter(x => row.status === 'scheduled'
+      ? (x.status === 'scheduled' && x.scheduled_at >= upper && x.scheduled_at < upper + 30 * DAY)
+        || (confirmed(x) && x.scheduled_at >= lower && x.scheduled_at < upper)
+      : confirmed(x) && x.scheduled_at < upper && (x.scheduled_at >= lower || row.late_confirmation === true));
+    const newer = eligible.find(x => x.id === row.id) ?? eligible[0];
+    const chosen = newer ?? row;
+    for (const match of matches) events.delete(match.id);
+    events.set(chosen.id, chosen);
+    reservedIds.add(chosen.id);
+    if (!newer) carried = true;
+    if (row.late_confirmation === true) lateIds.add(chosen.id);
+  }
+  if (carried) problems.push('calendar/retained_same_cutoff');
   const hard_data = [], data_pending = [], release_schedule = [];
   for (const row of [...events.values()].sort((a,b) => a.scheduled_at - b.scheduled_at || a.id.localeCompare(b.id))) {
     if (row.scheduled_at >= upper) {
       if (row.scheduled_at < upper + 30 * DAY && row.status === 'scheduled') release_schedule.push({ ...row, actual: null });
       continue;
     }
-    if (row.scheduled_at < lower && !pendingIds.has(row.id)) continue;
-    if (confirmed(row)) hard_data.push({ ...row, ...(row.scheduled_at < lower ? { late_confirmation: true } : {}) });
+    if (row.scheduled_at < lower && !pendingIds.has(row.id) && !lateIds.has(row.id)) continue;
+    if (confirmed(row)) hard_data.push({ ...row, ...(row.scheduled_at < lower || lateIds.has(row.id) ? { late_confirmation: true } : {}) });
     else data_pending.push({ ...row, actual: null, status: 'pending' });
   }
-  const status = !recentVisible || !events.size ? 'unavailable' : (errors || !release_schedule.length || data_pending.length) ? 'partial' : 'complete';
+  const status = !carried && (!recentVisible || !events.size) ? 'unavailable'
+    : (errors || carried || !release_schedule.length || data_pending.length) ? 'partial' : 'complete';
   const fixedOutlook = release_schedule.length ? outlook(release_schedule, { now: upper - 1 }) : unavailable;
   const data_quality = { status, lower, cutoff: upper, errors, problems, confirmed: hard_data.length, pending: data_pending.length,
     fingerprint: digest([hard_data, data_pending, release_schedule, fixedOutlook]) };
