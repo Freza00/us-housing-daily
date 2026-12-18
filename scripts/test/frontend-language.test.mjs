@@ -98,7 +98,7 @@ test('the static first paint, accessibility controls and share metadata are in E
   assert.doesNotMatch(initialDocument, /\p{Script=Han}|Top 20|Beijing/u);
   assert.match(initialDocument, /data-lang="en"[^>]*aria-pressed="true">EN<\/button>\s*<button data-lang="zh"[^>]*aria-pressed="false">ZH<\/button>/);
   assert.match(initialDocument, /id="tagline">Housing news, data and research</);
-  assert.match(initialDocument, /id="contactLink"[^>]*>Corrections &amp; Tips</);
+  assert.match(initialDocument, /id="contactLink" href="mailto:casa@lasca\.ai\?subject=US%20Housing%20Daily">Contact us<\/a>/);
   for (const field of ['description', 'og:locale', 'og:title', 'og:description', 'twitter:card', 'twitter:title', 'twitter:description']) {
     assert.ok(initialDocument.includes(`="${field}" content="`), field);
   }

@@ -38,7 +38,7 @@ const I18N = {
   zh: {
     tagline: 'Housing news, data and research',
     cron_info: '北京可读目标：日报 09:00；周报周一 15:00；月报月初首个工作日 16:00',
-    contact_label: '纠错与线索',
+    contact_label: '联系我们',
     sources_label: '采集检查通过 ',
     coverage: {
       title: '来源与行业覆盖', market_hint: '部分市场数据待核实', gap_hint: '覆盖有缺口',
@@ -126,7 +126,7 @@ const I18N = {
   en: {
     tagline: 'Housing news, data and research',
     cron_info: 'Published weekdays · Weekly on Mondays · Monthly on the first weekday',
-    contact_label: 'Corrections & Tips',
+    contact_label: 'Contact us',
     sources_label: 'Sources checked ',
     coverage: {
       title: 'Source and sector coverage', market_hint: 'Market data gaps', gap_hint: 'Coverage gaps',
@@ -981,13 +981,13 @@ function renderContactLink() {
   const label = t().contact_label;
   const period = currentMode === 'daily' ? currentData?.date
     : currentMode === 'weekly' ? currentData?.period_start : currentData?.period_label;
-  let subject = `US Housing Daily -- ${label}`;
+  let subject = 'US Housing Daily';
   if (typeof period === 'string') {
     const day = currentMode === 'monthly' ? `${period}-01` : period;
     if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
       const date = new Date(`${day}T00:00:00Z`);
       if (!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day) {
-        subject += ` -- ${t()[`tab_${currentMode}`]} ${period}`;
+        subject += ` -- ${I18N.en[`tab_${currentMode}`]} ${period}`;
       }
     }
   }

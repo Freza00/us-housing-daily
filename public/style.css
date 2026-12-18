@@ -259,9 +259,10 @@ a { color: inherit; text-decoration: none; }
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .news-section { isolation: isolate; }
+
   .card {
     position: relative;
-    isolation: isolate;
     --card-hover-gutter: calc(max(0px, (100vw - var(--max-width)) / 2) + 8px);
     --card-hover-outset: min(360px, var(--card-hover-gutter));
     --card-hover-right-outset: min(420px, var(--card-hover-gutter));
@@ -270,7 +271,7 @@ a { color: inherit; text-decoration: none; }
     content: "";
     position: absolute;
     z-index: -1;
-    inset-block: 0;
+    inset-block: -16px;
     inset-inline: calc(-1 * var(--card-hover-outset)) calc(-1 * var(--card-hover-right-outset));
     pointer-events: none;
     opacity: 0;
