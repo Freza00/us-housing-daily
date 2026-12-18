@@ -1,4 +1,4 @@
-import { dailyView, eventSourceLink } from './daily-cards.mjs?v=2026-12-18-events-r2';
+import { dailyView, eventSourceLink, makeDailyEventMarketPlan } from './daily-cards.mjs?v=2026-12-18-events-r2';
 // 数据：/data/latest.json + /data/YYYY-MM-DD.json + /data/dates.json (静态 JSON, GitHub Actions cron 生成)
 
 const $ = (id) => document.getElementById(id);
@@ -56,7 +56,8 @@ const I18N = {
     outlook_title: '未来 30 天前瞻',
     hard_data: {
       title: '硬数据', released: '已公布', published: '已发布', pending: '待核实',
-      confirmed_late: '本期补证', calendar_note: '汇通前值可能与本次官方修订值不同。',
+      confirmed_late: '本期补证', discrepancy: '与官方数据不一致',
+      adopted_actual: '本期采用官方值', official_release: '官方原文', calendar_note: '汇通前值可能与本次官方修订值不同。',
       actual: '实际值', previous: '前值', forecast: '预测', period: '统计期',
       source: '出处', unit: '单位', scheduled: '计划发布时间（北京）',
       scheduled_day: '计划发布日期（时刻未确认）',
@@ -135,7 +136,8 @@ const I18N = {
     outlook_title: '30-day outlook',
     hard_data: {
       title: 'Hard data', released: 'Released', published: 'Published', pending: 'Pending verification',
-      confirmed_late: 'Confirmed late', calendar_note: 'Previous figures from FX678 may differ from official revisions.',
+      confirmed_late: 'Confirmed late', discrepancy: 'Disagrees with official data',
+      adopted_actual: 'This issue uses the official value', official_release: 'Official release', calendar_note: 'Previous figures from FX678 may differ from official revisions.',
       actual: 'Actual', previous: 'Previous', forecast: 'Forecast', period: 'Period',
       source: 'Source', unit: 'Unit', scheduled: 'Scheduled (ET)',
       scheduled_day: 'Scheduled date (time unconfirmed)',
@@ -483,16 +485,51 @@ function renderEventAttribution(item, hardData) {
   return rows ? `<div class="card-attribution">${rows}</div>` : '';
 }
 
-function englishExcerpt(item, primary) {
+const excerptPromotion = /\b(?:brought to you by|subscribe to our newsletter|media contacts?\b.{0,50}@)/i;
+
+function frozenEnglishExcerpt(item) {
+  const source = item.daily_event?.sources?.[0];
+  if (!source || source.id !== item.id || source.role !== 'primary' || source.link !== item.link
+    || !safeSourceUrl(source.link) || typeof item.title !== 'string' || typeof Intl.Segmenter !== 'function') return '';
+  const evidence = localizedText(source.evidence);
+  const metricWords = text => text.toLowerCase().match(/\b(?:price|rent|sale|payment|rate|listing|inventory|vacancy|confidence)s?\b/g)
+    ?.map(word => word.replace(/s$/, '')) || [];
+  const headlineMetrics = metricWords(item.title).filter((word, _, words) => word !== 'price' || !words.includes('rent'));
+  const headlineValues = new Set(item.title.match(/\d+(?:\.\d+)?%/g));
+  const sentences = new Intl.Segmenter('en-US', { granularity: 'sentence' }).segment(evidence);
+  let firstMatch = '';
+  for (const { segment } of sentences) {
+    const sentence = segment.trim();
+    if (!/^[A-Z].+\.$/.test(sentence) || sentence.length > 240 || !/\d%/.test(sentence)
+      || excerptPromotion.test(sentence) || /@|https?:|\b(?:subscribe|sign up|learn more|click here|try (?:it|our)|our (?:product|offer|plan)|sponsored)\b/i.test(sentence)
+      || !/\b(?:rose|fell|increased|declined|dropped|down|up|slipped|jumped|edged|grew|decreased|gained)\b/i.test(sentence)
+      || !metricWords(sentence).some(word => headlineMetrics.includes(word))) continue;
+    if (sentence.match(/\d+(?:\.\d+)?%/g).some(value => headlineValues.has(value))) return sentence;
+    firstMatch ||= sentence;
+  }
+  return firstMatch;
+}
+
+function englishExcerpt(item, primary, originalDate) {
   let quote = localizedText(item.evidence_quote).trim();
-  // Some publishers put a sponsor message or press contacts ahead of the story.
-  if (/\b(?:brought to you by|subscribe to our newsletter|media contacts?\b.{0,50}@)/i.test(quote)) return '';
+  const afterTitle = item.title && quote.startsWith(item.title) ? quote.slice(item.title.length).trimStart() : quote;
+  const greeting = /^(?:Published on [^.!?]{1,140}? )?Happy holidays[!.]/i.test(afterTitle);
+  if (excerptPromotion.test(quote) || (primary && greeting)) {
+    quote = primary ? frozenEnglishExcerpt(item) : '';
+    if (!quote) return '';
+  }
   if (item.source_id === 'mnd-rates' && quote.startsWith(item.title + ' By: ')) {
     quote = quote.slice(item.title.length).replace(/^ By: .{1,100}?\b\d{1,2}:\d{2} (?:AM|PM)\s+/, '').trim();
     if (quote.startsWith('By:')) return '';
   }
   if (!/[A-Za-z]/.test(quote)) return t().excerpt_unavailable;
-  return `${primary ? t().event_attribution.excerpt : t().source_excerpt}: ${quote}`;
+  let label = primary ? t().event_attribution.excerpt : t().source_excerpt;
+  if (primary && item.source_id === 'mnd-rates' && item.rate_quote?.date && item.rate_quote.date !== originalDate
+    && /^\d{4}-\d{2}-\d{2}$/.test(originalDate) && Number.isFinite(Date.parse(originalDate))) {
+    const date = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
+    label += ' (' + date.format(new Date(originalDate)) + ')';
+  }
+  return `${label}: ${quote}`;
 }
 
 function renderCard(it, i, eventHardData = null) {
@@ -527,7 +564,7 @@ function renderCard(it, i, eventHardData = null) {
   }
   const mainSummary = currentLang === 'zh' ? formatChinese(it.summary_zh || '')
     : it.market_ids ? localizedText(it.summary_en)
-    : englishExcerpt(it, eventHardData && it.daily_event);
+    : englishExcerpt(it, eventHardData && it.daily_event, date.label);
 
   const summary = [mainSummary, localizedText(it.rate_release?.[currentLang])].filter(Boolean).join(currentLang === 'zh' ? '' : ' ');
   const importance = Number.isFinite(it.importance) ? it.importance : 3;
@@ -1283,14 +1320,14 @@ function hardDataSource(row, label, eventIssue) {
   return source;
 }
 
-function renderReleaseValues(row, labels, pending) {
+function renderReleaseValues(row, labels, pending, discrepancy) {
   const values = document.createElement('dl');
   values.className = 'release-values';
   for (const key of ['actual', 'previous', 'forecast']) {
     const entry = document.createElement('div');
     entry.className = 'release-' + key;
     const label = document.createElement('dt');
-    label.textContent = labels[key];
+    label.textContent = key === 'actual' && discrepancy ? sourceLabel(row.source, row.source_url) : labels[key];
     const value = document.createElement('dd');
     const available = (key !== 'actual' || !pending) && hasReleaseValue(row[key]);
     value.textContent = available ? row[key] : '—';
@@ -1327,7 +1364,45 @@ function renderReleaseTime(row, labels) {
   return scheduled;
 }
 
-function renderReleaseRow(row, statusKey, eventIssue) {
+function officialReleaseDiscrepancy(row, items) {
+  // The NAR pending-sales comparisons use the seasonally adjusted national index.
+  if (row.code !== 'pending-sales' || row.adjustment !== 'sa' || row.unit !== '%'
+    || !['mom', 'yoy'].includes(row.series) || (row.stage != null && row.stage !== 'revised')
+    || !row.schedule_source_url || !/^[+-]?\d+(?:\.\d+)?$/.test(row.actual)) return null;
+  const matching = [];
+  for (const item of items) {
+    const release = item.daily_event?.release;
+    if (release?.issuer !== 'nar' || !Array.isArray(release.claims) || release.claims.some(claim => !claim)) continue;
+    const plan = makeDailyEventMarketPlan([row], [item]);
+    if (plan.overflow.length || plan.attached.size) matching.push(item.daily_event);
+  }
+  if (matching.length !== 1) return null;
+  const [{ release, sources }] = matching;
+  const href = safeSourceUrl(release.official_link);
+  if (!href || !/(^|\.)nar\.realtor$/.test(new URL(href).hostname)) return null;
+  const claims = release.claims.filter(claim => claim.code === row.code && claim.measure === row.series);
+  if (claims.length !== 1 || !Number.isFinite(claims[0].value)) return null;
+  const [{ value, rounding }] = claims;
+  const official = Array.isArray(sources) && sources.find(source => safeSourceUrl(source?.link) === href);
+  if (!official || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(release.period)) return null;
+  // A frozen claim can come from a secondary source. Confirm it in NAR's own report language.
+  const month = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long' }).format(new Date(release.period + '-01'));
+  const reported = new RegExp(`\\bpending home sales(?: index)? in ${month}(?: ${release.period.slice(0, 4)})? `
+    + '(decreased|declined|fell|rose|increased) (?:by )?(\\d+(?:\\.\\d+)?)% (month-over-month|year-over-year)'
+    + '(?: and (\\d+(?:\\.\\d+)?)% (month-over-month|year-over-year))?', 'i').exec(official.evidence);
+  if (!reported) return null;
+  const [, direction, amount, measure, secondAmount, secondMeasure] = reported;
+  const change = row.series === 'mom' ? 'month-over-month' : 'year-over-year';
+  const officialValue = Number(measure.toLowerCase() === change ? amount : secondMeasure?.toLowerCase() === change ? secondAmount : NaN)
+    * (/^(?:rose|increased)$/i.test(direction) ? 1 : -1);
+  if (officialValue !== value) return null;
+  const halfStep = number => 0.5 * 10 ** -(String(number).split('.')[1]?.length || 0);
+  // Leave figures compatible with rounding unlabelled.
+  const tolerance = halfStep(row.actual) + Math.max(rounding || 0, halfStep(value));
+  return Math.abs(Number(row.actual) - value) > tolerance + 1e-9 ? { href, value } : null;
+}
+
+function renderReleaseRow(row, statusKey, eventIssue, discrepancy = null) {
   const labels = t().hard_data;
   const pending = statusKey === 'pending';
   const publication = statusKey === 'published';
@@ -1338,10 +1413,11 @@ function renderReleaseRow(row, statusKey, eventIssue) {
   heading.textContent = releaseName(row);
   const status = document.createElement('span');
   status.className = 'release-status';
-  status.textContent = !pending && row.late_confirmation ? labels.confirmed_late : labels[statusKey];
+  status.textContent = discrepancy ? labels.discrepancy
+    : !pending && row.late_confirmation ? labels.confirmed_late : labels[statusKey];
   identity.append(heading, status);
   article.append(identity);
-  if (!publication) article.append(renderReleaseValues(row, labels, pending));
+  if (!publication) article.append(renderReleaseValues(row, labels, pending, discrepancy));
 
   const meta = document.createElement('div');
   meta.className = 'release-meta';
@@ -1359,6 +1435,17 @@ function renderReleaseRow(row, statusKey, eventIssue) {
   if (scheduled) meta.append(scheduled);
   const source = hardDataSource(row, labels.source, eventIssue);
   if (source) meta.append(source);
+  if (discrepancy) {
+    const note = document.createElement('span');
+    note.textContent = labels.adopted_actual + ' ' + discrepancy.value + '% · ';
+    const link = document.createElement('a');
+    link.href = discrepancy.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = labels.official_release;
+    note.append(link);
+    meta.append(note);
+  }
   article.append(meta);
   return article;
 }
@@ -1384,9 +1471,12 @@ function renderHardData(data) {
   }
   quality.hidden = !quality.textContent;
   const eventIssue = isDailyEventIssue(data);
+  const overflow = new Set(eventIssue && Array.isArray(data.market_overflow_ids) ? data.market_overflow_ids : []);
   for (const row of releases) {
     const statusKey = hasReleaseValue(row.actual) ? 'released' : row.status === 'published' ? 'published' : 'pending';
-    rows.append(renderReleaseRow(row, statusKey, eventIssue));
+    const discrepancy = statusKey === 'released' && overflow.has(row.id)
+      ? officialReleaseDiscrepancy(row, data.items || []) : null;
+    rows.append(renderReleaseRow(row, statusKey, eventIssue, discrepancy));
   }
   for (const row of pending) rows.append(renderReleaseRow(row, 'pending', eventIssue));
 }

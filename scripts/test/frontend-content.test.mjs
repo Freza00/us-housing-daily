@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
+import { eventSourceLink, makeDailyEventMarketPlan } from '../../public/daily-cards.mjs';
 
 const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
 const between = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
@@ -82,6 +83,62 @@ test('English cards show the full escaped evidence quote and never raw navigatio
   assert.match(html, /中文摘要。/); assert.doesNotMatch(html, /Source excerpt/);
 });
 
+test('new English rate excerpts date the original commentary only when the quote date differs', () => {
+  const { ctx } = releaseHarness();
+  ctx.currentLang = 'en';
+  vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
+  vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
+  ctx.IMPACT_CLS = {};
+  ctx.renderStars = () => '***';
+  const item = {
+    id: 'rate', source_id: 'mnd-rates', title: 'Mortgage Rates Hold Steady', link: 'https://example.com/rates',
+    published_at: Date.parse('2026-12-17T00:04:00Z'), date_precision: 'timestamp',
+    rate_quote: { date: '2026-12-17', title: 'Mortgage rates at 7.33% on Dec 17', title_zh: '房贷利率 7.33%' },
+    evidence_quote: 'Mortgage Rates Hold Steady By: Author Wed, Dec 16 2026, 7:04 PM The average fixed rate barely budged today.',
+    daily_event: { sources: [] }, summary_zh: '房贷利率变化不大。',
+  };
+  const hardData = new Map();
+  assert.match(ctx.renderCard(item, 1, hardData), /Primary source excerpt \(Dec 16, 2026\): The average fixed rate barely budged today\./);
+  assert.match(ctx.renderCard({ ...item, rate_quote: { ...item.rate_quote, date: '2026-12-16' } }, 1, hardData),
+    /Primary source excerpt: The average fixed rate barely budged today\./);
+  assert.match(ctx.renderCard(item, 1), /Source excerpt: The average fixed rate barely budged today\./);
+  ctx.currentLang = 'zh';
+  assert.match(ctx.renderCard(item, 1, hardData), /<h2 class="card-title">Mortgage rates at 7\.33% on Dec 17<\/h2>/);
+});
+
+test('new English cards rescue promotional or holiday excerpts only from relevant frozen primary evidence', () => {
+  const { ctx } = releaseHarness();
+  ctx.currentLang = 'en';
+  vm.runInContext(between('function escapeHtml(', '// ========== 渲染：tag chip'), ctx);
+  vm.runInContext(between('const TAG_DEFINITIONS', 'function renderItems('), ctx);
+  const title = 'Single-family rent prices up 2.4% in October';
+  const link = 'https://example.com/rent';
+  const expected = 'Single-family rent prices in October 2026 increased by 2.4% year over year.';
+  const source = {
+    id: 'article', link, role: 'primary',
+    evidence: 'Press Release Media Contact US: news@example.com. Subscribe to our newsletter. Rent prices in Chicago rose 5.0%. ' + expected,
+  };
+  const item = { id: source.id, title, link, daily_event: { sources: [source] } };
+  for (const evidence_quote of [
+    'Media Contact US: news@example.com Subscribe to our newsletter',
+    title + ' Published on December 17th, 2026 by Author Happy holidays! We’ll be back on Jan.',
+  ]) {
+    const promoted = { ...item, evidence_quote };
+    const excerpt = ctx.englishExcerpt(promoted, true);
+    assert.equal(excerpt, 'Primary source excerpt: ' + expected);
+    assert.doesNotMatch(ctx.englishExcerpt(promoted, false), new RegExp(expected));
+    for (const update of [
+      { id: 'another-source' }, { link: 'https://example.com/other' }, { role: 'supporting' },
+      { evidence: 'Rent prices increased by 2.4% but the fragment continues' },
+      { evidence: 'Home prices fell 0.4%. Sign up and rent prices drop 2.4% with our plan.' },
+    ]) {
+      assert.equal(ctx.englishExcerpt({ ...promoted, daily_event: { sources: [{ ...source, ...update }] } }, true), '');
+    }
+  }
+  const evidence_quote = 'Rent rose 0.8%.';
+  assert.equal(ctx.englishExcerpt({ ...item, evidence_quote }, true), 'Primary source excerpt: ' + evidence_quote);
+});
+
 test('daily issue today follows Beijing midnight while source dates stay in New York', () => {
   const ctx = vm.createContext({ currentLang: 'en' });
   vm.runInContext(between('const pad2', 'function periodWindowText('), ctx);
@@ -134,7 +191,7 @@ function releaseHarness() {
   const ids = Object.fromEntries(['hardDataBlock', 'hardDataTitle', 'hardDataRows', 'hardDataQuality',
     'briefBlock', 'briefTitle', 'briefText', 'coverageNote'].map(id => [id, new Element(id)]));
   const ctx = vm.createContext({
-    currentLang: 'zh', document: { createElement: tag => new Element(tag) }, $: id => ids[id], URL,
+    currentLang: 'zh', document: { createElement: tag => new Element(tag) }, $: id => ids[id], URL, eventSourceLink, makeDailyEventMarketPlan,
   });
   vm.runInContext(between('const I18N', 'const LANG_STORAGE_KEY'), ctx);
   vm.runInContext(between('function articleDate(', 'function periodWindowText('), ctx);
@@ -167,6 +224,70 @@ test('daily data displays zero, safe links and the same release instant in Beiji
     assert.equal(row.all('time')[0].dateTime, '2026-12-16T19:00:00.000Z');
     assert.equal(row.all('a')[0].href, 'https://example.com/release');
     assert.equal(row.all('a')[0].rel, 'noopener noreferrer');
+  }
+});
+
+test('only a clear comparison with the matching official release changes an overflow row’s status', () => {
+  const { ctx, ids } = releaseHarness();
+  const official_link = 'https://www.nar.realtor/newsroom/pending-sales';
+  const release = {
+    issuer: 'nar', series: 'pending-sales', version: 'current', period: '2026-11', released_on: '2026-12-17',
+    official_link, claims: [{ code: 'pending-sales', measure: 'yoy', value: -18.8 }],
+  };
+  const row = {
+    id: 'pending-sales:2026-11:yoy:sa', code: 'pending-sales', series: 'yoy', adjustment: 'sa',
+    name_en: 'Pending Home Sales (YoY, SA)', name_zh: '季调后成屋签约销售指数年率',
+    status: 'published', period: '2026-11', scheduled_at: Date.parse('2026-12-17T15:00:00Z'),
+    actual: '-16.4', previous: '-17.1', unit: '%', source: 'FX678', source_url: 'https://rl.fx678.com/Index_week.html',
+    schedule_source_url: 'https://www.nar.realtor/statistical-release-schedule',
+  };
+  const sources = [{ link: official_link, evidence: 'Pending home sales in November decreased by 0.6% month-over-month and 18.8% year-over-year.' }];
+  const report = {
+    kind: 'daily', daily_event_policy: 'daily-events-v1', market_overflow_ids: [row.id],
+    items: [{ id: 'official-report', daily_event: { release, sources } }], hard_data: [row],
+  };
+  for (const [language, status, adopted] of [
+    ['zh', /与官方数据不一致/, /本期采用官方值 -18\.8%/],
+    ['en', /Disagrees with official data/, /This issue uses the official value -18\.8%/],
+  ]) {
+    ctx.currentLang = language;
+    ctx.renderHardData(report);
+    const [article] = ids.hardDataRows.all('article');
+    assert.match(article.textContent, status);
+    assert.match(article.textContent, adopted);
+    assert.equal(article.all('dt')[0].textContent, 'FX678');
+    assert.equal(article.all('dd')[0].textContent, '-16.4%');
+    assert.deepEqual(article.all('a').map(link => link.href), [row.source_url, official_link]);
+    assert.equal(article.all('a')[1].rel, 'noopener noreferrer');
+  }
+
+  for (const update of [
+    { actual: '-18.8' }, { actual: '-18.7' }, { period: '2026-10' }, { series: 'mom' },
+    { adjustment: 'nsa' }, { adjustment: null }, { unit: '百分点' }, { stage: 'revised' },
+    { scheduled_at: Date.parse('2026-12-16T15:00:00Z') }, { schedule_source_url: 'https://example.com/calendar' },
+  ]) {
+    ctx.renderHardData({ ...report, hard_data: [{ ...row, ...update }] });
+    assert.match(ids.hardDataRows.textContent, /Released/);
+    assert.doesNotMatch(ids.hardDataRows.textContent, /Disagrees|official value/);
+  }
+  for (const update of [
+    { official_link: null }, { official_link: 'javascript:alert(1)' }, { official_link: 'https://example.com/report' },
+    { claims: [] }, { claims: null },
+    { claims: [...release.claims, { ...release.claims[0], value: -19 }] },
+    { claims: [{ ...release.claims[0], rounding: 3 }] },
+  ]) {
+    ctx.renderHardData({ ...report, items: [{ daily_event: { release: { ...release, ...update }, sources } }] });
+    assert.doesNotMatch(ids.hardDataRows.textContent, /Disagrees|official value/);
+  }
+  const secondaryOnly = [
+    { link: official_link, evidence: 'Pending home sales in November decreased by 0.6% month-over-month.' },
+    { link: 'https://example.com/report', evidence: sources[0].evidence },
+  ];
+  ctx.renderHardData({ ...report, items: [{ daily_event: { release, sources: secondaryOnly } }] });
+  assert.doesNotMatch(ids.hardDataRows.textContent, /Disagrees|official value/);
+  for (const update of [{ daily_event_policy: undefined }, { market_overflow_ids: [] }, { items: [] }]) {
+    ctx.renderHardData({ ...report, ...update });
+    assert.doesNotMatch(ids.hardDataRows.textContent, /Disagrees|official value/);
   }
 });
 

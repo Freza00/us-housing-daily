@@ -33,7 +33,8 @@ function setup({ cited = financing.id, protect = [], rateSpare = false } = {}) {
   }, { ...item, ...decisions.find(row => row.id === item.id), section: 'national' }, context));
   const items = canonical.slice(0, -1), reserves = canonical.slice(-1);
   const written = { items, executive_summary: citations(cited), themes: [], writing: { planned: items.length, shortfall: 0, deferred: [], replacements: [] } };
-  const hardData = [claims, pmms], plan = makeDailyEventMarketPlan(hardData, written.items);
+  const hardData = [{ ...claims, forecast: '196', previous: '191' }, pmms];
+  const plan = makeDailyEventMarketPlan(hardData, written.items);
   const review = buildDailyEditionReview(written, { items: withMarketCards(written.items, plan, window), reserves, hardData, overflow: plan.overflow, context, window });
   return { written, review, input: JSON.parse(review.user), hardData };
 }
@@ -130,4 +131,54 @@ test('terminal reviewer repairs only the failed card and keeps accepted edits im
   const fixed = repair.validate({ items: [{ id: second, summary_zh: '调查覆盖美国住房市场。' }] });
   assert.equal(fixed.items.find(item => item.id === financing.id).title_zh, accepted.title_zh);
   assert.equal(fixed.items.find(item => item.id === filler[2].id).summary_zh, '调查覆盖美国住房市场。');
+});
+
+test('terminal reviewer withdraws a read-only hard-data edit before correcting an overlong overview', () => {
+  const { review, input } = setup();
+  const hardCard = input.items.find(item => item.kind === 'hard_data');
+  const story = ref(input, financing);
+  assert.equal(hardCard.read_only, true);
+  assert.equal(hardCard.hard_data[0].forecast, '196');
+  assert.equal(hardCard.hard_data[0].previous, '191');
+  assert.equal(input.hard_data.find(row => row.code === 'claims').forecast, '196');
+  assert.match(review.system, /kind:hard_data.*items、operations、order.*item_ids/);
+  assert.throws(() => review.prepare(revise({ operations: [{ type: 'drop', id: hardCard.id }] })), /protected/);
+  const storyOrder = input.items.filter(item => item.kind !== 'hard_data').map(item => item.id);
+  assert.throws(() => review.prepare(revise({ order: [...storyOrder.slice(0, -1), hardCard.id] })), /Final order/);
+  assert.throws(() => review.prepare(revise({ executive_summary: citations(hardCard.id) })), /surviving story IDs/);
+
+  const accepted = { id: story, title_zh: '菲尼克斯仓储园区易主' };
+  const sentence = citations(story).sentences[0];
+  let fullReview = revise({
+    items: [accepted, { id: hardCard.id, summary_en: 'Edited official data.' }],
+    executive_summary: { sentences: Array.from({ length: 6 }, () => sentence) }
+  });
+  const validate = data => {
+    fullReview = data;
+    return review.prepare(data);
+  };
+  let removeHardData;
+  assert.throws(() => validate(fullReview), error => {
+    assert.match(error.message, /kind:hard_data is read-only/);
+    removeHardData = review.repair(fullReview, error, validate);
+    return true;
+  });
+  assert.deepEqual(JSON.parse(removeHardData.user).correction, { field: 'items', ref: hardCard.id, action: 'remove_only' });
+  assert.throws(() => removeHardData.validate({ items: [{ ...accepted, title_zh: '未经审查的新标题' }] }), /must remove/);
+  assert.throws(() => removeHardData.validate({ items: [{ id: hardCard.id, title_zh: '修改硬数据' }] }), /must remove/);
+
+  let fixOverview;
+  assert.throws(() => removeHardData.validate({ items: [] }), error => {
+    assert.match(error.message, /Expected 1 to 4 bilingual sentence pairs, received 6/);
+    fixOverview = review.repair(fullReview, error, validate);
+    return true;
+  });
+  assert.deepEqual(fullReview.items, [accepted]);
+  assert.equal(JSON.parse(fixOverview.user).correction.field, 'executive_summary');
+  assert.match(fixOverview.system, /合并相关内容或精简表述，保留关键事实的出处和限定条件/);
+  assert.throws(() => fixOverview.validate({ executive_summary: { sentences: [] } }), /received 0/);
+  const result = fixOverview.validate({ executive_summary: citations(story) });
+  assert.deepEqual(result.review_response.items, [accepted]);
+  assert.equal(result.items.find(item => item.id === financing.id).title_zh, accepted.title_zh);
+  assert.deepEqual(result.executive_summary.sentences[0].item_ids, [financing.id]);
 });
