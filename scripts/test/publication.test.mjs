@@ -15,7 +15,13 @@ async function commit(cwd, message) {
   await gitCommand(cwd,['add','.']);
   await gitCommand(cwd,['-c','user.name=Offline Fixture','-c','user.email=offline@example.invalid','commit','-m',message]);
 }
-async function setup(t,{kind='daily',at=now,force=false}={}) {
+function assertAnalyticsScript(html) {
+  const scripts = html.match(/<script\b[^>]*\bsrc="\/_vercel\/insights\/script\.js"[^>]*><\/script>/g) || [];
+  assert.equal(scripts.length, 1, 'Newsletter homepage must keep exactly one Vercel Analytics loader');
+  assert.match(scripts[0], /\bdefer\b/, 'Analytics must not block the homepage');
+}
+
+async function setup(t,{kind='daily',at=now,force=false,homepage}={}) {
   const temp = await sandbox(t), seed = path.join(temp,'seed'), remote = path.join(temp,'remote.git'), root = path.join(temp,'producer');
   await fs.mkdir(seed);
   await gitCommand(seed,['init','-b','main']);
@@ -23,7 +29,7 @@ async function setup(t,{kind='daily',at=now,force=false}={}) {
   await fs.writeFile(path.join(seed,'.gitignore'),'.tmp/\nstate/issues/\nstate/collection-cache.json\nstate/source-cache.json\nstate/llm-cache/\nstate/llm-diagnostics/\n');
   await fs.writeFile(path.join(seed,'README.md'),'Original documentation\n');
   await fs.writeFile(path.join(seed,'config/sources.json'),JSON.stringify({sources:[{id:'a',required:true}]}));
-  await fs.writeFile(path.join(seed,'public/index.html'),'<script id="initial-data" type="application/json">{}</script>');
+  await fs.writeFile(path.join(seed,'public/index.html'),homepage ?? '<script id="initial-data" type="application/json">{}</script>');
   await fs.writeFile(path.join(seed,'data/latest.json'),JSON.stringify({date:'2026-10-27',window:{upper:lower}}));
   await commit(seed,'fixture seed');
   await gitCommand(temp,['init','--bare',remote]);
@@ -135,8 +141,10 @@ test('a changed issue on main and the weekend guard prevent any candidate overwr
   await gitCommand(fixture.seed,['fetch','origin','main']);assert.equal((await remoteJson(fixture,'data/latest.json')).edition.revision,2);
 });
 
-test('an existing archive with a stale latest/index/inline is repaired without regenerating or looping commits',async t=>{
-  const fixture=await setup(t);
+test('an existing archive with a stale latest/index/inline is repaired without regenerating or losing analytics',async t=>{
+  const homepage=await fs.readFile(new URL('../../public/index.html',import.meta.url),'utf8');
+  assertAnalyticsScript(homepage);
+  const fixture=await setup(t,{homepage});
   await fs.writeFile(path.join(fixture.seed,'data/2026-10-28.json'),JSON.stringify(fixture.bundle.payload));
   await commit(fixture.seed,'archive present but derived files missing');await gitCommand(fixture.seed,['push','origin','main']);
   const result=await pushCandidate(fixture.bundle,{root:fixture.root,now});assert.equal(result.already_pushed,false);
@@ -144,6 +152,7 @@ test('an existing archive with a stale latest/index/inline is repaired without r
   assert.deepEqual(await remoteJson(fixture,'data/latest.json'),fixture.bundle.payload);
   assert.deepEqual(await remoteJson(fixture,'data/dates.json'),['2026-10-28']);
   const html=await gitCommand(fixture.seed,['show','origin/main:public/index.html']);assert(html.includes('saved-story'));
+  assertAnalyticsScript(html);
   const again=await pushCandidate(fixture.bundle,{root:fixture.root,now});
   assert.equal(again.already_pushed,true);assert.equal(again.commit,result.commit);assert.equal(fixture.client.usage.length,3);
 });
