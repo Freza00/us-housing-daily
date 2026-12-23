@@ -4,7 +4,7 @@ import { dailyView, eventSourceLink, makeDailyEventMarketPlan } from './daily-ca
 const $ = (id) => document.getElementById(id);
 const newsList = $('newsList');
 // Decoration loads independently of edition rendering.
-import('./starfield.mjs?v=2026-12-23-astra').then(({ attachStarfield }) => {
+import('./starfield.mjs?v=2026-12-23-loop').then(({ attachStarfield }) => {
   attachStarfield(document.querySelector('.header-stars'), newsList);
 }).catch(() => {});
 const filterbar = $('filterbar');
@@ -691,6 +691,16 @@ function renderCard(it, i, eventHardData = null, hardData = eventHardData) {
   const date = articleDate(it);
   const title = it.rate_quote || it;
   const market = hardData && [...cardMarketIds(it)].some(id => hardData.has(id));
+  const usdMarket = market && Array.isArray(it.market_ids)
+    && it.market_ids.some(id => ['美元', 'USD'].includes(hardData.get(id)?.unit));
+  // Only format amount tokens on standalone hard-data cards, where the unit is verified.
+  const displayAmount = text => usdMarket && typeof text === 'string'
+    ? text.replace(/(?<![\p{L}\p{N}.,+-])([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s+(美元|USD\b)/gu,
+      (match, amount, unit) => {
+        const formatted = formatUsdAmount(amount);
+        return formatted === null ? match : `${formatted} ${unit}`;
+      })
+    : text;
   const marketLabel = market ? `<span class="card-tag market-label">${currentLang === 'zh' ? '硬数据' : 'Hard data'}</span>` : '';
   // keyword tags
   const sorted = sortTags(it.tags || []).filter(tag => !market || tag !== 'data').slice(0, 6);
@@ -712,15 +722,15 @@ function renderCard(it, i, eventHardData = null, hardData = eventHardData) {
   // 中文卡片保留英文副标题。英文卡片使用原文标题和证据节选。
   let titleBlock;
   if (currentLang === 'zh' && title.title_zh) {
-    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(formatChinese(title.title_zh))}</div>
-      <h2 class="card-title">${escapeHtml(title.title)}</h2>`;
+    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(formatChinese(displayAmount(title.title_zh)))}</div>
+      <h2 class="card-title">${escapeHtml(displayAmount(title.title))}</h2>`;
   } else {
     // en mode 或 zh 模式但无 title_zh → EN 主标
     const headline = localizedText(title.title) || localizedText(it.title_en) || 'Read the original article';
-    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(headline)}</div>`;
+    titleBlock = `<div class="card-title-zh">${numHtml}${escapeHtml(displayAmount(headline))}</div>`;
   }
-  const mainSummary = currentLang === 'zh' ? formatChinese(it.summary_zh || '')
-    : it.market_ids ? localizedText(it.summary_en)
+  const mainSummary = currentLang === 'zh' ? formatChinese(displayAmount(it.summary_zh || ''))
+    : it.market_ids ? displayAmount(localizedText(it.summary_en))
     : englishExcerpt(it, eventHardData && it.daily_event, date.label);
 
   const summary = [mainSummary, localizedText(it.rate_release?.[currentLang])].filter(Boolean).join(currentLang === 'zh' ? '' : ' ');
@@ -1369,10 +1379,10 @@ function renderSourceCoverage(data, details, list) {
     : { ok: 'Checked', warning: 'Needs attention', error: 'Failed', empty_listing: 'No matching items', unreadable: 'Body unavailable', unknown, disabled: 'Disabled' };
   const reasonLabels = zh
     ? { used_alternate: '已用备用', aggregator: '聚合入口', aggregator_fallback: '聚合备用', stale: '长期无新稿', undated_all: '全无有效日期', recent_insufficient: '正文不足', access_limited: '访问受限', discovery_only: '仅发现线索', tls_hostname: 'TLS 主机名校验失败', timeout: '超时', empty_feed: '订阅源为空', no_matching_links: '无匹配链接', waf_challenge: 'WAF 拦截', http_202: 'HTTP 202 非正文响应', pagination_error: '分页拉取异常',
-        pagination_coverage_unverified: '分页覆盖待核实', page_cap_exhausted: '已达分页上限', partial_listing: '列表仅部分可用',
+        pagination_coverage_unverified: '分页覆盖待核实', page_cap_exhausted: '已达分页上限', partial_listing: '列表仅部分可用', article_budget_exhausted: '已达正文抓取上限',
         canary_failed: '首篇探活失败', access_blocked: '连续受阻熔断', fetch_error: '请求失败', article_fetch_error: '部分正文抓取失败' }
     : { used_alternate: 'Fallback used', aggregator: 'Aggregator entry', aggregator_fallback: 'Aggregator fallback', stale: 'Stale', undated_all: 'All items undated', recent_insufficient: 'Insufficient evidence', access_limited: 'Limited access', discovery_only: 'Discovery only', tls_hostname: 'TLS hostname mismatch', timeout: 'Timeout', empty_feed: 'Empty feed', no_matching_links: 'No matching links', waf_challenge: 'WAF challenge', http_202: 'HTTP 202 non-content', pagination_error: 'Pagination error',
-        pagination_coverage_unverified: 'Pagination coverage unverified', page_cap_exhausted: 'Page limit reached', partial_listing: 'Partial listing',
+        pagination_coverage_unverified: 'Pagination coverage unverified', page_cap_exhausted: 'Page limit reached', partial_listing: 'Partial listing', article_budget_exhausted: 'Article fetch limit reached',
         canary_failed: 'Canary fetch failed', access_blocked: 'Access circuit broken', fetch_error: 'Fetch failed', article_fetch_error: 'Some articles could not be fetched' };
   const attention = source => source.effective_status === 'error' || ['error', 'empty_listing', 'unreadable'].includes(source.status) ? 2
     : source.effective_status === 'warning' || source.used_alternate || historicalAlternate(source) || source.undated > 0 && source.undated === source.articles
@@ -1444,14 +1454,23 @@ function safeSourceUrl(raw, eventIssue = true) {
   }
 }
 
-function hasReleaseValue(value) {
-  return Number.isFinite(value) ||
+function formatUsdAmount(value) {
+  const text = String(value).trim();
+  if (!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  const amount = text.replaceAll(',', '');
+  return Number.isFinite(Number(amount))
+    ? new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)
+    : null;
+}
+
+function hasReleaseValue(value, unit) {
+  return Number.isFinite(value) || (['美元', 'USD'].includes(unit) && formatUsdAmount(value) !== null) ||
     (typeof value === 'string' && value.trim() !== '' &&
       (Number.isFinite(Number(value)) || /^[+-]?(?:\d*\.)?\d+\s*–\s*[+-]?(?:\d*\.)?\d+$/.test(value.trim())));
 }
 
 function releaseUnit(unit) {
-  if (currentLang === 'zh') return unit;
+  if (currentLang === 'zh') return unit === 'USD' ? '美元' : unit;
   const units = {
     点: 'pts', 指数点: 'index pts', 百分点: 'pp', 基点: 'bps', 美元: 'USD', 亿美元: '×100M USD',
     户: 'units', 人: 'people', 套: 'units', 千个: 'thousand', 千户: 'thousand units',
@@ -1490,8 +1509,9 @@ function renderReleaseValues(row, labels, pending, discrepancy) {
     const label = document.createElement('dt');
     label.textContent = key === 'actual' && discrepancy ? sourceLabel(row.source, row.source_url) : labels[key];
     const value = document.createElement('dd');
-    const available = (key !== 'actual' || !pending) && hasReleaseValue(row[key]);
-    value.textContent = available ? row[key] : '—';
+    const available = (key !== 'actual' || !pending) && hasReleaseValue(row[key], row.unit);
+    const formatted = available && ['美元', 'USD'].includes(row.unit) ? formatUsdAmount(row[key]) : null;
+    value.textContent = available ? formatted ?? row[key] : '—';
     if (available && row.unit === '%') {
       const unit = document.createElement('span');
       unit.className = 'release-unit';
@@ -1634,7 +1654,7 @@ function renderHardData(data) {
   const eventIssue = isDailyEventIssue(data);
   const overflow = new Set(eventIssue && Array.isArray(data.market_overflow_ids) ? data.market_overflow_ids : []);
   for (const row of releases) {
-    const statusKey = hasReleaseValue(row.actual) ? 'released' : row.status === 'published' ? 'published' : 'pending';
+    const statusKey = hasReleaseValue(row.actual, row.unit) ? 'released' : row.status === 'published' ? 'published' : 'pending';
     const discrepancy = statusKey === 'released' && overflow.has(row.id)
       ? officialReleaseDiscrepancy(row, data.items || []) : null;
     rows.append(renderReleaseRow(row, statusKey, eventIssue, discrepancy));

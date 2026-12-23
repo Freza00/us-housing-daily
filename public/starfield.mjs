@@ -5,6 +5,7 @@
 // sparkle_field.rs and sparkle.rs. Apache-2.0 terms: https://www.apache.org/licenses/LICENSE-2.0
 // Changes: ported the field and clock to JavaScript. Canvas dots replace Braille glyphs,
 // empty padding bands protect page content, and browser visibility/hover gates redraws.
+// The site loops the original 15-second effect only in the page header.
 // https://github.com/openai/codex/tree/rust-v0.179.0/codex-rs/tui/src/bottom_pane/chat_composer
 
 export const FRAME_TICK_MS = 150;
@@ -41,6 +42,12 @@ export function starBrightness(star, elapsedMs) {
   return brightness >= .04 ? brightness : 0;
 }
 
+export function headerFrameElapsed(age) {
+  const elapsed = age % END_MS;
+  // Paint a clear frame at the seam before the next swell of the field.
+  return age >= END_MS && elapsed < FRAME_TICK_MS ? END_MS : elapsed;
+}
+
 function starsInPadding(width, height, isCard) {
   const positions = [];
   const rows = isCard ? 4 : 2;
@@ -59,7 +66,7 @@ function starsInPadding(width, height, isCard) {
   return positions;
 }
 
-function runField(canvas, host, isCard) {
+function runField(canvas, host, isCard, motion) {
   const context = canvas.getContext('2d');
   if (!context) {
     canvas.remove();
@@ -81,6 +88,7 @@ function runField(canvas, host, isCard) {
     clearTimeout(timer);
     observer.disconnect();
     document.removeEventListener('visibilitychange', update);
+    motion?.removeEventListener('change', updateMotion);
     canvas.remove();
   }
 
@@ -112,18 +120,30 @@ function runField(canvas, host, isCard) {
 
   function update() {
     clearTimeout(timer);
-    if (finished || !visible || document.hidden) return;
+    if (finished || !visible || document.hidden || motion?.matches) return;
     const now = performance.now();
     startedAt ??= now;
-    const elapsed = now - startedAt;
-    if (elapsed >= END_MS || !host.isConnected) {
+    const age = now - startedAt;
+    if ((isCard && age >= END_MS) || !host.isConnected) {
       finish();
       return;
     }
-    draw(elapsed);
+    const elapsed = isCard ? age : age % END_MS;
+    draw(isCard ? elapsed : headerFrameElapsed(age));
     timer = setTimeout(update, Math.min(FRAME_TICK_MS, END_MS - elapsed));
   }
 
+  function updateMotion() {
+    // Keep the canvas available for preference changes, but start a fresh cycle when re-enabled.
+    canvas.hidden = motion.matches;
+    startedAt = undefined;
+    update();
+  }
+
+  if (motion) {
+    canvas.hidden = motion.matches;
+    motion.addEventListener('change', updateMotion);
+  }
   document.addEventListener('visibilitychange', update);
   observer.observe(host);
   return finish;
@@ -135,9 +155,8 @@ export function attachStarfield(headerCanvas, newsList) {
   const listeners = new AbortController();
   const { signal } = listeners;
   const desktopHover = matchMedia('(hover: hover) and (pointer: fine)');
-  // The header gets one opportunity per page load.
-  const stopHeader = headerCanvas && !motion.matches
-    ? runField(headerCanvas, headerCanvas.parentElement, false)
+  const stopHeader = headerCanvas
+    ? runField(headerCanvas, headerCanvas.parentElement, false, motion)
     : null;
   let activeCard;
   let stopCard;
@@ -178,10 +197,7 @@ export function attachStarfield(headerCanvas, newsList) {
   cardObserver.observe(newsList, { childList: true });
 
   motion.addEventListener('change', () => {
-    if (motion.matches) {
-      stopHeader?.();
-      leaveCard();
-    }
+    if (motion.matches) leaveCard();
   }, { signal });
   desktopHover.addEventListener('change', () => {
     if (!desktopHover.matches) leaveCard();

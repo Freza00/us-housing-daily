@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { END_MS, FADE_START_MS, FRAME_TICK_MS, starAt, starBrightness } from '../../public/starfield.mjs';
+import { END_MS, FADE_START_MS, FRAME_TICK_MS, headerFrameElapsed, starAt, starBrightness } from '../../public/starfield.mjs';
 
 test('Astra reference coordinates preserve the selected cells, offsets and phases through u64 wrapping', () => {
   assert.deepEqual(starAt(0, 0), { offsetX: -2, offsetY: -2.1, period: 4, phaseOffset: 0 });
@@ -28,4 +28,17 @@ test('Astra pulses at the reference cadence then freezes its phase for the last 
   near(14950, 0);
   near(15000, 0);
   near(20000, 0);
+});
+
+test('the header repeats the same field after a clear seam at every 15-second boundary', () => {
+  const star = starAt(0, 0);
+  for (const start of [0, END_MS, 2 * END_MS]) {
+    assert.equal(headerFrameElapsed(start + FADE_START_MS), FADE_START_MS);
+    assert.equal(starBrightness(star, headerFrameElapsed(start + 14_500)), .275);
+    assert.equal(starBrightness(star, headerFrameElapsed(start + 2000)), .55);
+  }
+  for (const boundary of [END_MS, 2 * END_MS]) {
+    assert.equal(starBrightness(star, headerFrameElapsed(boundary)), 0);
+    assert.equal(headerFrameElapsed(boundary + FRAME_TICK_MS), FRAME_TICK_MS);
+  }
 });

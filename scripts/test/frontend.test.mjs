@@ -217,3 +217,51 @@ test('daily coverage ignores incomplete or contradictory stage counts and preser
   assert.equal(ids.coverageNote.textContent, '本期刊出 19／20 条，部分稿件暂缓刊出。');
  }
 });
+
+test('December 23 hard-data cards and release details round only dollar amounts for readers', async () => {
+ const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
+ const issue = JSON.parse(await fs.readFile(new URL('../../data/2026-12-23.json', import.meta.url), 'utf8'));
+ const [sentiment, zillow] = issue.items.slice(3, 5);
+ const rows = new Map(issue.hard_data.map(row => [row.id, row]));
+ const dollar = rows.get(zillow.market_ids[0]);
+ const { ctx } = readerHarness(app, { renderStars: () => '****', IMPACT_CLS: {} });
+ const encode = app.slice(app.indexOf('function escapeHtml('), app.indexOf('// ========== 渲染：tag chip'));
+ vm.runInContext(encode + app.slice(app.indexOf('const TAG_DEFINITIONS'), app.indexOf('function renderItems(')), ctx);
+ vm.runInContext(app.slice(app.indexOf('function articleDate('), app.indexOf('function periodWindowText(')), ctx);
+ for (const [lang, currency, name] of [
+  ['zh', '美元', '11 月 Zillow 住房价值指数'],
+  ['en', 'USD', 'November Zillow Home Value Index'],
+ ]) {
+  ctx.currentLang = lang;
+  const card = ctx.renderCard(zillow, 5, rows);
+  assert.ok(card.includes(`${name} 360,918.02 ${currency}`));
+  assert.ok(card.includes(`361,343.56 ${currency}`));
+  assert.ok(card.includes('href="https://fred.stlouisfed.org/series/USAUCSFRCONDOSMSAMID"'));
+  assert.doesNotMatch(card, /360918\.0157459452|361343\.5580726196/);
+  const sentimentCard = ctx.renderCard(sentiment, 4, rows);
+  for (const percentage of ['3.5%', '3.7%', '3.2%']) assert.ok(sentimentCard.includes(percentage));
+  assert.doesNotMatch(sentimentCard, /3\.50%|3\.20%/);
+  const ordinary = { ...zillow, market_ids: undefined, event_market_ids: zillow.market_ids, evidence_quote: zillow.title };
+  assert.match(ctx.renderCard(ordinary, 1, rows), /360918\.0157459452/);
+  const detail = ctx.renderReleaseRow(dollar, 'released', true);
+  assert.match(detail.textContent, /360,918\.02.*361,343\.56/);
+  assert.ok(detail.textContent.includes(currency));
+ }
+ assert.equal(dollar.actual, '360918.0157459452');
+ assert.equal(ctx.formatUsdAmount('12,500.005'), '12,500.01');
+ assert.equal(ctx.formatUsdAmount(0), '0.00');
+ assert.equal(ctx.formatUsdAmount('1e3'), null);
+});
+
+test('source coverage translates the article fetch limit in both languages', async () => {
+ const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
+ const { ctx, ids } = readerHarness(app);
+ const data = { _diagnostics: { source_health: [{ id: 'source', status: 'warning', primary_error: null,
+  health_reasons: ['article_budget_exhausted'] }] } };
+ for (const [lang, label] of [['zh', '已达正文抓取上限'], ['en', 'Article fetch limit reached']]) {
+  ctx.currentLang = lang;
+  ctx.renderCoverage(data);
+  assert.ok(ids.researchStatus.textContent.includes(label));
+  assert.doesNotMatch(ids.researchStatus.textContent, /article_budget_exhausted/);
+ }
+});

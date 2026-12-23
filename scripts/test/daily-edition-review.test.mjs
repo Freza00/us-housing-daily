@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { applyDailyReportFacts, DAILY_FACT_POLICY, filterDailyReportCandidates } from '../lib/daily-report-facts.mjs';
 import { buildDailyEditionReview } from '../lib/edition-review.mjs';
 import { assembleDailyEdition } from '../lib/daily-edition.mjs';
 import { groupDailyEvents } from '../lib/daily-events.mjs';
@@ -225,4 +226,55 @@ test('writer rejects an already represented event and counts each replacement ag
   const approved = assembleDailyEdition(primary, [...primary, ...reserves], [...primary.slice(0, 2), ...reserves], null,
     { sourceCap: 1, dailyEventPolicy: DAILY_EVENT_POLICY, windowUpper: window.upper });
   assert.deepEqual(approved.items.map(item => item.id), [rate.id, financing.id, firstEligible.id, backup.id]);
+});
+
+test('terminal reviewer accepts both live Colliers restatements and restores the same validated overview', () => {
+  const { written } = setup();
+  const evidence = 'U.S. retail sales rose 6.4% year over year in November despite a 1.5% decline in foot traffic.';
+  const storeContext = 'Electronics sales jumped 9.3% despite a 4.5% decline in store visits, supported by replacement demand and new gaming releases.';
+  const retail = article('colliers-retail', 'Colliers Research', 'U.S. Retail Monthly Foot Traffic & Sales Analysis | November 2026',
+    evidence + ' ' + storeContext, { late_discovery: true, is_research: true, link: 'https://colliers.com/en/research/us-retail-november-2026' });
+  const prepared = filterDailyReportCandidates([retail], []).items;
+  const option = prepared[0].daily_report_facts.choices.find(row => row.text === evidence);
+  const claim_zh = 'Colliers Research 报告显示，2026 年 11 月美国零售额同比增长 6.4%，同期门店客流量下降 1.5%。';
+  const [{ daily_fact }] = applyDailyReportFacts(prepared, [{ id: retail.id, keep: true, importance: 4,
+    new_fact_evidence_id: option.id, new_fact_zh: claim_zh }], []).decisions;
+  const newContext = { ...context, dailyFactPolicy: DAILY_FACT_POLICY };
+  const story = { ...retail, daily_fact, importance: 4, section: 'cre' };
+  const equivalent = '据 Colliers Research，2026 年 11 月美国零售额同比增长 6.4%，同期门店客流量下降 1.5%。';
+  const text_en = 'Colliers Research reports that U.S. retail sales rose 6.4% year over year in November 2026, while store foot traffic fell 1.5%.';
+  const card = prepareWritingCard({ id: retail.id, title_zh: '美国零售市场动态', summary_zh: claim_zh, impact: 'neutral' }, story, newContext);
+  const review = buildDailyEditionReview({ ...written, items: [...written.items, card] }, { context: newContext });
+  const item = JSON.parse(review.user).items.find(row => row.title === retail.title);
+  assert.equal(item.new_fact.claim_zh, claim_zh);
+  assert.equal(item.new_fact.claim_en, daily_fact.claim_en);
+  assert.match(review.system, /照抄对应卡片的 new_fact\.claim_zh 和 new_fact\.claim_en/);
+  const answer = (text, english) => revise({ executive_summary: { sentences: [{ text, text_en: english, item_ids: [item.id] }] } });
+  for (const text of [equivalent, claim_zh]) {
+    const result = review.prepare(answer(text, text_en));
+    assert.equal(result.executive_summary.sentences[0].text_en, text_en);
+    assert.deepEqual(review.restore(JSON.parse(JSON.stringify(result))).executive_summary, result.executive_summary);
+  }
+  const equivalentCard = review.prepare(revise({ items: [{ id: item.id, summary_zh: equivalent }] }));
+  assert.equal(equivalentCard.items.find(row => row.id === retail.id).summary_zh, equivalent);
+
+  for (const english of [
+    text_en.replace('store foot traffic', 'clothing store foot traffic'),
+    text_en.replace('Colliers Research', 'Other Research'),
+    text_en.replace('fell 1.5%', 'rose 1.5%'),
+    text_en.replace('year over year', 'month over month'),
+    text_en.replace('rose 6.4%', 'will rise 6.4%'),
+    text_en.replace('6.4%', '6.6%'),
+    text_en.replace('1.5%.', '1.5%, proving demand was weak.')
+  ]) assert.throws(() => review.prepare(answer(equivalent, english)), /Edition summary failed validation/);
+
+  const bad = answer(equivalent, text_en.replace('foot traffic', 'clothing foot traffic'));
+  let repair;
+  assert.throws(() => review.prepare(bad), error => {
+    repair = review.repair(bad, error, review.prepare);
+    assert.equal(JSON.parse(repair.user).items.find(row => row.id === item.id).new_fact.claim_en, daily_fact.claim_en);
+    assert.match(repair.system, /照抄对应卡片的 new_fact\.claim_zh 和 new_fact\.claim_en/);
+    return true;
+  });
+  assert.equal(repair.validate({ executive_summary: answer(equivalent, text_en).executive_summary }).status, 'revise');
 });

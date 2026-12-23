@@ -183,6 +183,8 @@ test('retail sales and store visits bind separately to their period, comparison 
     new_fact_evidence_id: example.id, new_fact_zh: example.claim_zh_example }), []);
   const bilingual = { item_ids: [item.id], text: claim, text_en: selected.daily_fact.claim_en };
   assert.doesNotThrow(() => validateWritingMetadata({ executive_summary: { sentences: [bilingual] } }, [selected], 'daily', options));
+  assert.throws(() => assertFreshSummaryLead({ sentences: [{ ...bilingual, text_en: bilingual.text_en.replace('foot traffic', 'store foot traffic') }] },
+    [selected]), /evidenced new fact in both languages/);
   assert.throws(() => assertDailyFactPolicy({ items: [{ ...selected, summary_zh: claim.replace('6.4%', '64%') }] }), /evidenced new fact/);
   assert.throws(() => validateWritingMetadata({ executive_summary: { sentences: [{ ...bilingual,
     text_en: bilingual.text_en.replace('6.4%', '64%') }] } }, [selected], 'daily', options), /evidenced new fact in both languages/);

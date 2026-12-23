@@ -538,7 +538,11 @@ function generalEvidence(text, item) {
     const period = reportPeriods(text, item)[0]?.period;
     const us = (US_SCOPE_RE.test(text) || (US_SCOPE_RE.test(item.title) && /\bretail\b/i.test(item.title)))
       && !contradictsUsScope({ title: item.title, evidence: text });
-    return period && us ? { type: 'retail_change', ...issuer, period, scope: 'national', measures: retail } : null;
+    if (!period || !us) return null;
+    const storeTraffic = /\bstore (?:foot )?traffic\b/i.test(text)
+      || (/\bretail\b/i.test(item.title) && /\bfoot traffic\b/i.test(item.title)
+        && editorFactEvidenceReferences(item).some(row => /\bstore (?:(?:foot )?traffic|visits)\b/i.test(row.text)));
+    return { type: 'retail_change', ...issuer, period, scope: 'national', measures: retail, store_traffic: storeTraffic };
   }
   const concepts = substantiveConcepts(text);
   if (!concepts.length) return null;
@@ -553,9 +557,10 @@ function qualifiedStatement(text, evidence) {
   // This is a translation of the publisher label, not a substitute publisher.
   const names = [evidence.source.replace(/\s+/g, ''), evidence.source.split(/\s+/)[0]];
   if (/^Colliers(?:\s|$)/i.test(evidence.source)) names.push('高力国际');
-  const prefix = normalized.slice(0, split).replace(/^(?:根据|据)/u, '');
-  const attributed = expression => names.some(name => prefix.toLowerCase().startsWith(name.toLowerCase())
-    && expression.test(prefix.slice(name.length)));
+  const intro = normalized.slice(0, split), cites = /^(?:根据|据)/u.test(intro);
+  const prefix = intro.replace(/^(?:根据|据)/u, '');
+  const attributed = (expression, allowBare = false) => names.some(name => prefix.toLowerCase().startsWith(name.toLowerCase())
+    && (expression.test(prefix.slice(name.length)) || (allowBare && cites && prefix.length === name.length)));
   const claim = normalized.slice(split + 1);
   if (evidence.type === 'cohort_outlook') {
     const match = claim.match(cohortClaim);
@@ -565,7 +570,7 @@ function qualifiedStatement(text, evidence) {
         || termMatches(direction, change)[0]?.key !== evidence.direction) return [];
     return [{ ...evidence }];
   }
-  if (!attributed(reportIntro)) return [];
+  if (!attributed(reportIntro, true)) return [];
   const readings = claim.split(',').map(part => part.replace(retailDate, '').replace(/^(?:美国|全美)/u, '').match(retailReading));
   if (readings.some(reading => !reading)) return [];
   const measures = readings.map(([, label, basis, direction, value]) => ({
@@ -712,8 +717,14 @@ function citesBoundSubject(text, binding, language, alone = false) {
   return subject && values.length > 0 && (alone || values.some(row => binding.claim_facts.some(fact => fact.value === row.value)));
 }
 
-const statementIdentity = text => String(text || '').normalize('NFKC').toLowerCase()
-  .replace(/(?<![\d.])\s+|\s+(?![\d.])/gu, '').replace(/[。.!?]+$/u, '');
+function statementIdentity(text, evidence, language = 'zh') {
+  let statement = String(text || '').normalize('NFKC').toLowerCase().trim();
+  if (evidence?.type === 'retail_change') {
+    if (language === 'en' && evidence.store_traffic) statement = statement.replace(/(\b(?:u\.s\.|while|and)\s+)store\s+(?=foot\s+traffic\b)/g, '$1');
+    if (language === 'zh') statement = statement.replace(/^(?:根据|据)([^,]+),/u, '$1报告显示,');
+  }
+  return statement.replace(/(?<![\d.])\s+|\s+(?![\d.])/gu, '').replace(/[。.!?]+$/u, '');
+}
 
 function assertQualifiedSummary(summary, items) {
   const qualified = items.filter(item => item.daily_fact?.claim_facts?.length);
@@ -731,7 +742,8 @@ function assertQualifiedSummary(summary, items) {
       if (!original || !zhFacts.length || !enMatches.length
           || zhMatches.some(text => !matchesQualifiedClaim(text, binding.evidence, item, original))
           || zhFacts.some(fact => !binding.claim_facts.some(bound => sameFact(bound, fact)))
-          || enMatches.some(text => statementIdentity(text) !== statementIdentity(qualifiedTemplate(original, 'en', zhFacts)))) {
+          || enMatches.some(text => statementIdentity(text, original, 'en')
+            !== statementIdentity(qualifiedTemplate(original, 'en', zhFacts), original, 'en'))) {
         throw new LlmError('Executive summary must preserve the evidenced new fact in both languages: ' + item.id);
       }
     }
@@ -748,10 +760,11 @@ export function assertRenderedDailyFact(item, rendered = item) {
   const phrase = claimText(claim);
   const sourceFact = fact && option?.atoms.find(row => sameFact(row, fact) && row.revised_period === fact.revised_period);
   const special = claimType === 'cohort_outlook' || claimType === 'retail_change';
-  const written = !!fact || !claim || (special
-    ? [headline, ...String(rendered.summary_zh || '').split(/[。！？!?]/u)].some(text => statementIdentity(text) === statementIdentity(claim))
-    : core.some(text => claimText(text).includes(phrase) && (!claimType || !unsupportedClaim.test(text))));
   const qualified = option && claimType && generalEvidence(evidence, item);
+  const sameStatement = text => statementIdentity(text, qualified) === statementIdentity(claim, qualified);
+  const written = !!fact || !claim || (special
+    ? [headline, ...String(rendered.summary_zh || '').split(/[。！？!?]/u)].some(sameStatement)
+    : core.some(text => claimText(text).includes(phrase) && (!claimType || !unsupportedClaim.test(text))));
   const sourceFacts = special && claim ? qualifiedFacts(qualified, claim) : [];
   const supported = fact ? sourceFact && core.some(text => mentionsFact(text, sourceFact, item.published_at) && (!sourceFact.revised || revision.test(text)))
     : option && claim && (claimType ? matchesQualifiedClaim(claim, evidence, item, qualified)
@@ -759,9 +772,9 @@ export function assertRenderedDailyFact(item, rendered = item) {
         && sourceFacts.every(original => boundFacts.some(saved => sameFact(original, saved)))))
       : matchesGeneralClaim(claim, evidence));
   const hasOld = text => binding.covered?.some(prior => mentionsFact(text, prior, item.published_at, 'zh', { looseBasis: true }));
-  const hasNew = text => fact ? mentionsFact(text, fact, item.published_at) : claimText(text).includes(phrase);
+  const hasNew = text => fact ? mentionsFact(text, fact, item.published_at) : special ? sameStatement(text) : claimText(text).includes(phrase);
   const badHeadline = special && boundFacts?.length && citesBoundSubject(headline, binding, 'zh', true)
-    && statementIdentity(headline) !== statementIdentity(claim);
+    && !sameStatement(headline);
   if (!written || !supported || badHeadline || (hasOld(headline) && !hasNew(headline))) {
     throw new LlmError('Card must present its evidenced new fact in the headline or summary: ' + item.id);
   }

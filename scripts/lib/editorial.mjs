@@ -2,7 +2,7 @@ import { dedupe, scoreItem, classify, SECTIONS, detectCreSubcategory, itemId, he
 import { LlmError } from './llm-client.mjs';
 import { policyEventKeys } from './event-groups.mjs';
 import { canMergeDailyEventItems } from './daily-events.mjs';
-import { EDITORIAL_PROTOCOL, PRIMARY_EVENTS, MARKET_ROLES, geographyEvidenceMatches, editorEvidenceBody, editorEvidenceReferences, editorialEvidenceProblems, bindEditorialEvidence, assertEditorialEvidence, stripComparativeClauses, contradictsUsScope, hasPositiveUsRateSubject } from './editor-evidence.mjs';
+import { EDITORIAL_PROTOCOL, FOREIGN_SCOPE_RE, PRIMARY_EVENTS, MARKET_ROLES, geographyEvidenceMatches, editorEvidenceBody, editorEvidenceReferences, editorialEvidenceProblems, bindEditorialEvidence, assertEditorialEvidence, stripComparativeClauses, contradictsUsScope, hasPositiveUsRateSubject } from './editor-evidence.mjs';
 import { buildDefaultOutlook, releaseCalendarPrompt, releaseCalendarEvidence, referenceDateForItems, outlookAllowedDates, outlookDateMentions } from './release-calendar.mjs';
 import { hasPublicationEvidence } from './sources.mjs';
 import { DAILY_EVENT_POLICY } from '../../public/daily-cards.mjs';
@@ -121,6 +121,44 @@ export function isStandaloneRateQuote(item) {
   if (item.section !== 'national' || !isMortgageRateStory(item)) return false;
   // A data release on applications, sales or lending can contain a rate in the headline.
   return !/\b(?:applications?|originations?|delinquenc(?:y|ies)|defaults?|home sales|affordability|legislation|regulations?|lending standards)\b/i.test(item.title);
+}
+
+const QUOTED_RATE_LEVEL_RE = new RegExp(
+  String.raw`\b${RATE_NP_SRC}${RATE_MOD_SRC}\s+(?:averag(?:e[sd]?|ing)\s+|(?:is|are|was|were|stood|held|remained)\s+(?:at\s+)?|(?:rose|fell|increased|declined|climbed|eased|dipped|moved)\s+to\s+|(?:is|are|was|were)\s+(?:up|down)\s+\d+(?:\.\d+)?\s+(?:bps\b|basis\s+points?\b)(?:\s+(?:this|last|during\s+the)\s+week)?\s+to\s+)\d+(?:\.\d+)?\s*(?:%|percent\b)(?!\s+of\b)`,
+  'i'
+);
+const RATE_HEADLINE_BREAK_RE = /(?:\s*[;:]\s*|\s+[—–-]\s+)(?:(?:but|while|whereas|yet|even as)\s+)?|,?\s+(?:but|while|whereas|yet|even as)\s+/i;
+const INDEPENDENT_HOUSING_SUBJECT_RE = /^(?:the\s+)?(?:\b(?:mortgage|purchase|refinance)\s+)?(?:applications?|originations?|(?:u\.s\.\s+)?home\s+(?:prices?|sales|values?)|housing\s+starts|fed(?:eral reserve)?|congress|(?:housing|mortgage)\s+(?:polic(?:y|ies)|rules?))\s+(?:(?:have|has|newly|also)\s+)?/i;
+const OBSERVED_POLICY_ACTION_RE = /^(?:grew|shrank|increased|cut|raised|approved|passed|released|announced|adopted|changed|issued)\b|^set\s+(?!to\b)/i;
+
+function hasIndependentHousingObservation(headline) {
+  const subject = INDEPENDENT_HOUSING_SUBJECT_RE.exec(headline);
+  if (!subject) return false;
+  const predicate = headline.slice(subject[0].length);
+  return RATE_OBSERVATION_HEADLINE.test(predicate.match(/^\w+/)?.[0] || '')
+    || OBSERVED_POLICY_ACTION_RE.test(predicate);
+}
+
+function isMixedCurrentRateQuote(item, lower, upper) {
+  if (item.section !== 'national' || !Number.isFinite(lower) || item.published_at < lower
+    || !isFreshLeadRate(item, upper) || !isSpeculativeRateHeadline(item)
+    || item.daily_event?.release || !hasPublicationEvidence(item)) return false;
+  const split = RATE_HEADLINE_BREAK_RE.exec(item.title);
+  if (!split || hasIndependentHousingObservation(item.title.slice(split.index + split[0].length))) return false;
+  const first = item.title.slice(0, split.index);
+  if (!isStandaloneRateQuote({ ...item, title: first })) return false;
+  const year = new Date(item.published_at).getUTCFullYear();
+  const protocol = item.editorial_protocol || EDITORIAL_PROTOCOL;
+  const refs = editorEvidenceReferences(item, protocol);
+  const marketEvidence = item.market_scope === 'us' && refs.find(row => row.id !== 'title' && row.id === item.market_evidence_id)?.text;
+  const confirmedUsMarket = hasPositiveUsRateSubject({ title: first, evidence: marketEvidence })
+    && !FOREIGN_SCOPE_RE.test(editorEvidenceBody(item, protocol));
+  return refs.some(row => row.id !== 'title' && observedRateClauses(row.text, true).some(clause =>
+    QUOTED_RATE_LEVEL_RE.test(clause) && !contradictsUsScope({ title: first, evidence: clause })
+    && !NON_US_RATE_PLACE_RE.test(clause) && (confirmedUsMarket || hasPositiveUsRateSubject({ evidence: clause }))
+    && !/\b(?:last|prior|previous)\s+year\b/i.test(clause)
+    && ![...clause.matchAll(/\b(20\d{2})\b/g)].some(match => Number(match[1]) < year)
+  ));
 }
 
 export function isQualifiedLeadRateStory(item, { upper = null, requireBody = true } = {}) {
@@ -590,6 +628,12 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
       }
     }
     for (let i = pool.length - 1; i >= 0; i--) {
+      // Mixed headlines with current quotes cannot use ordinary news or reserve slots.
+      if (singleRate && dailyEventPolicy === DAILY_EVENT_POLICY && picked.length
+        && isMixedCurrentRateQuote(pool[i], windowLower, windowUpper)) {
+        exclusions.push({ id: pool.splice(i, 1)[0].id, reason: 'duplicate_rate_quote' });
+        continue;
+      }
       // A second nationwide quote is insurance for the lead, never a second news slot.
       if (pool[i].rate_reserve_only || (singleRate && isStandaloneRateQuote(pool[i]))) {
         const reserve = pool.splice(i, 1)[0];
@@ -765,7 +809,7 @@ export const dailyWritingSystem = writingInstructions('，只用本条标题和 
 export const dailyEventWritingSystem = dailyWritingSystem
   + '\n本期按事件写稿。若条目含 sources，来源 "1" 使用该条顶层 evidence，其余来源各有冻结原文；综合时，同篇保留不同口径和确有信息增量的分项，明确原始发布机构、独有观点／数字的出处，禁止把不同来源的样本或口径混成一种。卡片新增 source_refs，填实际用于标题、摘要的本条 sources 短编号数组，例如 ["1","2"]，至少保留主源 "1"；单源卡可省略该字段。只使用填入的来源编号所对应的证据。先写来源再写可核实数字，不跨卡取数，不发明来源名、引文、链接或计算值。速读每个有数字的断句都应能在所引用卡的一条实际使用来源中核实；不同出处的事实应加标点分开。';
 
-const newFactWritingRule = '\n如有 new_fact，标题或摘要须实际陈述该新增事实，宜在标题或开头呈现。保留主体、统计期、指标、数值与单位；给出修订时须说清修订与结果。零售变化或人口队列前瞻按 new_fact 的中文原句作为一整句呈现，不在同句另加推论；标题可用不重复具体读数和预测的短标题。速读如引用这两类事实，中文保留已验证短句，英文可照抄 new_fact.claim_en，须注明签发机构和同期口径；人口前瞻用 projects that the number of people reaching age X will start a long decline after YYYY 的明确未来语气，不推断公寓需求。已刊数据可作背景。中英速读都以当天新事实开篇，旧数据或归档房贷报价不能独自领衔。';
+const newFactWritingRule = '\n如有 new_fact，标题或摘要须实际陈述该新增事实，宜在标题或开头呈现。保留主体、统计期、指标、数值与单位；给出修订时须说清修订与结果。零售变化或人口队列前瞻可直接照抄 new_fact.claim_zh，作为一整句呈现，不在同句另加推论；标题可用不重复具体读数和预测的短标题。速读如引用这两类事实，中文保留已验证短句，英文可照抄 new_fact.claim_en，须注明签发机构和同期口径；人口前瞻用 projects that the number of people reaching age X will start a long decline after YYYY 的明确未来语气，不推断公寓需求。已刊数据可作背景。中英速读都以当天新事实开篇，旧数据或归档房贷报价不能独自领衔。';
 const writingEvidenceWindow = it => String(it.description || '').slice(0, 1800);
 const writingSource = (it, fixedEvidence) => it.title + ' ' + (fixedEvidence ? writingEvidenceWindow(it) : it.description);
 const dailyFactMonths = item => [item.daily_fact?.fact?.period, item.daily_fact?.fact?.revised_period]

@@ -3,8 +3,9 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DAILY_CARD_POLICY, DAILY_EVENT_POLICY, makeMarketPlan, dailyView, mndQuote, withMarketCards } from '../../public/daily-cards.mjs';
-import { isQualifiedLeadRateStory, selectItems, writingPrompt, validateWritingMetadata } from '../lib/editorial.mjs';
+import { isQualifiedLeadRateStory, isStandaloneRateQuote, selectItems, writingPrompt, validateWritingMetadata } from '../lib/editorial.mjs';
 import { assembleDailyEdition } from '../lib/daily-edition.mjs';
+import { EDITORIAL_PROTOCOL } from '../lib/editor-evidence.mjs';
 import { runPipeline } from '../lib/pipeline.mjs';
 import { validateIssue } from '../lib/issue-contract.mjs';
 import { marketOutlook } from '../lib/market-calendar.mjs';
@@ -248,4 +249,55 @@ test('a capped publisher cannot flood a sparse writer pool when its primary stor
   assert.equal(selected.primary_count, 3);
   assert.deepEqual(selected.items.map(item => item.id), items.slice(0, 3).map(item => item.id));
   assert.equal(selected.exclusions.filter(row => row.reason === 'source_limit').length, 27);
+});
+
+test('a current quote with a trailing forecast cannot enter modern daily primary or reserve slots', () => {
+  const upper = Date.parse('2026-12-22T21:00:00Z'), lower = upper - 86400000;
+  const lead = {
+    ...mnd, published_at: lower + 3600000, title: 'Mortgage Rates Roughly Unchanged',
+    description: 'The average top tier 30yr fixed rate was effectively unchanged, although our index technically increased 0.01% (the minimum daily increment). The market had a calmer day in the holiday week.'
+  };
+  const blend = {
+    ...sample('mixed-rate', lower + 7200000), section: 'national',
+    title: 'Mortgage rates barely moved this week, but AI inflation risk could weaken housing in 2027',
+    description: 'At the Mortgage Rates Center on Tuesday, rates for 30-year conforming loans averaged 7.47%. Mortgage rates were relatively calm in the U.S. market but could change next year.'
+  };
+  const independent = [
+    { ...sample('applications', lower + 10), title: 'Mortgage applications fell even as rates stayed steady, but volumes could rebound in 2027' },
+    { ...sample('prices', lower + 10), title: 'Mortgage rates barely moved, but home prices rose and could climb further in 2027' },
+    { ...sample('policy', lower + 10), title: 'Mortgage rates eased, but the Fed cut its target and could do so again in 2027' },
+    { ...sample('forecast', lower + 10), title: 'Mortgage rates could fall, but AI spending may push inflation higher in 2027' }
+  ].map(row => ({ ...row, description: blend.description }));
+  independent.push(
+    ...['hit a record', 'reached a record', 'set a record'].map((event, index) => ({
+      ...blend, id: 'home-price-record-' + index,
+      title: 'Mortgage rates barely moved this week, but home prices ' + event + ' and could climb again in 2027',
+      description: blend.description + ' The S&P CoreLogic Case-Shiller index of U.S. home prices reached a new high in October.'
+    })),
+    { ...blend, id: 'no-level', description: 'U.S. mortgage rates were relatively calm. Treasury yields rose to 4.20%, and mortgage applications increased 3% from last week according to the survey.' },
+    { ...blend, id: 'only-past-rate', description: 'U.S. mortgage rates averaged 4.9% in 2024. Economists say current rates could stay flat through the holiday week before the next policy release.' },
+    { ...blend, id: 'foreign-rate', description: 'Canadian mortgage rates averaged 4.9% on Tuesday. Mortgage rates were relatively calm in the U.S. market but could change next year.' },
+    { ...blend, id: 'unverified-scope', description: 'At the Mortgage Rates Center on Tuesday, rates for 30-year conforming loans averaged 7.47%. Homebuyers are considering any long-term market risks.' }
+  );
+  const choose = (items, policy = DAILY_EVENT_POLICY, primary = 20) => {
+    const decisions = items.map(item => ({ id: item.id, keep: true, importance: item === blend ? 5 : 3,
+      section: 'national', tags: ['housing'], market_scope: 'us', editorial_protocol: EDITORIAL_PROTOCOL, market_evidence_id: 'body-2' }));
+    return selectItems(items, decisions, {
+      limit: 26, spareTarget: primary, pinMortgageRate: true, singleRate: true, windowLower: lower, windowUpper: upper, dailyEventPolicy: policy
+    });
+  };
+  assert(!isStandaloneRateQuote(blend));
+  assert(!isQualifiedLeadRateStory(blend, { upper }));
+  assert(choose([lead, blend], null).items.some(item => item.id === blend.id));
+  assert(choose([blend]).items.some(item => item.id === blend.id));
+  for (const separator of [':', ' —', ' –', ' -']) {
+    const punctuation = { ...blend, title: blend.title.replace(', but', separator) };
+    assert.deepEqual(choose([lead, punctuation]).exclusions, [{ id: blend.id, reason: 'duplicate_rate_quote' }], separator);
+  }
+  const selected = choose([lead, blend, ...independent], DAILY_EVENT_POLICY, 3);
+  assert.equal(selected.items[0].id, lead.id);
+  assert.equal(selected.primary_count, 3);
+  assert(selected.exclusions.some(row => row.id === blend.id && row.reason === 'duplicate_rate_quote'));
+  assert.deepEqual(new Set(selected.items.slice(1).map(item => item.id)), new Set(independent.map(item => item.id)));
+  assert(!selected.items.some(item => item.rate_reserve_only));
 });
