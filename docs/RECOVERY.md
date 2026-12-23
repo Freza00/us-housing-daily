@@ -4,6 +4,8 @@
 
 恢复先判断本期是否已有合格归档或 ready 候选，再补未完成阶段。全期覆盖遵循分层口径（`snapshot_gap`、`required_source`、`section_lead_gap` 和日报 `market_data_gap`），非必需来源失败或已有入选稿件栏目的部分候选漏斗损耗不把整期标记为 `degraded`；已冻结或已发布归档不得向页面承诺无条件“补齐后可更新”。普通补偿不为日报或非快照缺口的 `degraded` 重新选稿。自动执行沿用北京时间日历守卫；周／月报仅开放有严格上界的单次自动 `r2` 快照补全修订：要求已有有效归档 `edition.revision === 1`、`coverage_status === 'degraded'`、归档 `_diagnostics.coverage_gaps` 非空、以当前 `state/snapshots/` 与检查点重算的 `coverageGaps` 降为 0，且在有限窗口内（周报为截稿后 48 小时内工作日，月报为次月前 3 个工作日）；`r2` 使用独立阶段目录与 1,500,000 ms 总预算及全期 12 次、每阶段 5 次请求账本，永不触发 `r3`，日报永不自动反向重改。保留已有显式 FORCE_RUN 工作日手动接口，指定 revision 时不丢失该许可，周末始终退出；不用历史 PUBLISH_NOW 绕过发布日历。
 
+日报自动恢复读取主分支同一截稿点之后的 Actions 运行、步骤和诊断附件。只有能核对工作流、运行尝试、提交和成对请求记录，且能确认选稿内容额度耗尽时，才用 `editor_content_exhausted` 提前停止自动派发。仅通过日历守卫的后续运行不证明交付。缺少诊断时仍执行原有次数上限和恢复账本校验。先检查生产四路与实际阶段，禁止靠重置旧账本重试。
+
 自动修订的 gate 只写 `ISSUE_AUTO_REVISION`。恢复 CLI 重新检查归档与覆盖窗口，优先恢复可信的 `r2` 附件或有效本地阶段。首次分配要求有可信的 `r1` 完成时间，且该时间起无未决模型步骤。附件过期、损坏或后续步骤无最终账本时拒绝新额度。恢复或分配通过后才写入 `ISSUE_REVISION=2`。
 
 ## 阶段事实源
@@ -42,6 +44,8 @@ manifest 记录身份、规则及模型指纹、阶段散列和逐次调用账�
 
 metadata 从原合格版本投影到最终刊出集合，引用未刊稿的完整中英句对移除。若主选卡片被替换后没有剩余句对，预算内继续联合修复坏卡与摘要，不因 metadata 文件存在而静默放行。内容机会、请求或时间预算耗尽、断流或 budget_unknown 冷恢复时，没有合格速读仍可按原门槛封版 20 张或不足额好卡，executive_summary 为 null、summary_status 为 unavailable；账本不明时零新增请求。该例外只适用于新日报，周月报及旧刊仍使用原契约，历史无摘要日报归档不受影响。
 
+新日报的 `writing_plan.stage_losses` 分列选稿、写稿和终审损耗。终审 `review_drops` 中的同栏候补数只表示规则上可替换，不能据此绕过终审自动上稿。最新当期 MND 基准首次成稿校验未通过且已有合格替补时，至多优先局修一次，并保护终审预算。
+
 selection_target 固定为 20，selection_count／selection_shortfall 记录选稿结果；content_target／writing_plan 仍以原主选数记录写稿计划及封版缺口，不能将两个目标合并。补文漏斗按 bucket 保存 readable 和 rejected_reasons；仅 insufficient_evidence 记正文缺口，invalid_date／unverified_update 另列时效未验证，after_cutoff／outside_publication_window 不是正文故障。
 
 独立硬数据卡由冻结值组装，发布时完整重算比对。`writing_plan` 的 `planned` 和 `pool_size` 含独立硬数据卡，`market_cards` 记录加入的卡数，PMMS 并入首条不另计数。保留暂缓稿及替换关系，来源及栏目计数按最终刊出集合重算。暂缓稿留在原期号诊断与原料快照；封版后普通重试只核验交付，不自动补发或迁移到下一日，不自动创建新的生成额度。
@@ -77,7 +81,7 @@ GitHub 工作流先调用 `restore-issue.mjs <kind>`，用 `GH_TOKEN` 读取附�
 
 主通道在获得完整有效模型 JSON 前出现网络、超时、流、截断／无效 JSON 或任意非 2xx HTTP 错误（含 522、5xx、429、408、401／403、insufficient_quota、get_channel_failed），立即在客户端内标记使用备用；在剩余额度允许时，下一次重试及同实例后续调用直接走备用。Actions 通过 `GITHUB_ENV` 的 `LLM_ACTIVE_ROUTE=backup` 将选择传给同 job 的后续阶段进程。完整 JSON 已返回后的业务／证据 validation 错误仅在当前通道局修，不触发切换。未配置可用且不同的备用，或已走备用时，永久 HTTP 错误仍快速失败。
 
-切换不新增请求额度：网络重试、通道切换及内容纠错共用每阶段最多 5 次、同版最多 12 次和 1,500,000 ms 账本。首次跨 origin 切换免退避，其余重试按 15／45 秒执行，且受剩余预算、交付预留和 job 停止点限制。独立 job 默认从主通道开始，跳过账本中仍受永久错误限制的通道。原版的 `reserved_ms` 与 `ruleDigest` 保护继续生效。逐次诊断使用非敏感 `route: primary／backup`，主备密钥均完整脱敏。
+切换不新增请求额度：网络重试、通道切换及内容纠错共用每阶段最多 5 次、同版最多 12 次和 1,500,000 ms 账本。首次跨 origin 切换免退避，其余重试按 15／45 秒执行，且受剩余预算、交付预留和 job 停止点限制。独立 job 默认从主通道开始。同版同阶段、同一模型已记录主通道首段正文超时且备用随后完整返回时，恢复优先沿用可用备用通道，跳过账本中仍受永久错误限制的通道。原版的 `reserved_ms` 与 `ruleDigest` 保护继续生效。逐次诊断使用非敏感 `route: primary／backup`，主备密钥均完整脱敏。
 
 本次需要直接使用备用时，可手动触发 workflow_dispatch 并传入 `-f use_backup=true`，让 editor／writer／reviewer 从第一次请求就使用备用并记为 `route: backup`。开关默认 false，显式开启时在 gate 之后校验备用 Key。Key 缺失或纯空白立即失败，校验通过后才写 `LLM_ACTIVE_ROUTE=backup` 和 `LLM_MANUAL_BACKUP=1`。只有手动显式备用允许在服务恢复后重试已记录永久故障的备用通道。主备 Secrets 始终独立接线，三阶段共享本版预算。
 

@@ -77,6 +77,18 @@ HousingWire 与 REBusiness Online 最多各翻 12 页。针对 12 月 10 日下�
 
 HAR 倒序目录已核对，可在取到两个以上有序日期并跨过下界后停止；无已验证排序约定的目录不使用此捷径。周月报优先使用每日完整采集快照，不仅汇总旧日报入选稿。10 月停更期间没有原始时点快照，回溯材料只作为事后重建，不能证明当时完整召回。
 
+## 2026-12-23 定向核查
+
+本地现有 85 个入口，其中 51 个研究入口。以下分别记录生产快照和本机公开原文抽样。生产需观察两个实际采集周期。[12 月 22 日生产日报及来源明细](https://news-agent-mu.vercel.app/data/2026-12-22.json)。
+
+**NAR 研究目录**　生产的 490 字符链接把两篇文章合成一个 HTML anchor。第一篇路径保留在污染链接前缀，第二篇路径被 CMS 拆成同一 anchor 的空属性。只有结构和两个路径均可识别时才提取两条，分别核验官方正文、日期和规范地址。本机分别验证 11 月 19 日正文 4,010 字符和 11 月 17 日正文 6,000 字符。未知坏链、缺日期、正文不足及重定向到其他稿件均阻止签发覆盖。旧目录缓存首次重新抓取。[官方目录](https://www.nar.realtor/research-and-statistics/research-reports/research-update) · [隐性住房需求](https://www.nar.realtor/news/economists-outlook/the-hidden-demand-for-housing) · [历史销售与利率](https://www.nar.realtor/news/economists-outlook/mortgage-rates-are-above-7-again-what-can-50-years-of-home-sales-tell-us)。
+
+**HAR**　12 月 22 日生产可读目录，但 pid=2258、2257、2256 连续返回 HTTP 403，必需源仍显示不可读。本机 pid=2258 返回 HTTP 200。HARConnect 的官方 MLS 分类 RSS 独立采集，共用 HAR 出版集团限额，使用该刊明示的 RSS 时间和公开页面正文。抽样最新为 12 月 1 日，正文 1,364 字符。主站覆盖仍以主站的目录和可读正文证明。HARConnect 的正文失败与补文预算内未尝试条数分别记录，两种情况均暂停签发其覆盖。跨期转载继续进入留存事实和重复稿检查。[HAR 新闻目录](https://www.har.com/content/department/newsroom?pid=640) · [HARConnect 分类 RSS](https://www.harconnect.com/category/mls/feed/) · [公开正文样本](https://www.harconnect.com/rental-release-oct26/)。
+
+**NMHC 与 Apartment List**　两站在 12 月 22 日生产均为目录无匹配。NMHC 旧地址已重定向至新资源库。本机从新目录提取 10 个调研链接，10 月样本正文 4,511 字符，发布日期取同页 JSON-LD 的 10 月 22 日。Apartment List 综合目录本机可读，新增全国租金更新页以减少对综合目录的依赖。11 月 30 日样本正文 6,000 字符，固定链接按原发布日期和正文识别版本，综合目录排除同一链接以避免重复抓取。[NMHC 新目录](https://www.nmhc.org/resources/?_resource_type=quarterly-survey-of-apartment-market-conditions) · [NMHC 10 月样本](https://www.nmhc.org/resources/nmhc-quarterly-survey-of-apartment-conditions-october-2026/) · [Apartment List 全国租金报告](https://www.apartmentlist.com/research/national-rent-data)。
+
+**BTR／SFR 与长期机构资本**　Tricon 的出租社区专题有 3 条匹配 BTR 的官方文章，3 月 25 日加州开业稿取得 6,000 字符。CalPERS 公告页有 4 条匹配投资配置或回报的标题，7 月 13 日财政年度回报稿取得 5,412 字符，含房地产等实物资产回报与组合配置。两个入口作为低频补充，旧样本按实际发布日期处理，栏目仍取决于主事件、美国范围和证据。12 月 22 日生产 BTR List 取得 12 月 21 日稿，Invitation Homes 与 AMH 的 SEC 路径 403，发行人 RSS 可读。PERE 有日期但正文不足。Blackstone 官网页面本机 HTTP 403，CPP Investments 新闻室 HTTP 202 且无正文，Nuveen 返回非正文页，这三个入口暂未接入。[Tricon 专题](https://triconhomes.com/insights/topics/rental-home-communities/) · [Tricon 原文样本](https://triconhomes.com/insights/tricon-opens-built-to-rent-community-in-riverside-county-increasing-housing-supply-for-california-families/) · [CalPERS 公告](https://www.calpers.ca.gov/newsroom/calpers-news) · [CalPERS 原文样本](https://www.calpers.ca.gov/newsroom/calpers-news/2026/calpers-posts-preliminary-investment-return-for-fiscal-year-2025-26)。
+
 ## 来源巡检口径
 
 `validate-sources.mjs --enrich` 逐源补取最近两篇，并在可用时保留无日期、正文不足或详情失败样本。`--strict` 需要至少一份有可证日期和合格正文的样本，拒绝聚合入口和全无日期的目标；普通模式校验全局及栏目必需源。观测原件可写入 `.tmp/source-audit/`。

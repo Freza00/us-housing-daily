@@ -391,6 +391,21 @@
       "mode": "restricted"
     },
     {
+      "id": "calpers-capital",
+      "name": "CalPERS Investment Announcements",
+      "url": "https://www.calpers.ca.gov/newsroom/calpers-news",
+      "type": "html",
+      "include": "/newsroom/calpers-news/20\\d{2}/[^/?]+$",
+      "link_title_include": "investment return|investment approach|real estate|portfolio allocation|asset allocation|private assets",
+      "family": "calpers",
+      "region": "national",
+      "tier": "B",
+      "weight": 7,
+      "tags": ["institutional", "mixed-asset"],
+      "frequency": "low",
+      "max_articles": 5
+    },
+    {
       "id": "multifamily-dive",
       "name": "Multifamily Dive",
       "url": "https://www.multifamilydive.com/feeds/news/",
@@ -515,6 +530,20 @@
       ],
       "max_articles": 12,
       "frequency": "high"
+    },
+    {
+      "id": "tricon-btr",
+      "name": "Tricon Rental Home Communities",
+      "url": "https://triconhomes.com/insights/topics/rental-home-communities/",
+      "type": "html",
+      "include": "/insights/[a-z0-9-]*(?:build|built)-to-rent[a-z0-9-]*/?$",
+      "family": "tricon",
+      "region": "national",
+      "tier": "B",
+      "weight": 8,
+      "tags": ["btr-sfr", "deals"],
+      "frequency": "low",
+      "max_articles": 5
     },
     {
       "id": "google-news-btr",
@@ -663,6 +692,19 @@
       "link_title_include": "HOUSTON|HOUSING|RENTAL|HOMEBUY|HOME SALES",
       "exclude": "[?&]pid=(?:640|612|1678|2006|2005)(?:&|$)",
       "discovery_order": "newest_first"
+    },
+    {
+      "id": "harconnect-mls",
+      "name": "HARConnect MLS Market Updates",
+      "url": "https://www.harconnect.com/category/mls/feed/",
+      "type": "rss",
+      "family": "har-research",
+      "region": "texas",
+      "tier": "B",
+      "weight": 8,
+      "tags": ["housing", "data", "trend"],
+      "is_research": true,
+      "frequency": "low"
     },
     {
       "id": "zillow-research",
@@ -1040,9 +1082,9 @@
     {
       "id": "nmhc-research",
       "name": "NMHC Research",
-      "url": "https://www.nmhc.org/research-insight/quarterly-survey/",
+      "url": "https://www.nmhc.org/resources/?_resource_type=quarterly-survey-of-apartment-market-conditions",
       "type": "html",
-      "include": "/quarterly-survey/20",
+      "include": "/resources/nmhc-quarterly-survey-of-apartment-conditions-[a-z]+-20\\d{2}/?$",
       "family": "nmhc-research",
       "region": "national",
       "tier": "B",
@@ -1320,7 +1362,8 @@
       "id": "apartmentlist-research",
       "name": "Apartment List Research",
       "url": "https://www.apartmentlist.com/research",
-      "include": "/research/(?:national-rent-data|.+20\\d{2}.*|.+report.*)",
+      "include": "/research/(?:.+20\\d{2}.*|.+report.*)",
+      "exclude": "/research/national-rent-data(?:[/?#]|$)",
       "type": "html",
       "family": "apartmentlist",
       "tier": "B",
@@ -1334,6 +1377,20 @@
       "is_research": true,
       "max_articles": 18,
       "mode": "restricted"
+    },
+    {
+      "id": "apartmentlist-national-rent",
+      "name": "Apartment List National Rent Report",
+      "url": "https://www.apartmentlist.com/research/national-rent-data",
+      "type": "page",
+      "mutable": true,
+      "family": "apartmentlist",
+      "region": "national",
+      "tier": "B",
+      "weight": 9,
+      "tags": ["multifamily", "data", "trend"],
+      "is_research": true,
+      "frequency": "low"
     },
     {
       "id": "florida-realtors-market",

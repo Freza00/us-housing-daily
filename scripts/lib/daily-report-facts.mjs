@@ -1,4 +1,4 @@
-import { editorFactEvidenceReferences } from './editor-evidence.mjs';
+import { contradictsUsScope, editorFactEvidenceReferences, US_SCOPE_RE } from './editor-evidence.mjs';
 import { LlmError } from './llm-client.mjs';
 
 export const DAILY_FACT_POLICY = 'report-facts-v1';
@@ -315,7 +315,15 @@ export function reportFacts(item, { sentences = [] } = {}) {
   const facts = uniqueFacts(rows.flatMap(row => row.atoms));
   const chinese = [...chineseCardClaims(item), ...sentences.map(row => row.text).filter(Boolean).flatMap(text => text.split(splitClaims))];
   const english = sentences.map(row => row.text_en).filter(Boolean).flatMap(text => text.split(splitClaims));
-  return facts.filter(fact => chinese.some(text => mentionsFact(text, fact, item.published_at)) || english.some(text => mentionsFact(text, fact, item.published_at, 'en')));
+  const written = facts.filter(fact => chinese.some(text => mentionsFact(text, fact, item.published_at)) || english.some(text => mentionsFact(text, fact, item.published_at, 'en')));
+  if (!item.daily_fact?.claim_facts?.length) return written;
+  try {
+    assertRenderedDailyFact(item);
+    return uniqueFacts([...written, ...item.daily_fact.claim_facts]);
+  } catch (error) {
+    if (!(error instanceof LlmError)) throw error;
+    return written;
+  }
 }
 
 const publishedFacts = recent => uniqueFacts(recent.flatMap(row => row.report_facts || (row.description ? reportFacts(row) : [])));
@@ -331,22 +339,41 @@ function freshFacts(facts, known, evidence) {
     && (revision.test(evidence) || !known.some(prior => priorSameMeasure(fact, prior))));
 }
 
-function evidenceProfile(item, history, rows = sourceRows(item)) {
-  const facts = factsIn(rows);
+function evidenceProfile(item, history, rows = sourceRows(item), includeQualified = true) {
+  const general = new Map(rows.map(row => [row.id, row.text.length >= 20 && row.text.length <= 400
+    && !row.atoms.length ? generalEvidence(row.text, item) : null]));
+  const qualified = new Map(rows.map(row => [row.id, includeQualified ? qualifiedFacts(general.get(row.id)) : []]));
+  const newReportFacts = uniqueFacts([...qualified.values()].flat());
+  const facts = uniqueFacts([...factsIn(rows), ...newReportFacts]);
   const known = history.filter(prior => facts.some(fact => sameRelease(prior, fact)));
   const covered = facts.filter(fact => known.some(prior => sameFact(fact, prior)));
   const titleMetrics = metricMatches(item.title, 'en');
   const titlePeriod = periods(item.title, item.published_at)[0]?.period;
-  const principal = facts.filter(fact => (!titlePeriod || titlePeriod === fact.period) && (titleMetrics.some(row => row.metric === fact.metric)
-    || (fact.series === 'bls-employment' && /\b(?:jobs|employment|payrolls?)\s+report\b/i.test(item.title) && ['employment', 'unemployment', 'earnings'].includes(fact.metric))));
+  const principal = facts.filter(fact => newReportFacts.includes(fact) || ((!titlePeriod || titlePeriod === fact.period)
+    && (titleMetrics.some(row => row.metric === fact.metric)
+      || (fact.series === 'bls-employment' && /\b(?:jobs|employment|payrolls?)\s+report\b/i.test(item.title)
+        && ['employment', 'unemployment', 'earnings'].includes(fact.metric)))));
   const repeated = known.some(prior => principal.some(fact => priorSameMeasure(fact, prior)));
   const required = !isFallbackRate(item) && (item.late_discovery === true || repeated);
   const choices = rows.flatMap(row => {
-    if (!row.text || row.text.length > 400 || row.text.length < 20 || forecast.test(row.text)) return [];
-    const options = freshFacts(row.atoms, known, row.text);
+    if (!row.text || row.text.length > 400 || row.text.length < 20) return [];
+    const options = forecast.test(row.text) ? [] : freshFacts(row.atoms, known, row.text);
     if (options.length) return [{ ...row, atoms: options }];
-    if ((repeated && !hasAction(row.text)) || row.atoms.length || !evidenceConcepts.some(([english]) => english.test(row.text))) return [];
-    return [row];
+    const claim = general.get(row.id);
+    if (claim?.attribution_only) return [];
+    const claimFacts = qualified.get(row.id);
+    if (claimFacts.length) {
+      const fresh = freshFacts(claimFacts, known, row.text);
+      if (!fresh.length) return [];
+      if (claim.type === 'retail_change') {
+        const measures = claim.measures.filter(measure => fresh.some(fact => fact.metric === measure.subject
+          && fact.value === measure.value && fact.basis === measure.basis && fact.direction === measure.direction));
+        return [{ ...row, claim: { ...claim, measures } }];
+      }
+      return [{ ...row, claim }];
+    }
+    if ((repeated && !hasAction(row.text)) || row.atoms.length) return [];
+    return claim?.type === 'reported_fact' ? [{ ...row, claim }] : [];
   });
   const materialRevision = choices.some(row => row.atoms.some(fact => fact.basis === 'revision-streak'));
   const retained = materialRevision && covered.length ? choices.filter(row => row.atoms.some(fact => fact.basis === 'revision-streak'
@@ -424,13 +451,190 @@ function matchesGeneralClaim(text, quote) {
   return (sharedMeasure || (action && sharedName)) && matchesMeasuredSubjects(text, quote);
 }
 
+const retailSubjects = {
+  retail_visits: /\b(?:retail (?:foot )?traffic|foot traffic)\b/gi,
+  core_retail_sales: /\bcore retail sales\b/gi,
+  retail_sales: /\b(?<!core )retail sales\b/gi
+};
+const retailLabels = {
+  retail_visits: '(?:实体)?(?:零售|门店|商店)?客流(?:量)?',
+  core_retail_sales: '核心零售(?:销售)?额',
+  retail_sales: '零售(?:销售)?额'
+};
+const retailReading = new RegExp('^(?:(?:但|而|同期|同时))*(' + Object.values(retailLabels).join('|')
+  + ')(同比|环比|周环比)?(增长|上涨|上升|增加|上扬|下降|下跌|下滑|减少|回落)('
+  + '\\d+(?:\\.\\d+)?)%$', 'u');
+const retailDate = /^(?:(?:20\d{2})年)?(?:1[0-2]|0?[1-9])月/u;
+const reportIntro = /^(?:的)?(?:(?:20\d{2}年)?(?:1[0-2]|0?[1-9])月)?(?:美国|全美)?(?:零售)?(?:研究|分析|报告)(?:显示|指出|表明)$/u;
+const cohortClaim = /^(20\d{2})年(?:以|之)?后,?(美国|全美)?(?:每年)?(?:年?满|达到)(\d{1,2})岁(?:的)?(?:人数|人口)(?:将(?:会)?)(?:进入|出现|开始|呈现)?(?:长期|持续|连续|逐年)(?:的)?(下降|下滑|减少|增长|上升|增加)(?:阶段|趋势)?$/u;
+
+const uncertainChange = /\b(?:expected|expect\w*|forecast\w*|projected|projection(?:s)?|projects? (?:that|a|an|\d)|might|would|could|should|will|if|no|not|never)\b|未曾|并未|没有|尚未|不会|预计|预测|预期|有望|可能|或将/i;
+const cohortSubject = /\b(?:the )?number of (?:people|(?:young )?adults|Americans)\s+(?:reaching|turning|at(?:taining)?)\s+(?:age\s+)?(\d{1,2})\b/i;
+const cohortYear = /\bafter\s+(20\d{2})\b/i;
+const prolongedChange = /\b(?:long|sustained|prolonged|continuing|steady)\b/i;
+const namedStudy = /^(?:的)?(?:人口(?:队列)?|出生(?:队列)?|年龄(?:结构)?|人口统计|人口趋势)?(?:分析|报告|研究|推算|预测|预计|预估|测算)(?:显示|发现|指出|认为|表明)?$/u;
+const unsupportedClaim = /并非|并未|没有|不会|不再|未见|未证|否认|不实|错误|传言|若|假如|如果/u;
+function cohortOutlook(text) {
+  const year = text.match(cohortYear)?.[1], age = text.match(cohortSubject)?.[1];
+  if (!year || !age || !prolongedChange.test(text)) return null;
+  const directions = new Set(termMatches(text, change).map(row => row.key));
+  if (directions.size !== 1) return null;
+  return { year, age, direction: [...directions][0] };
+}
+
+function retailAmounts(text) {
+  return text.split(/[,;，；](?!\d)|\b(?:while|whereas|despite|but|even as|and)\b|(?:但|而|尽管)/i).flatMap(clause => {
+    const matches = termMatches(clause, retailSubjects);
+    if (new Set(matches.map(row => row.key)).size !== 1) return [];
+    return quantities(clause, 'en').filter(row => row.unit === 'percent' && row.direction).flatMap(row => {
+      const subject = closest(matches, row.position, 52)?.key;
+      return subject ? [{ subject, value: row.value, direction: row.direction, basis: row.basis }] : [];
+    });
+  });
+}
+
+function substantiveConcepts(text) {
+  return evidenceConcepts.slice(0, -2).filter(([english]) => english.test(text));
+}
+
+function reportPeriods(quote, item) {
+  const quoted = periods(quote, item.published_at);
+  if (quoted.length) return quoted;
+  const title = periods(item.title, item.published_at);
+  if (title.length) return title;
+  const heading = editorFactEvidenceReferences(item).slice(1, 3).map(row => row.text).join(' ')
+    .match(/\bReport\s*[|:]\s*(Q[1-4]\s+20\d{2})\b/i)?.[1];
+  return periods(heading || '', item.published_at);
+}
+
+function researchIssuer(item, quote) {
+  const cited = quote.match(/^([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*){0,4})\s+(?:said|reported|found|expects?|projects?|forecasts?)\b/u)?.[1]
+    || quote.match(/\b[Aa]ccording to ([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*){0,4})/u)?.[1];
+  const source = typeof item.source_name === 'string' ? item.source_name.trim() : '';
+  const brand = source.split(/\s+/)[0];
+  let url;
+  try { url = new URL(item.link); } catch { /* Explicit attribution still supports deduplication. */ }
+  const direct = item.is_research && url && /^https?:$/.test(url.protocol) && brand.length >= 4
+    && url.hostname.replace(/^www\./i, '').split('.')[0] === brand.toLowerCase()
+    && (!cited || [source, brand].some(name => claimText(name) === claimText(cited)));
+  if (direct) return { source, issuer: brand.toLowerCase() };
+  const citedBrand = cited?.split(/\s+/)[0]?.toLowerCase();
+  return citedBrand?.length >= 4 ? { source: cited, issuer: citedBrand, attribution_only: true } : null;
+}
+
+function generalEvidence(text, item) {
+  const cohort = cohortOutlook(text);
+  const retail = retailAmounts(text);
+  const issuer = cohort || retail.length ? researchIssuer(item, text) : null;
+  if ((cohort || retail.length) && !issuer) return null;
+  if (cohort && Number(cohort.year) > new Date(item.published_at).getUTCFullYear()
+      && !/\b(?:if|could|might|would|not|may)\b/i.test(text) && !contradictsUsScope({ title: item.title, evidence: text })) {
+    const us = US_SCOPE_RE.test(text) || editorFactEvidenceReferences(item).slice(1, 3).some(row =>
+      /\b(?:births?|babies (?:were )?born)\b/i.test(row.text) && US_SCOPE_RE.test(row.text));
+    return { type: 'cohort_outlook', ...issuer, scope: us ? 'national' : 'unspecified', ...cohort };
+  }
+  if (uncertainChange.test(text) || forecast.test(text)) return null;
+  if (retail.length) {
+    const period = reportPeriods(text, item)[0]?.period;
+    const us = (US_SCOPE_RE.test(text) || (US_SCOPE_RE.test(item.title) && /\bretail\b/i.test(item.title)))
+      && !contradictsUsScope({ title: item.title, evidence: text });
+    return period && us ? { type: 'retail_change', ...issuer, period, scope: 'national', measures: retail } : null;
+  }
+  const concepts = substantiveConcepts(text);
+  if (!concepts.length) return null;
+  if (quantities(text, 'en').length || (hasAction(text) && exactNames(text).length)) return { type: 'reported_fact' };
+  return null;
+}
+
+function qualifiedStatement(text, evidence) {
+  const normalized = text.normalize('NFKC').replace(/\s+/g, '').replace(/[。.]$/u, '');
+  const split = normalized.indexOf(',');
+  if (split < 0) return [];
+  // This is a translation of the publisher label, not a substitute publisher.
+  const names = [evidence.source.replace(/\s+/g, ''), evidence.source.split(/\s+/)[0]];
+  if (/^Colliers(?:\s|$)/i.test(evidence.source)) names.push('高力国际');
+  const prefix = normalized.slice(0, split).replace(/^(?:根据|据)/u, '');
+  const attributed = expression => names.some(name => prefix.toLowerCase().startsWith(name.toLowerCase())
+    && expression.test(prefix.slice(name.length)));
+  const claim = normalized.slice(split + 1);
+  if (evidence.type === 'cohort_outlook') {
+    const match = claim.match(cohortClaim);
+    if (!match || !attributed(namedStudy)) return [];
+    const [, year, country, age, direction] = match;
+    if ((country && evidence.scope !== 'national') || year !== evidence.year || age !== evidence.age
+        || termMatches(direction, change)[0]?.key !== evidence.direction) return [];
+    return [{ ...evidence }];
+  }
+  if (!attributed(reportIntro)) return [];
+  const readings = claim.split(',').map(part => part.replace(retailDate, '').replace(/^(?:美国|全美)/u, '').match(retailReading));
+  if (readings.some(reading => !reading)) return [];
+  const measures = readings.map(([, label, basis, direction, value]) => ({
+    subject: Object.keys(retailLabels).find(key => new RegExp('^' + retailLabels[key] + '$', 'u').test(label)),
+    basis: ({ 同比: 'yoy', 环比: 'mom', 周环比: 'wow' })[basis] || 'level',
+    direction: termMatches(direction, change)[0]?.key,
+    value: String(Number(value))
+  }));
+  return measures.every(row => evidence.measures.some(original =>
+    ['subject', 'value', 'direction', 'basis'].every(key => original[key] === row[key]))) ? measures : [];
+}
+
+function qualifiedFacts(evidence, text) {
+  if (!evidence || evidence.type === 'reported_fact') return [];
+  const series = evidence.type + ':' + evidence.issuer;
+  const { scope } = evidence;
+  const accepted = text ? qualifiedStatement(text, evidence)
+    : evidence.type === 'retail_change' ? evidence.measures : [evidence];
+  return uniqueFacts(accepted.map(row => evidence.type === 'retail_change'
+    ? { series, scope, period: evidence.period, metric: row.subject, basis: row.basis, value: row.value, unit: 'percent', direction: row.direction }
+    : { series, scope, period: row.year, metric: 'people-reaching-age', basis: 'after', value: row.age, unit: 'age', direction: row.direction }));
+}
+
+function qualifiedTemplate(claim, language, facts = qualifiedFacts(claim)) {
+  const { source } = claim;
+  if (claim.type === 'cohort_outlook') {
+    const { year, age, direction, scope } = claim;
+    return language === 'zh'
+      ? source + ' 的人口分析显示，' + year + ' 年后' + (scope === 'national' ? '美国' : '') + '每年年满 ' + age + ' 岁的人数将进入长期' + (direction === 'down' ? '下降' : '增长') + '阶段。'
+      : source + ' projects that the number of people reaching age ' + age + ' will start a long ' +
+        (direction === 'down' ? 'decline' : 'increase') + ' after ' + year + '.';
+  }
+  const [year, month] = claim.period.split('-');
+  const labels = {
+    retail_sales: ['零售额', 'retail sales'],
+    core_retail_sales: ['核心零售额', 'core retail sales'],
+    retail_visits: ['门店客流量', 'foot traffic']
+  };
+  if (language === 'zh') return source + ' 报告显示，' + year + ' 年 ' + Number(month) + ' 月美国' + facts.map(fact =>
+    labels[fact.metric][0] + (({ yoy: '同比', mom: '环比', wow: '周环比' })[fact.basis] || '')
+    + (fact.direction === 'up' ? '增长' : '下降') + ' ' + fact.value + '%').join('，同期') + '。';
+  const details = facts.map(fact => labels[fact.metric][1] + (fact.direction === 'up' ? ' rose ' : ' fell ') + fact.value + '%'
+    + (({ yoy: ' year over year', mom: ' month over month', wow: ' week over week' })[fact.basis] || ''));
+  return source + ' reports that U.S. ' + details[0] + ' in ' + months[Number(month) - 1] + ' ' + year
+    + (details.length > 1 ? ', while ' + details.slice(1).join(', and ') : '') + '.';
+}
+
+function matchesQualifiedClaim(text, quote, item, evidence) {
+  if (!evidence || evidence.attribution_only || unsupportedClaim.test(text) || !/[\p{Script=Han}]/u.test(text)) return false;
+  if (evidence.type === 'cohort_outlook') return qualifiedFacts(evidence, text).length > 0;
+  if (uncertainChange.test(text)) return false;
+  const times = periods(text, item.published_at, 'zh');
+  if (!times.every(({ period }) => reportPeriods(quote, item).some(original => original.period === period))) return false;
+  if (evidence.type === 'retail_change') return times.length > 0 && qualifiedFacts(evidence, text).length > 0;
+  if (!matchesGeneralClaim(text, quote)) return false;
+  const original = quantities(quote, 'en');
+  return quantities(text, 'zh').every(row => original.some(source =>
+    row.value === source.value && row.unit === source.unit && row.basis === source.basis
+    && (!source.direction || source.direction === row.direction || (row.basis === 'level' && !row.direction))));
+}
+
 export const DAILY_NEW_FACT_FIELDS = ['new_fact_evidence_id', 'new_fact_zh'];
 
 export function dailyReportCandidatePrompt(item) {
   const profile = item.daily_report_facts;
   if (!profile?.required) return {};
   return { new_fact_required: true, ...(profile.covered.length ? { already_reported_facts: profile.covered } : {}),
-    new_fact_options: profile.choices.map(({ id, text, atoms }) => ({ id, text, ...(atoms.length ? { facts: atoms } : {}) })) };
+    new_fact_options: profile.choices.map(({ id, text, atoms, claim }) => ({ id, text, ...(atoms.length ? { facts: atoms } : {}),
+      ...(claim && claim.type !== 'reported_fact' ? { claim, claim_zh_example: qualifiedTemplate(claim, 'zh') } : {}) })) };
 }
 
 function resolveChoice(item, decision, profile) {
@@ -439,8 +643,13 @@ function resolveChoice(item, decision, profile) {
   const text = typeof decision.new_fact_zh === 'string' ? decision.new_fact_zh.trim() : '';
   if (!option || [...text.replace(/\s/g, '')].length < 8 || [...text].length > 180) return null;
   const fact = option.atoms.find(row => mentionsFact(text, row, item.published_at) && (!row.revised || revision.test(text))) || null;
-  if (option.atoms.length ? !fact : !matchesGeneralClaim(text, option.text)) return null;
-  return { evidence_id: option.id, evidence: option.text, claim_zh: text, fact, covered: profile.covered };
+  const supported = option.atoms.length ? Boolean(fact)
+    : option.claim ? matchesQualifiedClaim(text, option.text, item, option.claim) : matchesGeneralClaim(text, option.text);
+  if (!supported) return null;
+  const claimFacts = qualifiedFacts(option.claim, text);
+  return { evidence_id: option.id, evidence: option.text, claim_zh: text, fact,
+    ...(option.claim ? { claim_type: option.claim.type } : {}),
+    ...(claimFacts.length ? { claim_facts: claimFacts, claim_en: qualifiedTemplate(option.claim, 'en', claimFacts) } : {}), covered: profile.covered };
 }
 
 export function dailyReportDecisionProblems(item, decision) {
@@ -470,6 +679,7 @@ export function applyDailyReportFacts(items, decisions, recent) {
     const required = profile.required || withinIssue.required;
     let choice = resolveChoice(item, decision, profile);
     if (choice?.fact && !withinIssue.choices.some(row => row.id === choice.evidence_id && row.atoms.some(atom => sameFact(atom, choice.fact)))) choice = null;
+    if (choice?.claim_facts?.length && freshFacts(choice.claim_facts, [...history, ...accepted], choice.evidence).length !== choice.claim_facts.length) choice = null;
     if (required && !choice && !profile.required) {
       const option = withinIssue.choices.find(row => row.atoms.length);
       if (option) choice = { evidence_id: option.id, evidence: option.text, claim_zh: null, fact: option.atoms[0], covered: withinIssue.covered };
@@ -481,26 +691,78 @@ export function applyDailyReportFacts(items, decisions, recent) {
     }
     if (choice) byId.set(decision.id, { ...decision, daily_fact: { ...choice, covered: withinIssue.covered } });
     else if (withinIssue.covered.length) byId.set(decision.id, { ...decision, prior_report_facts: withinIssue.covered });
-    accepted.push(...(choice?.fact ? [choice.fact] : profile.principal));
+    accepted.push(...(choice?.fact ? [choice.fact] : choice?.claim_facts || profile.principal));
   }
   return { decisions: decisions.map(decision => byId.get(decision.id)), exclusions };
+}
+
+function citesBoundSubject(text, binding, language, alone = false) {
+  if (binding.claim_type === 'cohort_outlook') {
+    const { period } = binding.claim_facts[0];
+    const relevant = language === 'zh'
+      ? /(?:年满|达到)\s*\d+\s*岁|\d+\s*岁(?:人群|人口)/u.test(text) : cohortSubject.test(text);
+    const cohort = language === 'zh' ? /出生|队列|年轻人口/u.test(text) : /\b(?:births?|cohort|young adults)\b/i.test(text);
+    const demand = language === 'zh'
+      ? /(?:公寓|租赁住房|租房)需求[^。；!?]{0,18}(?:下降|下滑|减少|萎缩|增长|上升)/u.test(text)
+      : /\b(?:apartment|rental(?: housing)?) demand\b[^.!?]{0,45}\b(?:declin\w*|shrink\w*|fall\w*|fell|ris\w*|grew|grow\w*|drop\w*|weaken\w*)/i.test(text);
+    return relevant || ((cohort || demand) && text.includes(period)) || (alone && demand);
+  }
+  const subject = language === 'zh' ? /零售(?:销售)?额|客流/u.test(text) : termMatches(text, retailSubjects).length > 0;
+  const values = quantities(text, language).filter(row => row.unit === 'percent');
+  return subject && values.length > 0 && (alone || values.some(row => binding.claim_facts.some(fact => fact.value === row.value)));
+}
+
+const statementIdentity = text => String(text || '').normalize('NFKC').toLowerCase()
+  .replace(/(?<![\d.])\s+|\s+(?![\d.])/gu, '').replace(/[。.!?]+$/u, '');
+
+function assertQualifiedSummary(summary, items) {
+  const qualified = items.filter(item => item.daily_fact?.claim_facts?.length);
+  if (!qualified.length) return;
+  for (const sentence of summary?.sentences || []) {
+    const refs = new Set(sentence.item_ids || []);
+    for (const item of qualified.filter(row => refs.has(row.id))) {
+      const binding = item.daily_fact, original = generalEvidence(binding.evidence, item);
+      const chinese = String(sentence.text || '').split(splitClaims).filter(part => part.trim());
+      const english = String(sentence.text_en || '').split(splitClaims).filter(part => part.trim());
+      const zhMatches = chinese.filter(text => citesBoundSubject(text, binding, 'zh', refs.size === 1));
+      const enMatches = english.filter(text => citesBoundSubject(text, binding, 'en', refs.size === 1));
+      if (!zhMatches.length && !enMatches.length) continue;
+      const zhFacts = uniqueFacts(zhMatches.flatMap(text => qualifiedFacts(original, text)));
+      if (!original || !zhFacts.length || !enMatches.length
+          || zhMatches.some(text => !matchesQualifiedClaim(text, binding.evidence, item, original))
+          || zhFacts.some(fact => !binding.claim_facts.some(bound => sameFact(bound, fact)))
+          || enMatches.some(text => statementIdentity(text) !== statementIdentity(qualifiedTemplate(original, 'en', zhFacts)))) {
+        throw new LlmError('Executive summary must preserve the evidenced new fact in both languages: ' + item.id);
+      }
+    }
+  }
 }
 
 export function assertRenderedDailyFact(item, rendered = item) {
   const binding = item.daily_fact;
   if (!binding) return;
-  const { evidence_id: id, evidence, claim_zh: claim, fact } = binding;
+  const { evidence_id: id, evidence, claim_zh: claim, claim_type: claimType, claim_facts: boundFacts, fact } = binding;
   const option = sourceRows(item).find(row => row.id === id && row.text === evidence);
   const headline = String(rendered.title_zh || '');
   const core = chineseCardClaims(rendered);
   const phrase = claimText(claim);
   const sourceFact = fact && option?.atoms.find(row => sameFact(row, fact) && row.revised_period === fact.revised_period);
-  const written = !!fact || !claim || core.some(text => claimText(text).includes(phrase));
+  const special = claimType === 'cohort_outlook' || claimType === 'retail_change';
+  const written = !!fact || !claim || (special
+    ? [headline, ...String(rendered.summary_zh || '').split(/[。！？!?]/u)].some(text => statementIdentity(text) === statementIdentity(claim))
+    : core.some(text => claimText(text).includes(phrase) && (!claimType || !unsupportedClaim.test(text))));
+  const qualified = option && claimType && generalEvidence(evidence, item);
+  const sourceFacts = special && claim ? qualifiedFacts(qualified, claim) : [];
   const supported = fact ? sourceFact && core.some(text => mentionsFact(text, sourceFact, item.published_at) && (!sourceFact.revised || revision.test(text)))
-    : option && claim && matchesGeneralClaim(claim, evidence);
+    : option && claim && (claimType ? matchesQualifiedClaim(claim, evidence, item, qualified)
+      && (!special || (sourceFacts.length && boundFacts?.length === sourceFacts.length
+        && sourceFacts.every(original => boundFacts.some(saved => sameFact(original, saved)))))
+      : matchesGeneralClaim(claim, evidence));
   const hasOld = text => binding.covered?.some(prior => mentionsFact(text, prior, item.published_at, 'zh', { looseBasis: true }));
   const hasNew = text => fact ? mentionsFact(text, fact, item.published_at) : claimText(text).includes(phrase);
-  if (!written || !supported || (hasOld(headline) && !hasNew(headline))) {
+  const badHeadline = special && boundFacts?.length && citesBoundSubject(headline, binding, 'zh', true)
+    && statementIdentity(headline) !== statementIdentity(claim);
+  if (!written || !supported || badHeadline || (hasOld(headline) && !hasNew(headline))) {
     throw new LlmError('Card must present its evidenced new fact in the headline or summary: ' + item.id);
   }
 }
@@ -510,6 +772,7 @@ function firstClauses(text) {
 }
 
 export function assertFreshSummaryLead(summary, items) {
+  assertQualifiedSummary(summary, items);
   const lead = summary?.sentences?.[0];
   if (!lead) return;
   const named = new Set(lead.item_ids || []), cited = items.filter(item => named.has(item.id));
@@ -539,15 +802,18 @@ export function assertDailyFactPolicy(issue, recent = []) {
   const history = publishedFacts(recent), seen = [];
   for (const item of issue.items) {
     if (isFallbackRate(item)) continue;
-    const profile = evidenceProfile(item, history);
+    const includeQualified = !!item.daily_fact?.claim_facts?.length
+      || [...history, ...seen].some(fact => /^(?:cohort_outlook|retail_change):/.test(fact.series));
+    const previousQualified = seen.filter(fact => /^(?:cohort_outlook|retail_change):/.test(fact.series));
+    const profile = evidenceProfile(item, [...history, ...previousQualified], sourceRows(item), includeQualified);
     const covered = profile.covered;
     if ((profile.required || (Number.isFinite(issue.window?.lower) && item.published_at < issue.window.lower && !item.rate_fallback_origin))
         && !item.daily_fact) throw new LlmError('Daily story lacks evidenced new fact: ' + item.id);
     const binding = item.daily_fact;
     if (binding) {
       assertRenderedDailyFact({ ...item, daily_fact: { ...binding, covered: uniqueFacts([...covered, ...(binding.covered || [])]) } });
-      if (binding.fact && [...history, ...seen].some(fact => sameFact(fact, binding.fact)
-          || (priorSameMeasure(fact, binding.fact) && !revision.test(binding.evidence)))) {
+      const bound = binding.fact ? [binding.fact] : binding.claim_facts || [];
+      if (freshFacts(bound, [...history, ...seen], binding.evidence).length !== bound.length) {
         throw new LlmError('Daily story new fact was already covered: ' + item.id);
       }
     }
@@ -559,7 +825,7 @@ export function assertDailyFactPolicy(issue, recent = []) {
     seen.push(...written, ...(binding?.fact ? [binding.fact] : []));
   }
   const items = issue.items.map(item => {
-    const covered = evidenceProfile(item, history).covered;
+    const covered = evidenceProfile(item, history, sourceRows(item), !!item.daily_fact?.claim_facts?.length).covered;
     return covered.length ? { ...item, prior_report_facts: uniqueFacts([...covered, ...(item.prior_report_facts || [])]) } : item;
   });
   assertFreshSummaryLead(issue.executive_summary, items);

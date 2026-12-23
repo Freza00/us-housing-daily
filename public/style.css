@@ -60,30 +60,16 @@ a { color: inherit; text-decoration: none; }
   border-bottom: 1px solid var(--border);
 }
 
-.header-stars {
+.header-stars,
+.card-starfield {
   position: absolute;
+  width: 100%;
+  pointer-events: none;
+  color: var(--text);
+}
+.header-stars {
   inset: auto 0 0;
   height: 14px;
-  pointer-events: none;
-}
-.header-stars span {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: #d9e6ff;
-  opacity: .14;
-  animation: header-star-glint 16s ease-in-out infinite;
-}
-.header-stars span:nth-child(3n + 1) { width: 1.5px; height: 1.5px; }
-@keyframes header-star-glint {
-  0%, 100% { transform: translate(-2px, 1px); opacity: .13; }
-  12% { transform: translate(0, 0); opacity: .83; box-shadow: 0 0 4px 1px #b6cafa55; }
-  25% { transform: translate(2px, -1px); opacity: .18; }
-  70% { opacity: .08; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .header-stars span { animation: none; opacity: .32; }
 }
 
 .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -242,22 +228,6 @@ a { color: inherit; text-decoration: none; }
   border-bottom: 1px solid var(--border);
 }
 
-@property --card-star-first {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 31%;
-}
-@property --card-star-second {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 31%;
-}
-@property --card-star-third {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 31%;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .news-section { isolation: isolate; }
 
@@ -317,82 +287,10 @@ a { color: inherit; text-decoration: none; }
   }
   .card:hover > .card-meta::before { opacity: 1; }
 
-  .card::before,
-  .card::after {
-    content: "";
-    position: absolute;
-    inset-inline: 10%;
-    height: 8px;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity .22s ease-out;
-    --card-star-first: 31%;
-    --card-star-second: 31%;
-    --card-star-third: 31%;
-    --star-first: color-mix(in srgb, #d9e6ff var(--card-star-first), transparent);
-    --star-second: color-mix(in srgb, #d9e6ff var(--card-star-second), transparent);
-    --star-third: color-mix(in srgb, #d9e6ff var(--card-star-third), transparent);
-    --star-first-glow: color-mix(in srgb, var(--star-first) 35%, transparent);
-    --star-second-glow: color-mix(in srgb, var(--star-second) 35%, transparent);
-    --star-third-glow: color-mix(in srgb, var(--star-third) 35%, transparent);
+  .card-starfield {
+    inset: 0;
+    height: 100%;
   }
-
-  .card:hover::before,
-  .card:hover::after { opacity: 1; }
-
-  .card::before {
-    top: 4px;
-    background:
-      radial-gradient(circle at 14% 55%, var(--star-first) .55px, var(--star-first-glow) 1px, transparent 2.5px),
-      radial-gradient(circle at 61% 36%, var(--star-second) .5px, transparent 1.3px),
-      radial-gradient(circle at 87% 66%, var(--star-third) .55px, var(--star-third-glow) 1px, transparent 2px);
-  }
-  .card::after {
-    bottom: 4px;
-    background:
-      radial-gradient(circle at 24% 48%, var(--star-first) .5px, transparent 1.4px),
-      radial-gradient(circle at 49% 66%, var(--star-second) .55px, var(--star-second-glow) 1px, transparent 2px),
-      radial-gradient(circle at 79% 34%, var(--star-third) .55px, var(--star-third-glow) 1px, transparent 2.5px);
-  }
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .card::before,
-  .card::after {
-    /* Match the header-star-glint opacity curve while keeping these stars fixed. */
-    --star-period: 16s;
-    --star-rest: 13%;
-    --star-peak: 83%;
-    --star-afterglow: 18%;
-    --star-dim: 8%;
-    animation:
-      card-star-glint-first var(--star-period) ease-in-out var(--star-delay) infinite paused,
-      card-star-glint-second var(--star-period) ease-in-out calc(var(--star-delay) - var(--star-period) / 3) infinite paused,
-      card-star-glint-third var(--star-period) ease-in-out calc(var(--star-delay) - var(--star-period) * 2 / 3) infinite paused;
-  }
-  .card::before { --star-delay: calc(var(--star-period) * -.12); }
-  .card::after { --star-delay: calc(var(--star-period) * -.12 - var(--star-period) / 6); }
-  .card:hover::before,
-  .card:hover::after { animation-play-state: running; }
-}
-
-@keyframes card-star-glint-first {
-  0%, 100% { --card-star-first: var(--star-rest); }
-  12% { --card-star-first: var(--star-peak); }
-  25% { --card-star-first: var(--star-afterglow); }
-  70% { --card-star-first: var(--star-dim); }
-}
-@keyframes card-star-glint-second {
-  0%, 100% { --card-star-second: var(--star-rest); }
-  12% { --card-star-second: var(--star-peak); }
-  25% { --card-star-second: var(--star-afterglow); }
-  70% { --card-star-second: var(--star-dim); }
-}
-@keyframes card-star-glint-third {
-  0%, 100% { --card-star-third: var(--star-rest); }
-  12% { --card-star-third: var(--star-peak); }
-  25% { --card-star-third: var(--star-afterglow); }
-  70% { --card-star-third: var(--star-dim); }
 }
 
 .card-num {

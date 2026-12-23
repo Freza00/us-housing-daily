@@ -1,4 +1,4 @@
-import { CT, EN_DATE, OBSERVATION_LOOKBACK_MS, calendarError, clockValue, englishDay, isoDay, localDay, numberText,
+import { CT, EN_DATE, MONTH_WORD, OBSERVATION_LOOKBACK_MS, calendarError, clockValue, englishDay, englishMonth, isoDay, localDay, numberText,
   priorMonth, release, rounded, rows, scheduledAt, shiftDay } from './market-calendar-utils.mjs';
 
 const FRED = 'https://fred.stlouisfed.org';
@@ -121,16 +121,24 @@ function parseCsv(body, id) {
 }
 
 async function fredCurrentMetadata({ link, id, event, day, read, now }) {
-  const html = await read('FRED', link, { validate: value => value.includes('series-meta-updated-date') });
-  const update = new RegExp('title="(' + EN_DATE + ')\\s+(\\d{1,2}:\\d{2}\\s+[AP]M)\\s+C[DS]T"', 'i').exec(html);
+  const html = await read('FRED', link, { validate: value => value.includes('series-meta-updated-date'), cacheable: false });
+  const update = new RegExp('title="(' + EN_DATE + ')\\s+(\\d{1,2}:\\d{2}\\s+[AP]M)\\s+C[DS]T"\\s*>\\s*<span\\b[^>]*class="series-meta-updated-date\\b', 'i').exec(html);
   const publishedDay = englishDay(update?.[1]);
   const updated = scheduledAt(publishedDay, update?.[2], CT);
-  if (!Number.isFinite(updated) || localDay(updated) !== day || updated > now) return null;
-  const description = new RegExp('\\(' + id + '\\) from \\d{4}-\\d{2}-\\d{2} to (\\d{4}-\\d{2}-\\d{2})').exec(html);
-  const date = isoDay(description?.[1]);
-  const period = date && (['claims', 'pmms'].includes(event.code) ? date : date.slice(0, 7));
+  if (!Number.isFinite(updated) || publishedDay !== day || updated > now) return null;
+  const endpoint = '\\d{4}-\\d{2}-\\d{2}|' + EN_DATE + '|' + MONTH_WORD + '\\s+\\d{4}';
+  const description = new RegExp('\\(' + id + '\\) from (?:' + endpoint + ') to (' + endpoint + ')\\b', 'i').exec(html)?.[1];
+  const date = isoDay(description) || englishDay(description);
+  const period = ['claims', 'pmms'].includes(event.code) ? date : (date?.slice(0, 7) || englishMonth(description));
   if (!period || (event.period && event.period !== period)) return null;
-  return { period, updated };
+  const displayed = numberText(/<span\b[^>]*class="series-meta-observation-value"[^>]*>([^<]+)<\/span>/i.exec(html)?.[1]);
+  if (event.code === 'zillow' && displayed == null) return null;
+  return { period, updated, displayed };
+}
+
+function matchesDisplayedValue(value, displayed) {
+  return displayed != null && Number.isFinite(value)
+    && Number(value.toFixed(displayed.split('.')[1]?.length ?? 0)) === Number(displayed);
 }
 
 async function fredObservations({ id, event, day, read, fredApiKey, now }) {
@@ -138,11 +146,15 @@ async function fredObservations({ id, event, day, read, fredApiKey, now }) {
   // A current CSV can change in place. Older rechecks need a dated vintage or
   // the publisher's dated release document to rule out later revisions.
   if (event.recheck && !fredApiKey) return { link, values: new Map() };
-  const current = !event.recheck && (!event.period || !fredApiKey)
+  const sameDayCutoff = now < scheduledAt(shiftDay(day, 1), '00:00', CT);
+  const current = !event.recheck && (!event.period || !fredApiKey || sameDayCutoff)
     ? await fredCurrentMetadata({ link, id, event, day, read, now }) : null;
   let period = event.period ?? current?.period;
   const observation = observationDate(period);
   if (!observation && !event.recheck) return { link, values: new Map() };
+  // The API's closed vintage interval has date precision. An incomplete
+  // release day needs independent proof of the current reading and its time.
+  if (fredApiKey && sameDayCutoff && current?.displayed == null) return { link, period, values: new Map() };
 
   const end = observation ?? day;
   const first = shiftDay(end, event.series.endsWith('yoy') ? (observation ? -420 : -510) : (observation ? -65 : -150));
@@ -172,20 +184,34 @@ async function fredObservations({ id, event, day, read, fredApiKey, now }) {
         if (!observations.some(row => row.date === recorded && row.realtime_start === day)) observations = [];
         if (!period && observations.length) period = ['claims', 'pmms'].includes(event.code) ? recorded : recorded.slice(0, 7);
       }
-      return {
-        link, period, updated: current?.updated,
-        values: new Map(observations.filter(row => numberText(row.value) != null).map(row => [row.date, Number(row.value)])),
-        vintage: day
-      };
+      const values = new Map(observations.filter(row => numberText(row.value) != null)
+        .map(row => [row.date, Number(row.value)]));
+      if (sameDayCutoff) {
+        const value = values.get(observation);
+        // The page timestamps its headline. Other observations in the daily
+        // vintage can include earlier-period revisions made after the cutoff.
+        return { link, period, updated: current.updated, vintage: day,
+          values: matchesDisplayedValue(value, current.displayed) ? new Map([[observation, value]]) : new Map() };
+      }
+      return { link, period, updated: current?.updated, values, vintage: day };
     }
   }
   if (!current || event.recheck) return { link, period, values: new Map() };
   const graph = FRED + '/graph/fredgraph.csv?' + new URLSearchParams({ id, cosd: first });
-  const body = await read('FRED', graph, { validate: text => /^(?:observation_date|DATE),/i.test(text.trim()) });
+  const body = await read('FRED', graph, { cacheable: false, validate: text => /^(?:observation_date|DATE),/i.test(text.trim()) });
   const values = parseCsv(body, id);
-  // Today's public CSV is suitable as a latest-dataset check only. The API's
-  // as-of vintage is required once a newer observation has superseded it.
-  return { link, period, updated: current.updated, values: [...values.keys()].at(-1) === observation ? values : new Map(), vintage: null };
+  // Today's public CSV is suitable only when its latest period matches the
+  // dated page. Compare at the page's displayed precision so a new CSV
+  // revision of that same period cannot inherit the previously checked time.
+  const displayed = current.displayed;
+  const sameValue = displayed == null || matchesDisplayedValue(values.get(observation), displayed);
+  if (!sameValue || [...values.keys()].at(-1) !== observation) values.clear();
+  else if (fredApiKey && sameDayCutoff) {
+    const actual = values.get(observation);
+    values.clear();
+    values.set(observation, actual);
+  }
+  return { link, period, updated: current.updated, values, vintage: null };
 }
 
 export async function fredActuals({ events, confirmed, now, read, fredApiKey, errors }) {
@@ -204,7 +230,7 @@ export async function fredActuals({ events, confirmed, now, read, fredApiKey, er
     return [[event, spec]];
   });
   const settled = await Promise.allSettled(requests.map(async ([event, [id, unit, divisor = 1, lag = 0]]) => {
-    const day = localDay(event.scheduled_at);
+    const day = event.release_day ?? localDay(event.scheduled_at);
     const result = await fredObservations({ id, event, day, read, fredApiKey, now });
     const date = observationDate(result.period);
     const value = result.values.get(date);

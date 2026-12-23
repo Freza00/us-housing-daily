@@ -104,3 +104,141 @@ test('native source HTTP bounds redirects and propagates abort failures', async 
   controller.abort(new Error('fixture abort'));
   await assert.rejects(pending, /fixture abort/);
 });
+
+const narListing = 'https://www.nar.realtor/research-and-statistics/research-reports/research-update';
+const narBlog = 'https://www.nar.realtor/news/economists-outlook/';
+const narSource = { id: 'nar-research', name: 'NAR Research', type: 'html', url: narListing, required: true, include: '/news/economists-outlook/' };
+const narBrokenHref = narBlog + 'first-research-story%E2%80%9D%3E%3Cstrong%3EFirst%3C/strong%3E%3C/a%3E%3Cbr%3E%20this%20doesn&#x27;t%20end%20correctly%3C/a%3E%3C/a%3E%3Ca%20href=';
+const narAttributes = 'https:="" www.nar.realtor="" news="" economists-outlook="" second-research-story=""';
+const sourceTestUpper = Date.parse('2026-12-22T21:00:00Z');
+const sourceTestLower = sourceTestUpper - 86400000;
+const datedStory = (title, canonical, date = '2026-12-19T17:00:00Z') => new Response(
+  '<link rel="canonical" href="' + canonical + '"><meta property="article:published_time" content="' + date + '"><article><h1>' + title
+  + '</h1><p>' + 'The researchers found that residential prices increased in their detailed national survey. '.repeat(8) + '</p></article>');
+
+test('NAR revalidates the old listing cache and requires both recovered official article bodies before certifying coverage', async () => {
+  const listing = '<a ' + narAttributes + ' href="' + narBrokenHref + '"><strong>Second story</strong></a>';
+  const cache = { docs: { [narListing]: { final_url: narListing, etag: 'old-listing', links: [{ link: narBrokenHref }] } } };
+  const calls = [];
+  const collect = async (options = {}) => {
+    const collector = createCollector({ now: sourceTestUpper, upper: sourceTestUpper, lower: sourceTestLower, ...options, fetchImpl: async (url, { headers }) => {
+      calls.push(url);
+      if (url === narListing) {
+        assert.equal(headers['If-None-Match'], undefined);
+        return new Response(listing);
+      }
+      const canonical = options.mismatched && url.endsWith('second-research-story') ? narBlog + 'a-different-report' : url;
+      return datedStory('A dated NAR research article', canonical);
+    } });
+    return (await collector.collect([narSource]))[0];
+  };
+  const result = await collect({ cache });
+  assert.deepEqual(calls, [narListing, narBlog + 'first-research-story', narBlog + 'second-research-story']);
+  assert.equal(result.items.length, 2);
+  assert.deepEqual(result.health.coverage, { lower: sourceTestLower, upper: sourceTestUpper });
+  const mismatched = await collect({ mismatched: true });
+  assert.equal(mismatched.items.length, 1);
+  assert.equal(mismatched.health.coverage, null);
+  assert.equal(mismatched.health.article_errors[0].code, 'unverified_recovered_link');
+});
+
+test('an unrecognized corrupted NAR href freezes coverage even when the other official links remain dated and readable', async () => {
+  const listing = '<a href="' + narBrokenHref + '">Unknown corruption</a><a href="' + narBlog + 'ordinary-research-story">Good article</a>';
+  const collector = createCollector({ now: sourceTestUpper, upper: sourceTestUpper, lower: sourceTestLower, fetchImpl: async url => {
+    if (url === narListing) return new Response(listing);
+    assert.equal(url, narBlog + 'ordinary-research-story');
+    return datedStory('An ordinary NAR research article', url);
+  } });
+  const [result] = await collector.collect([narSource]);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.health.coverage, null);
+  assert.equal(result.health.article_errors[0].code, 'malformed_article_link');
+});
+
+test('the current NMHC resource takes its date from its own WebPage publication field', () => {
+  const url = 'https://www.nmhc.org/resources/nmhc-quarterly-survey-of-apartment-conditions-october-2026/';
+  const html = '<script type="application/ld+json">' + JSON.stringify({ '@graph': [
+    { '@type': 'WebPage', url: 'https://www.nmhc.org/resources/', datePublished: '2026-12-01T12:00:00Z' },
+    { '@type': 'WebPage', url, datePublished: '2026-10-22T15:57:33Z', dateModified: '2026-12-03T16:02:18Z' }
+  ] }) + '</script><main><h1>Apartment Market Conditions</h1><p>Quarterly survey results for October 2026.</p></main>';
+  assert.equal(extractArticle(html, url).published_at, Date.parse('2026-10-22T15:57:33Z'));
+  assert.equal(extractArticle(html, url.replace('october', 'july')).published_at, 0);
+});
+
+test('HARConnect supplies dated body evidence independently of the blocked required HAR newsroom', async () => {
+  const feed = 'https://www.harconnect.com/category/mls/feed/';
+  const article = 'https://www.harconnect.com/houston-market-update/';
+  const official = 'https://www.har.com/content/department/newsroom?pid=640';
+  const sources = [
+    { id: 'har-research', url: official, family: 'har-research', type: 'html', include: '\\?pid=\\d+', required: true },
+    { id: 'harconnect-mls', url: feed, family: 'har-research', type: 'rss' }
+  ];
+  const excerpt = 'A feed excerpt with publication metadata. '.repeat(40);
+  const body = 'Houston-area single-family home sales decreased while active listings rose across the region. '.repeat(8);
+  const xml = '<rss><channel><item><title>Houston MLS Market Update</title><link>' + article
+    + '</link><pubDate>Mon, 21 Dec 2026 22:00:00 GMT</pubDate><description>' + excerpt + '</description></item></channel></rss>';
+  const collect = async blocked => {
+    const collector = createCollector({ now: sourceTestUpper, upper: sourceTestUpper, lower: sourceTestLower, fetchImpl: async url => {
+      if (url === feed) return new Response(xml);
+      if (url === article && !blocked) return new Response('<main><div class="post-content entry-content"><p>' + body + '</p></div></main>');
+      if (url === official) return new Response([1, 2, 3].map(pid => '<a href="?pid=' + pid + '">Market report</a>').join(''));
+      return new Response('', { status: 403 });
+    } });
+    return collector.collect(sources);
+  };
+  const [main, supplemental] = await collect(false);
+  assert.equal(main.health.status, 'unreadable');
+  assert.equal(main.health.stop_reason, 'access_blocked');
+  assert.equal(main.health.coverage, null);
+  assert.equal(supplemental.items[0].source_family, 'har-research');
+  assert.equal(supplemental.items[0].evidence_status, 'article');
+  assert.equal(supplemental.items[0].description, body.trim());
+  assert.equal(supplemental.items[0].published_at, Date.parse('2026-12-21T22:00:00Z'));
+  const [, blocked] = await collect(true);
+  assert.equal(blocked.items[0].evidence_status, 'insufficient');
+  assert.equal(blocked.health.article_errors[0].code, 'http_403');
+  assert.equal(blocked.health.coverage, null);
+});
+
+test('HARConnect distinguishes blocked current bodies from leads above the article budget', async () => {
+  const feed = 'https://www.harconnect.com/category/mls/feed/';
+  const source = { id: 'harconnect-mls', url: feed, family: 'har-research', type: 'rss' };
+  const urls = Array.from({ length: 7 }, (_, i) => 'https://www.harconnect.com/houston-market-update-' + i + '/');
+  const entries = urls.map((url, i) => '<item><title>Houston MLS Report ' + i + '</title><link>' + url + '</link><pubDate>'
+    + new Date(sourceTestUpper - (i === 6 ? 48 : i + 1) * 3600000).toUTCString() + '</pubDate><description>'
+    + 'This RSS excerpt contains market report details, but has no verified publisher body. '.repeat(5) + '</description></item>');
+  const xml = '<rss><channel>' + entries.join('') + '</channel></rss>';
+  const body = 'Houston-area single-family home sales decreased as active listings rose. '.repeat(8);
+  const collect = async readableCount => {
+    const requested = [];
+    const collector = createCollector({ now: sourceTestUpper, upper: sourceTestUpper, lower: sourceTestLower, fetchImpl: async url => {
+      if (url === feed) return new Response(xml);
+      requested.push(url);
+      if (urls.slice(0, readableCount).includes(url)) return new Response('<main><div class="post-content entry-content"><p>' + body + '</p></div></main>');
+      return new Response('', { status: 403 });
+    } });
+    const [result] = await collector.collect([source]);
+    assert.deepEqual(requested, urls.slice(0, 4));
+    return result.health;
+  };
+  const blocked = await collect(0);
+  assert.equal(blocked.status, 'unreadable');
+  assert.equal(blocked.unreadable_recent, 6);
+  assert.equal(blocked.recent_insufficient, 6);
+  assert.equal(blocked.article_budget_skipped, 2);
+  assert.deepEqual(blocked.article_errors.map(error => error.code), Array(4).fill('http_403'));
+  assert.equal(blocked.coverage, null);
+  const partial = await collect(1);
+  assert.equal(partial.status, 'ok');
+  assert.equal(partial.unreadable_recent, 5);
+  assert.equal(partial.article_budget_skipped, 2);
+  assert.deepEqual(partial.article_errors.map(error => error.code), Array(3).fill('http_403'));
+  assert.equal(partial.coverage, null);
+  const budgetOnly = await collect(4);
+  assert.equal(budgetOnly.status, 'ok');
+  assert.equal(budgetOnly.unreadable_recent, 2);
+  assert.equal(budgetOnly.article_budget_skipped, 2);
+  assert.equal(budgetOnly.article_errors, undefined);
+  assert.equal(budgetOnly.stop_reason, 'date_horizon');
+  assert.equal(budgetOnly.coverage, null);
+});

@@ -41,6 +41,8 @@ const SERIES_LABELS = {
   'annualized-qoq': ['年化季环比', 'Annualized QoQ'], 'annualized-level': ['季调年率', 'SAAR'],
   '20-city-yoy': ['20 城同比', '20-City YoY'], '20-city-mom': ['20 城环比', '20-City MoM'],
   '30-year-rate': ['30 年期', '30-Year'], '15-year-rate': ['15 年期', '15-Year'],
+  '1-year-inflation-expectations': ['1 年通胀预期', '1-Year Inflation Expectations'],
+  '5-year-inflation-expectations': ['5 年通胀预期', '5-Year Inflation Expectations'],
   'applications-wow': ['周环比', 'WoW'], 'upper-bound': ['上限', 'Upper Bound'],
   'lower-bound': ['下限', 'Lower Bound']
 };
@@ -158,7 +160,7 @@ function sanitize(event, now) {
   const publishedAt = event.time_precision === 'day'
     ? scheduledAt(shiftDay(eventDay(event), 1), '00:00', event.zone) : event.scheduled_at;
   const future = now < (event.confirmed_at ?? publishedAt);
-  const actual = future ? null : event.actual;
+  const actual = future || event.actual_conflict ? null : event.actual;
   const published = !future && (actual != null || event.published_document);
   return {
     id: canonicalId(event), code: event.code, name_zh: event.name_zh, name_en: event.name_en,
@@ -184,11 +186,15 @@ function addEvent(output, event, errors) {
   const first = evidenceScore(event) > evidenceScore(prior) ? event : prior;
   const second = first === event ? prior : event;
   const compatible = !first.unit || !second.unit || first.unit === second.unit;
-  if (compatible && first.actual != null && second.actual != null && !approximatelyEqual(first.actual, second.actual)) {
+  const observation = row => row.actual_source === 'FX678' ? (row.actual_unrevised ?? row.actual) : row.actual;
+  const conflict = compatible && first.actual != null && second.actual != null
+    && !approximatelyEqual(observation(first), observation(second));
+  if (conflict) {
     errors.push({ ...calendarError(first.actual_source ?? first.source, 'actual_conflict', first.actual_url ?? first.source_url),
       event: first.code, period: first.period });
   }
   output.set(id, { ...first,
+    actual_conflict: Boolean(first.actual_conflict || second.actual_conflict || (conflict && eventDay(first) === eventDay(second))),
     previous: first.previous ?? (compatible ? second.previous : null),
     forecast: first.forecast ?? (compatible ? second.forecast : null)
   });
@@ -209,6 +215,11 @@ function mergeSchedules(official, fred, fx, errors) {
         event: event.code, period: event.period });
       continue;
     }
+    // FRED lists the Census family under a single release ID, including
+    // dates on which Census publishes only revised building permits.
+    if (event.rid === 27 && ['starts', 'completions'].includes(event.code)
+      && officialRows.some(row => row.code === 'permits' && row.stage === 'revised' && eventDay(row) === eventDay(event))
+      && !officialRows.some(row => row.code === event.code && eventDay(row) === eventDay(event))) continue;
     const schedule = matchingSchedule(schedules, event) ?? event;
     if (event.priority >= 18 && event.priority < 30 && !event.period && schedule === event
       && officialRows.some(row => row.code === event.code && Boolean(row.period)
@@ -263,7 +274,7 @@ function applyActuals(output, evidence, errors) {
     const merged = {
       ...base, period: event.period ?? base.period, confirmed_at: event.confirmed_at,
       adjustment: base.adjustment ?? (schedule?.recheck && verifiedAdjustment(event) ? event.adjustment : null),
-      priority: event.priority, actual: event.actual, previous: event.previous,
+      priority: event.priority, actual: event.actual, previous: event.previous, actual_conflict: event.actual_conflict,
       actual_source: event.source, actual_url: event.actual_url ?? event.source_url,
       published_document: event.published_document, unit: event.unit,
       source: schedule?.source ?? observed.schedule_source ?? event.source,
@@ -387,7 +398,8 @@ export async function collectMarketCalendar({
   errors.push(...fx.errors);
   const timed = [...official, ...fred].filter(event => event.time_precision === 'minute');
   const confirmed = new Set(timed.map(event => event.scheduled_at + '|' + event.code));
-  const result = mergeSchedules(official, fred, fx.events.map(event => normalize(event)).filter(Boolean), errors);
+  const fxRows = fx.events.map(event => normalize(event)).filter(Boolean);
+  const result = mergeSchedules(official, fred, fxRows, errors);
   const historical = historicalRechecks({ rows: recheck, output: result, schedules: timed, lower, upper, now });
   const publishedDue = [...result.values()].filter(event => event.scheduled_at >= lower && event.scheduled_at < upper
     && event.scheduled_at <= now && (now - event.scheduled_at <= OBSERVATION_LOOKBACK_MS || event.recheck));
@@ -405,6 +417,16 @@ export async function collectMarketCalendar({
   };
   applyActuals(result, get(officialValues, 'Official values', []).filter(isRequestedEvidence), errors);
   applyActuals(result, get(fredValues, 'FRED values', []).filter(isRequestedEvidence), errors);
+  // A mismatched FX clock cannot supply an actual. Once independent evidence
+  // arrives, still report disagreements about the same dated release version.
+  for (const row of fxRows) {
+    const observed = result.get(canonicalId(row));
+    if (!observed || row.scheduled_at === observed.scheduled_at || row.scheduled_at > now
+      || row.actual == null || observed.actual == null || row.unit !== observed.unit
+      || approximatelyEqual(row.actual_unrevised ?? row.actual, observed.actual)) continue;
+    errors.push({ ...calendarError('FX678', 'actual_conflict', row.source_url), event: row.code, period: row.period });
+    if (eventDay(row) === eventDay(observed)) observed.actual_conflict = true;
+  }
   return {
     events: [...result.values()].filter(event => event.scheduled_at >= lower && event.scheduled_at < upper)
       .map(event => sanitize(event, now))

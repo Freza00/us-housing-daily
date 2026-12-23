@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ARCHIVED_RATE_SUMMARY_LEAD, DAILY_FACT_POLICY, applyDailyReportFacts, assertDailyFactPolicy,
-  assertFreshSummaryLead, filterDailyReportCandidates, reportFacts
+  assertFreshSummaryLead, dailyReportCandidatePrompt, dailyReportDecisionProblems, filterDailyReportCandidates, reportFacts
 } from '../lib/daily-report-facts.mjs';
 import { prepareWritingCard, validateWritingMetadata } from '../lib/editorial.mjs';
 
@@ -167,4 +167,171 @@ test('multifamily permitting measured across metros can anchor a supplementary s
   const item = choose(article('permits', 'The metros leading permitting growth', evidence, { source_name: 'RealPage', late_discovery: true }),
     evidence, claim, []);
   assert.doesNotThrow(() => assertDailyFactPolicy({ items: [{ ...item, summary_zh: claim }] }));
+});
+
+test('retail sales and store visits bind separately to their period, comparison basis and direction', () => {
+  const evidence = 'U.S. retail sales rose 6.4% year over year in November despite a 1.5% decline in foot traffic.';
+  const item = article('retail', 'U.S. Retail Monthly Foot Traffic & Sales Analysis | November 2026',
+    'The report highlighted recent market changes. ' + evidence + ' Survey participants made 64% of purchases during a promotion.',
+    { source_name: 'Colliers Research', link: 'https://colliers.com/research/november', late_discovery: true, is_research: true });
+  const claim = '高力国际报告显示，2026 年 11 月美国零售销售额同比增长 6.4%，但零售客流量下降 1.5%。';
+  const selected = choose(item, evidence, claim, []);
+  assert.doesNotThrow(() => assertDailyFactPolicy({ items: [{ ...selected, summary_zh: claim }] }));
+  const [candidate] = filterDailyReportCandidates([item], []).items;
+  const example = dailyReportCandidatePrompt(candidate).new_fact_options.find(option => option.text === evidence);
+  assert.deepEqual(dailyReportDecisionProblems(candidate, { id: item.id, keep: true, importance: 4,
+    new_fact_evidence_id: example.id, new_fact_zh: example.claim_zh_example }), []);
+  const bilingual = { item_ids: [item.id], text: claim, text_en: selected.daily_fact.claim_en };
+  assert.doesNotThrow(() => validateWritingMetadata({ executive_summary: { sentences: [bilingual] } }, [selected], 'daily', options));
+  assert.throws(() => assertDailyFactPolicy({ items: [{ ...selected, summary_zh: claim.replace('6.4%', '64%') }] }), /evidenced new fact/);
+  assert.throws(() => validateWritingMetadata({ executive_summary: { sentences: [{ ...bilingual,
+    text_en: bilingual.text_en.replace('6.4%', '64%') }] } }, [selected], 'daily', options), /evidenced new fact in both languages/);
+  assert.throws(() => assertFreshSummaryLead({ sentences: [{ ...bilingual, text: claim.replace('，但零售客流量下降 1.5%', '') }] },
+    [selected]), /evidenced new fact in both languages/);
+  const changes = [
+    claim.replace('6.4%', '1.5%').replace('下降 1.5%', '下降 6.4%'),
+    claim.replace('增长 6.4%', '下降 6.4%'),
+    claim.replace('同比增长', '环比增长'),
+    claim.replace('客流量下降', '客流量同比下降'),
+    claim.replace('11 月', '12 月'),
+    claim.replace('1.5%', '1.5 个百分点'),
+    claim.replace('但零售客流量', '但零售租金'),
+    claim.replace('客流量下降', '客流量可能下降'),
+    claim.replace('美国', '英国'),
+    claim.replace('高力国际', '世邦魏理仕'),
+    claim.replace('零售客流量', '服装店客流量'),
+    claim.replace('2026 年 11 月', ''),
+    claim.replace('1.5%。', '1.5%，实体零售因而萎缩。')
+  ];
+  for (const new_fact_zh of changes) {
+    const decision = { id: item.id, keep: true, importance: 4, new_fact_evidence_id: selected.daily_fact.evidence_id, new_fact_zh };
+    assert.equal(applyDailyReportFacts([candidate], [decision], []).decisions[0].keep, false, new_fact_zh);
+  }
+});
+
+test('a research population outlook must retain the publisher, age, forecast horizon and future direction', () => {
+  const evidence = 'After 2032, the number of people reaching 25 starts a long decline.';
+  const item = article('cohort', 'Why 2032 matters for apartments', 'The largest cohort was born in 2007. ' + evidence,
+    { source_name: 'Example Analytics', link: 'https://example.com/analytics/cohorts', late_discovery: true, is_research: true });
+  const claim = 'Example Analytics 的人口分析显示，2032 年后每年年满 25 岁的人数将进入长期下降阶段。';
+  const selected = choose(item, evidence, claim, []);
+  assert.doesNotThrow(() => assertDailyFactPolicy({ items: [{ ...selected, summary_zh: claim }] }));
+  const [candidate] = filterDailyReportCandidates([item], []).items;
+  const example = dailyReportCandidatePrompt(candidate).new_fact_options.find(option => option.text === evidence);
+  assert.deepEqual(dailyReportDecisionProblems(candidate, { id: item.id, keep: true, importance: 4,
+    new_fact_evidence_id: example.id, new_fact_zh: example.claim_zh_example }), []);
+  const bilingual = { item_ids: [item.id], text: claim, text_en: selected.daily_fact.claim_en };
+  assert.doesNotThrow(() => validateWritingMetadata({ executive_summary: { sentences: [bilingual] } }, [selected], 'daily', options));
+  const changes = [
+    claim.replace('Example Analytics', 'Other Analytics'),
+    claim.replace('Example Analytics 的人口分析显示', 'Example Analytics 报道，Other Analytics 预计'),
+    claim.replace('将进入', '已进入'),
+    claim.replace('年后', '年起'),
+    claim.replace('2032', '2033'),
+    claim.replace('25', '26'),
+    claim.replace('下降', '上升'),
+    claim.replace('人数将', '人口和公寓需求将'),
+    claim.replace('长期下降阶段', '长期下降 7% 的阶段'),
+    claim.replace('长期下降阶段', '长期下降 25% 的阶段')
+  ];
+  for (const new_fact_zh of changes) {
+    const decision = { id: item.id, keep: true, importance: 4, new_fact_evidence_id: selected.daily_fact.evidence_id, new_fact_zh };
+    assert.equal(applyDailyReportFacts([candidate], [decision], []).decisions[0].keep, false, new_fact_zh);
+  }
+  assert.throws(() => assertDailyFactPolicy({ items: [{ ...selected, summary_zh: changes[1] }] }), /evidenced new fact/);
+  const appended = claim.replace('。', '，公寓需求也必然下降。');
+  assert.throws(() => assertDailyFactPolicy({ items: [{ ...selected, summary_zh: appended }] }), /evidenced new fact/);
+  assert.throws(() => prepareWritingCard({ id: item.id, impact: 'neutral', title_zh: '2032 年后全美公寓需求将长期下滑',
+    summary_zh: claim }, selected, options), /evidenced new fact/);
+  assert.throws(() => validateWritingMetadata({ executive_summary: { sentences: [{ ...bilingual,
+    text_en: 'U.S. apartment demand has already started shrinking.' }] } }, [selected], 'daily', options), /evidenced new fact in both languages/);
+  const independent = { item_ids: ['other'], text: '公寓需求下降。', text_en: 'Apartment demand fell.' };
+  assert.doesNotThrow(() => assertFreshSummaryLead({ sentences: [independent] }, [selected, { id: 'other' }]));
+  const unrelatedYear = { item_ids: [item.id, 'other'], text: '一项预算提案延续到 2032 年。', text_en: 'A budget proposal runs through 2032.' };
+  assert.doesNotThrow(() => assertFreshSummaryLead({ sentences: [unrelatedYear] }, [selected, { id: 'other' }]));
+  const restored = JSON.parse(JSON.stringify({ items: [{ ...selected, summary_zh: claim }], executive_summary: { sentences: [bilingual] } }));
+  assert.doesNotThrow(() => assertDailyFactPolicy(restored));
+});
+
+test('generic changes, numeric background and unsupported predictions expose no unverifiable options', () => {
+  const description = 'Recently the metric declined 5%. Rental housing is an important option. If demand were to soften, rent could fall 6%.';
+  const late = article('no-eligible-fact', 'Understanding the rental market', description, { late_discovery: true });
+  const current = { ...late, id: 'current', late_discovery: false };
+  const { items, excluded } = filterDailyReportCandidates([late, current], []);
+  assert.deepEqual(items.map(row => row.id), [late.id, current.id]);
+  assert.deepEqual(excluded, []);
+  assert.deepEqual(items[0].daily_report_facts.choices, []);
+  const decision = { id: late.id, keep: true, importance: 4 };
+  assert.deepEqual(dailyReportDecisionProblems(items[0], decision), []);
+  const result = applyDailyReportFacts(items, [decision], []);
+  assert.equal(result.decisions[0].keep, false);
+  assert.deepEqual(result.exclusions, [{ id: late.id, reason: 'backfill_without_evidenced_new_fact' }]);
+});
+
+test('a leading research report heading supplies the period only without conflicting sentence evidence', () => {
+  const evidence = 'Individual-property sales rose 28%, showing that activity is growing beyond large portfolio deals.';
+  const item = article('industrial', 'The Investment Landscape',
+    'Dec 15, 2026 U.S. Industrial Capital Markets Report | Q3 2026 National and Regional Perspectives on U.S. Industrial Investment. ' + evidence,
+    { late_discovery: true, is_research: true });
+  const claim = '2026 年第三季度美国工业地产报告显示，单项物业销售增长 28%。';
+  assert(choose(item, evidence, claim, []).daily_fact);
+  const conflicting = { ...item, description: item.description.replace('rose 28%', 'rose 28% in Q2 2026') };
+  const [candidate] = filterDailyReportCandidates([conflicting], []).items;
+  const choice = candidate.daily_report_facts.choices.find(row => row.text.includes('Individual-property'));
+  const decision = { id: item.id, keep: true, importance: 4, new_fact_evidence_id: choice.id, new_fact_zh: claim };
+  assert.equal(applyDailyReportFacts([candidate], [decision], []).decisions[0].keep, false);
+});
+
+test('same-publisher republished retail readings and cohort outlooks deduplicate independent of URLs', () => {
+  const source_name = 'Example Analytics';
+  for (const [title, description, claim] of [
+    ['U.S. Retail Monthly Analysis | November 2026',
+      'U.S. retail sales rose 6.4% year over year in November despite a 1.5% decline in foot traffic.',
+      'Example Analytics 报告显示，2026 年 11 月美国零售额同比增长 6.4%，同期门店客流量下降 1.5%。'],
+    ['Why 2032 matters for apartments',
+      'After 2032, the number of people reaching 25 starts a long decline.',
+      'Example Analytics 的人口分析显示，2032 年后每年年满 25 岁的人数将进入长期下降阶段。']
+  ]) {
+    const original = article('original', title, description, { source_name, source_family: 'example', link: 'https://example.com/research/original', late_discovery: true, is_research: true });
+    const updated = { ...original, id: 'different-id', link: 'https://example.com/republication' };
+    const first = { ...choose(original, description, claim, []), summary_zh: claim };
+    const second = { ...choose(updated, description, claim, []), summary_zh: claim };
+    const reported = reportFacts(first);
+    assert(reported.length > 0);
+    assert.throws(() => assertDailyFactPolicy({ items: [first, second] }), /already covered/);
+    assert.throws(() => assertDailyFactPolicy({ items: [second] }, [{ report_facts: reported }]), /already covered/);
+    const { items, excluded } = filterDailyReportCandidates([updated], [{ report_facts: reported }]);
+    assert.deepEqual(items, []);
+    assert.deepEqual(excluded, [{ id: 'different-id', reason: 'covered_report_facts' }]);
+    const prepared = filterDailyReportCandidates([original, updated], []).items;
+    const decisions = prepared.map(row => ({ id: row.id, keep: true, importance: 4, new_fact_evidence_id: prepared[0].daily_report_facts.choices[0].id, new_fact_zh: claim }));
+    const result = applyDailyReportFacts(prepared, decisions, []);
+    assert.deepEqual(result.decisions.map(row => row.keep), [true, false]);
+    assert.deepEqual(result.exclusions, [{ id: 'different-id', reason: 'covered_report_facts' }]);
+  }
+});
+
+test('a different publisher cannot claim another institution’s explicitly attributed retail findings', () => {
+  const evidence = 'Colliers Research said U.S. retail sales rose 6.4% year over year in November despite a 1.5% decline in foot traffic.';
+  const item = article('original', 'U.S. Retail Monthly Foot Traffic & Sales Analysis | November 2026', evidence,
+    { source_name: 'Colliers Research', source_family: 'colliers', link: 'https://colliers.com/research/report', is_research: true, late_discovery: true });
+  const claim = 'Colliers Research 报告显示，2026 年 11 月美国零售销售额同比增长 6.4%，但零售客流量下降 1.5%。';
+  const original = { ...choose(item, evidence, claim, []), summary_zh: claim };
+  const history = [{ report_facts: reportFacts(original) }];
+  const republication = { ...item, id: 'wire', source_name: 'Example News', source_family: 'example', link: 'https://example.com/retail/news' };
+  assert.deepEqual(filterDailyReportCandidates([republication], history).excluded, [{ id: 'wire', reason: 'covered_report_facts' }]);
+  for (const new_fact_zh of [claim, claim.replace('Colliers Research', 'Example News')]) {
+    const decision = { id: republication.id, keep: true, importance: 4, new_fact_evidence_id: 'body-1', new_fact_zh };
+    assert.equal(applyDailyReportFacts([republication], [decision], history).decisions[0].keep, false);
+  }
+  const currentWire = { ...republication, late_discovery: false };
+  assert.deepEqual(filterDailyReportCandidates([currentWire], history).excluded,
+    [{ id: 'wire', reason: 'covered_report_facts' }]);
+  const currentDecision = { id: currentWire.id, keep: true, importance: 4 };
+  assert.equal(applyDailyReportFacts([currentWire], [currentDecision], history).decisions[0].keep, false);
+  assert.throws(() => assertDailyFactPolicy({ items: [currentWire] }, history), /lacks evidenced new fact/);
+  const independent = { ...currentWire, id: 'independent', source_name: 'Example News',
+    description: evidence.replace('Colliers Research', 'Example News') };
+  assert.deepEqual(filterDailyReportCandidates([independent], history).excluded, []);
+  assert.doesNotThrow(() => assertDailyFactPolicy({ items: [independent] }, history));
 });

@@ -1,6 +1,7 @@
 import { dedupe, scoreItem, classify, SECTIONS, detectCreSubcategory, itemId, headlineAsset } from './news-core.mjs';
 import { LlmError } from './llm-client.mjs';
 import { policyEventKeys } from './event-groups.mjs';
+import { canMergeDailyEventItems } from './daily-events.mjs';
 import { EDITORIAL_PROTOCOL, PRIMARY_EVENTS, MARKET_ROLES, geographyEvidenceMatches, editorEvidenceBody, editorEvidenceReferences, editorialEvidenceProblems, bindEditorialEvidence, assertEditorialEvidence, stripComparativeClauses, contradictsUsScope, hasPositiveUsRateSubject } from './editor-evidence.mjs';
 import { buildDefaultOutlook, releaseCalendarPrompt, releaseCalendarEvidence, referenceDateForItems, outlookAllowedDates, outlookDateMentions } from './release-calendar.mjs';
 import { hasPublicationEvidence } from './sources.mjs';
@@ -47,12 +48,30 @@ const COMPLETED_LENDER_RATE_CHANGE_RE = new RegExp(
   'i'
 );
 
-function observedRateClauses(sentence, allowCompletedLenderChange = false) {
+const OBSERVED_BENCHMARK_RATE_CHANGE_RE = new RegExp(
+  String.raw`\b${RATE_NP_SRC}${RATE_MOD_SRC}\s+(?:is|are|was|were)\s+(?:(?:up|down)\s+\d+(?:\.\d+)?\s*(?:%|percent\b|(?:percentage|basis)\s+points?\b|bps\b)(?!\s+of\b)|effectively\s+unchanged\b)`,
+  'i'
+);
+
+const BENCHMARK_RATE_TRANSITION_RE = new RegExp(
+  String.raw`\b(?:it|they|we|lenders?)\s+(?:brought|pushed|sent|drove|pulled|lifted)\s+the\s+${RATE_NP_SRC}\s+(up|down)\s+to\s+(\d+(?:\.\d+)?)\s*(?:%|percent\b)\s+from\s+(\d+(?:\.\d+)?)\s*(?:%|percent\b)(?!\s+of\b)`,
+  'i'
+);
+
+function hasBenchmarkRateTransition(clause) {
+  const match = BENCHMARK_RATE_TRANSITION_RE.exec(clause);
+  if (!match) return false;
+  const [, direction, current, prior] = match;
+  return +current > 0 && +prior > 0 && (direction.toLowerCase() === 'up' ? +current > +prior : +current < +prior);
+}
+
+function observedRateClauses(sentence, allowModernBenchmarkChange = false) {
   const subject = stripComparativeClauses(sentence).trim();
   if (!subject || SPECULATIVE_SENTENCE_RE.test(subject)) return [];
   const clauses = subject.split(CLAUSE_SPLIT_RE).map(c => c.trim()).filter(Boolean);
   return clauses.filter(clause => !NEGATED_RATE_VERB_RE.test(clause) && (ATOMIC_RATE_CLAUSE_RE.test(clause)
-    || (allowCompletedLenderChange && COMPLETED_LENDER_RATE_CHANGE_RE.test(clause))));
+    || (allowModernBenchmarkChange && (COMPLETED_LENDER_RATE_CHANGE_RE.test(clause) || OBSERVED_BENCHMARK_RATE_CHANGE_RE.test(clause)
+      || hasBenchmarkRateTransition(clause)))));
 }
 
 export function isObservedRateSentence(sentence) {
@@ -319,7 +338,7 @@ export function routeSection(item) {
   if (tags.some(tag => ['housing', 'multifamily'].includes(tag)) && tags.some(tag => sunbeltGeos.has(tag))) return 'sunbelt';
   return tags.includes('multifamily') ? 'cre' : 'national';
 }
-const dailyFactEditorInstructions = '\n日报按原报告、统计期及指标（含研究样本、范围、同比／环比口径）判断重复。带有 new_fact_required 的稿件必须有独立新增事实；若只是转述或重复已知数字，请拒稿。保留时返回 new_fact_evidence_id（选择 new_fact_options 中的编号）和 new_fact_zh（一句有明确主体、指标或行动的中文事实）。保留统计期、方向、单位；独立样本注明测量机构；修订应直接陈述修改的数值或对结论的影响。正文证据须支持整句。new_fact_evidence_id 不替代 event_evidence_id 或 market_evidence_id。';
+const dailyFactEditorInstructions = '\n日报按原报告、统计期及指标（含研究样本、范围、同比／环比口径）判断重复。带有 new_fact_required 的稿件必须有独立新增事实；new_fact_options 为空或只是转述、重复已知数字时，设 keep=false。保留时返回 new_fact_evidence_id（选择 new_fact_options 中的编号）和 new_fact_zh（一句有明确主体、指标或行动的中文事实）。保留统计期、指标与其对应的数值、方向、单位；原文未给出同比／环比时不补写口径。如有 claim_zh_example，请照抄此完整短句作为 new_fact_zh。带 claim.type=cohort_outlook 的选项是具名机构的人口队列前瞻，须写明机构、年龄、时间界限和未来语气，不可将人口变化写成已经发生的事实或直接等同于公寓需求变化。独立样本注明测量机构；修订应直接陈述修改的数值或对结论的影响。正文证据须支持整句。new_fact_evidence_id 不替代 event_evidence_id 或 market_evidence_id。';
 export function editorInstructions(tagConfig, { usOnly = false, evidenceRefs = false, editorialProtocol = EDITORIAL_PROTOCOL, dailyFactPolicy = null, dailyEventPolicy = null } = {}) {
   const vocabulary = tagConfig ? Object.entries(tagConfig.dimensions).map(([dim, value]) => `${dim}（${value._desc}）：${value.tags.map(t => `${t.id}=${t.applies_to}`).join('；')}`).join('\n') : '';
   const market = usOnly ? '\n日报只收美国主事件。每条 keep=true 还必须输出 market_scope（us/non-us/unclear）及 market_evidence（主资产、市场或政策发生在美国的逐字连续原文；如无明确原句则为 null）。national 表示全美，不可用于海外或不明范围。看标的和主事件所在地，伦敦投资者收购德州资产仍属美国，伦敦资产交易不属美国。明显海外或范围不明用 keep=false。' : '';
@@ -586,7 +605,9 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
   // Re-rank after each admission: importance wins, then current-window stories ahead of
   // 7-day late_discovery backlog, then current section and asset coverage.
   // Consume blocked candidates too, so publisher caps cannot stall the selection loop.
-  while (pool.length && picked.length < limit) {
+  const sectionReserves = dailyEventPolicy === DAILY_EVENT_POLICY;
+  const primaryLimit = Math.min(limit, spareTarget);
+  while (pool.length && picked.length < (sectionReserves ? primaryLimit : limit)) {
     pool.sort((a, b) => b.importance - a.importance
       || (isBacklog(a) ? 1 : 0) - (isBacklog(b) ? 1 : 0)
       || sectionUse(a) - sectionUse(b)
@@ -597,7 +618,7 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
   // In sparse issues (below spareTarget) with genuine multi-publisher current-window coverage,
   // admit bounded spillover from already-qualified publisher-capped items, prioritizing
   // required research first and preserving importance ordering for all remaining items.
-  const spilloverLimit = Math.min(limit, spareTarget);
+  const spilloverLimit = primaryLimit;
   const isCurrentWindowLive = it => !it.rate_fallback_origin && !isBacklog(it);
   const livePickedFamilies = new Set(picked.filter(isCurrentWindowLive).map(it => it.source_family).filter(Boolean));
   const frozenLiveEligible = liveWindowFamilies === null || (Array.isArray(liveWindowFamilies) && liveWindowFamilies.length >= spareMinFamilies);
@@ -620,8 +641,40 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
       spilloverAdmitted = true;
     }
   }
-  for (const it of cappedPool) exclusions.push({ id: it.id, reason: 'source_limit', family: it.source_family });
   const primaryCount = Math.min(picked.length, spareTarget);
+  if (sectionReserves) {
+    const regularPrimary = picked.filter((item, index) => !(pinMortgageRate && index === 0 && isMortgageRateStory(item)));
+    const remaining = [...pool, ...cappedPool];
+    const reservesBySection = new Map(), reservesByFamily = new Map();
+    const familyLimit = spilloverAdmitted ? spareSourceCap : sourceCap;
+    const mayReplace = (candidate, target) => (family.get(candidate.source_family) || 0) < familyLimit
+      || (candidate.source_family === target.source_family && target.importance < 4);
+    const candidates = remaining.flatMap(item => {
+      const duplicateIds = new Set(picked.filter(story => canMergeDailyEventItems(item, story)).map(story => story.id));
+      const targets = regularPrimary.filter(target => mayReplace(item, target)
+        && (!duplicateIds.size || duplicateIds.size === 1 && duplicateIds.has(target.id)));
+      const coversSection = targets.some(target => target.section === item.section && target.importance < 4);
+      return targets.length ? [{ item, coverage: Number(!coversSection) }] : [];
+    });
+    const reserveLimit = limit - Math.min(1, rateReserves.length);
+    while (picked.length < reserveLimit && candidates.length) {
+      candidates.sort((a, b) => a.coverage - b.coverage
+        || (reservesBySection.get(a.item.section) || 0) - (reservesBySection.get(b.item.section) || 0)
+        || Number(isBacklog(a.item)) - Number(isBacklog(b.item))
+        || (reservesByFamily.get(a.item.source_family) || 0) - (reservesByFamily.get(b.item.source_family) || 0)
+        || b.item.importance - a.item.importance || b.item.score - a.item.score || a.item.id.localeCompare(b.item.id));
+      const { item } = candidates.shift();
+      picked.push(item);
+      reservesBySection.set(item.section, (reservesBySection.get(item.section) || 0) + 1);
+      reservesByFamily.set(item.source_family, (reservesByFamily.get(item.source_family) || 0) + 1);
+    }
+    for (const it of remaining) if (!picked.includes(it)) {
+      const reason = (family.get(it.source_family) || 0) >= familyLimit ? 'source_limit' : 'selection_limit';
+      exclusions.push({ id: it.id, reason, ...(reason === 'source_limit' ? { family: it.source_family } : {}) });
+    }
+  } else {
+    for (const it of cappedPool) exclusions.push({ id: it.id, reason: 'source_limit', family: it.source_family });
+  }
   if (rateReserves.length) {
     const toAppend = rateReserves.slice(0, 1);
     while (picked.length + toAppend.length > limit && picked.length > primaryCount) {
@@ -630,7 +683,7 @@ export function selectItems(items, decisions, { limit = 20, sourceCap = 3, spare
     }
     for (const reserve of toAppend) if (picked.length < limit) picked.push(reserve);
   }
-  return { items: picked, primary_count: primaryCount, spillover_allowed: spilloverAdmitted, source_counts: Object.fromEntries(family), exceptions, exclusions: [...exclusions, ...pool.map(it => ({ id: it.id, reason: 'selection_limit' }))] };
+  return { items: picked, primary_count: primaryCount, spillover_allowed: spilloverAdmitted, source_counts: Object.fromEntries(family), exceptions, exclusions: [...exclusions, ...(sectionReserves ? [] : pool.map(it => ({ id: it.id, reason: 'selection_limit' })))] };
 }
 
 
@@ -712,7 +765,7 @@ export const dailyWritingSystem = writingInstructions('，只用本条标题和 
 export const dailyEventWritingSystem = dailyWritingSystem
   + '\n本期按事件写稿。若条目含 sources，来源 "1" 使用该条顶层 evidence，其余来源各有冻结原文；综合时，同篇保留不同口径和确有信息增量的分项，明确原始发布机构、独有观点／数字的出处，禁止把不同来源的样本或口径混成一种。卡片新增 source_refs，填实际用于标题、摘要的本条 sources 短编号数组，例如 ["1","2"]，至少保留主源 "1"；单源卡可省略该字段。只使用填入的来源编号所对应的证据。先写来源再写可核实数字，不跨卡取数，不发明来源名、引文、链接或计算值。速读每个有数字的断句都应能在所引用卡的一条实际使用来源中核实；不同出处的事实应加标点分开。';
 
-const newFactWritingRule = '\n如有 new_fact，标题或摘要须实际陈述该新增事实，宜在标题或开头呈现。保留主体、统计期、指标、数值与单位；给出修订时须说清修订与结果。已刊数据可作背景。中英速读都以当天新事实开篇，旧数据或归档房贷报价不能独自领衔。';
+const newFactWritingRule = '\n如有 new_fact，标题或摘要须实际陈述该新增事实，宜在标题或开头呈现。保留主体、统计期、指标、数值与单位；给出修订时须说清修订与结果。零售变化或人口队列前瞻按 new_fact 的中文原句作为一整句呈现，不在同句另加推论；标题可用不重复具体读数和预测的短标题。速读如引用这两类事实，中文保留已验证短句，英文可照抄 new_fact.claim_en，须注明签发机构和同期口径；人口前瞻用 projects that the number of people reaching age X will start a long decline after YYYY 的明确未来语气，不推断公寓需求。已刊数据可作背景。中英速读都以当天新事实开篇，旧数据或归档房贷报价不能独自领衔。';
 const writingEvidenceWindow = it => String(it.description || '').slice(0, 1800);
 const writingSource = (it, fixedEvidence) => it.title + ' ' + (fixedEvidence ? writingEvidenceWindow(it) : it.description);
 const dailyFactMonths = item => [item.daily_fact?.fact?.period, item.daily_fact?.fact?.revised_period]
@@ -1086,7 +1139,8 @@ export function prepareWriting(data, selected, kind = 'daily', context = {}) {
 function dailyFactWritingContext(item) {
   const { daily_fact: binding } = item;
   const reported = binding?.covered || item.prior_report_facts;
-  return { ...(binding ? { new_fact: { evidence: binding.evidence, claim_zh: binding.claim_zh, fact: binding.fact } } : {}),
+  return { ...(binding ? { new_fact: { evidence: binding.evidence, claim_zh: binding.claim_zh, fact: binding.fact,
+      ...(binding.claim_en ? { claim_type: binding.claim_type, claim_en: binding.claim_en } : {}) } } : {}),
     ...(reported?.length ? { already_reported_facts: reported } : {}),
     ...(item.rate_fallback_origin === 'archive' ? { archived_rate: true } : {}) };
 }
@@ -1125,7 +1179,7 @@ export function createWritingRepair(data, selected, kind, validate, validationCo
   const reserveIds = fixedEvidence ? new Set(selected.filter(it => !summaryIds.has(it.id)).map(it => it.id)) : null;
   const system = validationContext.dailyEventPolicy === DAILY_EVENT_POLICY ? dailyEventWritingSystem : fixedEvidence ? dailyWritingSystem : writingSystem;
   const prompt = items => JSON.parse(writingPrompt(kind, items, { ...validationContext, reserveIds }));
-  const invalid = selected.filter(it => {
+  let invalid = selected.filter(it => {
     if (!cards.has(it.id)) { errors.set(it.id, 'Missing writing card'); return true; }
     try { prepareWritingCard(cards.get(it.id), it, validationContext); return false; } catch (error) {
       if (!(error instanceof LlmError)) throw error;
@@ -1153,6 +1207,7 @@ export function createWritingRepair(data, selected, kind, validate, validationCo
     }
   } catch (error) { if (!(error instanceof LlmError)) throw error; metadataError = error.message; }
   if (invalid.length === selected.length) return null;
+  if (errors.has(validationContext.priorityCardId)) invalid = invalid.filter(it => it.id === validationContext.priorityCardId);
   if (!invalid.length && metadataError) return {
     system: system + '\n仅纠正 executive_summary 和 themes，不返回或重写任何 items；已通过的全部卡片由程序保留。',
     user: JSON.stringify({ ...prompt(summaryItems), previous_metadata: { executive_summary: data.executive_summary, themes: data.themes }, error: metadataError }),
@@ -1174,7 +1229,7 @@ export function createWritingRepair(data, selected, kind, validate, validationCo
         replacements.set(card.id, card);
       }
       const canonicalIds = new Set([...(validationContext.canonicalIds || [])].filter(id => !replacements.has(id)));
-      return validate({ ...data, ...(metadataError ? { executive_summary: correction.executive_summary, themes: correction.themes } : metadata), items: selected.map(it => replacements.get(it.id) || cards.get(it.id)) }, { ...context, canonicalIds, ...(summaryShortening ? { summaryShortening } : {}) });
+      return validate({ ...data, ...(metadataError ? { executive_summary: correction.executive_summary, themes: correction.themes } : metadata), items: selected.map(it => replacements.get(it.id) || cards.get(it.id)).filter(Boolean) }, { ...context, canonicalIds, ...(summaryShortening ? { summaryShortening } : {}) });
     }
   };
 }

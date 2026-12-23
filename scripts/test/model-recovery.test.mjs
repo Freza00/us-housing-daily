@@ -929,3 +929,27 @@ test('three pipeline processes inherit backup via GITHUB_ENV and preserve editor
   const fresh = await run('editor', { NEWS_STATE_DIR: path.join(root, 'fresh-state'), GITHUB_ENV: path.join(root, 'fresh-github.env') });
   assert.deepEqual((await manifest(fresh)).attempts.editor.map(x => x.route), ['primary']);
 });
+
+test('a recovered stage uses a proven backup after a same-stage primary first-content timeout', async () => {
+  const model = 'gpt-6.2-sol';
+  const primary = { request_id: 'old-primary', model, route: 'primary', result_kind: 'transport', failed: true,
+    first_content_ms: null, error: 'LLM first content timeout', ms: 150_000 };
+  const backup = { request_id: 'old-backup', model, route: 'backup', result_kind: 'content', failed: true,
+    done: true, finish_reason: 'stop', http_status: 200, first_content_ms: 33_000, ms: 34_000 };
+  for (const [attempts, initialRoute, expected] of [
+    [{ editor: [primary, backup] }, 'primary', 'backup'],
+    [{ writer: [primary, backup] }, 'primary', 'primary'],
+    [{ editor: [primary] }, 'primary', 'primary'],
+    [{ editor: [primary, { ...backup, done: false }] }, 'primary', 'primary'],
+    [{ editor: [primary, { ...backup, result_kind: 'permanent' }] }, 'primary', 'primary'],
+    [{ editor: [primary, { ...backup, model: 'other-model' }] }, 'primary', 'primary'],
+    [{}, 'backup', 'backup']
+  ]) {
+    const requested = [];
+    const client = createLlmClient({ endpoint: 'https://primary.example.com', apiKey: 'fixture-main',
+      fallbackEndpoint: 'https://backup.example.com', fallbackApiKey: 'fixture-backup', initialRoute,
+      ledger: { attempts: structuredClone(attempts) }, fetchImpl: async url => { requested.push(url); return response({ ok: true }); } });
+    assert.deepEqual(await client.call('system', 'user', { label: 'editor' }), { ok: true });
+    assert.deepEqual(requested, ['https://' + expected + '.example.com']);
+  }
+});

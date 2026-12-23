@@ -3,6 +3,10 @@ import { dailyView, eventSourceLink, makeDailyEventMarketPlan } from './daily-ca
 
 const $ = (id) => document.getElementById(id);
 const newsList = $('newsList');
+// Decoration loads independently of edition rendering.
+import('./starfield.mjs?v=2026-12-23-astra').then(({ attachStarfield }) => {
+  attachStarfield(document.querySelector('.header-stars'), newsList);
+}).catch(() => {});
 const filterbar = $('filterbar');
 const datestrip = $('datestrip');
 const updatedEl = $('updated');
@@ -49,6 +53,11 @@ const I18N = {
       other: '本期部分研究来源或历史记录不完整。',
       revised: (rev, complete) => complete ? `第 ${rev} 版：已补齐此前缺失的历史记录。` : `第 ${rev} 版：已补充历史记录。`,
       partial: (count, target) => `本期刊出 ${count}／${target} 条，部分稿件暂缓刊出。`,
+      dailySelectionOnly: (selected, target) => `目标 ${target} 条，实际选定并刊出 ${selected} 条。`,
+      dailyStages: ({ target, selected, published, selection, writing, review }) => [
+        selection && `目标 ${target} 条`, `选定 ${selected} 条`,
+        writing && `${writing} 条未进入终审`, review && `终审精简 ${review} 条`, `刊出 ${published} 条`,
+      ].filter(Boolean).join('，') + '。',
     },
     updated_prefix: '更新于 ',
     timezone_label: '北京',
@@ -137,6 +146,12 @@ const I18N = {
       other: 'Some research sources or historical records are incomplete.',
       revised: (rev, complete) => complete ? `Edition ${rev}: updated after missing historical records were restored.` : `Edition ${rev}: updated with additional historical records.`,
       partial: (count, target) => `This issue includes ${count} of ${target} planned stories. Some stories were held back.`,
+      dailySelectionOnly: (selected, target) => `Selected and published ${selected} of ${target} target items.`,
+      dailyStages: ({ target, selected, published, selection, writing, review }) => [
+        `${selection ? `Of a target of ${target}, ` : ''}${selected} items were selected`,
+        writing && `${writing} did not reach final review`,
+        review && `${review} ${review === 1 ? 'was' : 'were'} removed in final review`, `and ${published} were published`,
+      ].filter(Boolean).join(', ') + '.',
     },
     updated_prefix: 'Updated ',
     timezone_label: 'ET',
@@ -1802,6 +1817,23 @@ function renderBrief(data) {
   renderCoverage(data);
 }
 
+function dailyStageCoverage(data, losses, labels) {
+  const target = data.selection_target;
+  const published = data.items?.length;
+  const { selection, writing, review } = losses || {};
+  if (!Array.isArray(data.items) || ![target, selection, writing, review].every(n => Number.isSafeInteger(n) && n >= 0)) return '';
+  const selected = target - selection;
+  if (published < 1 || selected - writing - review !== published ||
+      (data.selection_count !== undefined && data.selection_count !== selected) ||
+      (data.selection_shortfall !== undefined && data.selection_shortfall !== selection) ||
+      (data.content_target !== undefined && data.content_target !== selected)) return '';
+  const postSelectionLoss = writing + review;
+  if ((data.content_status === 'partial' && !postSelectionLoss) ||
+      (['passed', 'complete'].includes(data.content_status) && postSelectionLoss)) return '';
+  if (postSelectionLoss) return labels.dailyStages({ target, selected, published, selection, writing, review });
+  return selection ? labels.dailySelectionOnly(selected, target) : '';
+}
+
 function renderCoverage(data) {
   const details = $('researchCoverage'), list = $('researchStatus');
   const note = $('coverageNote'), hint = $('coverageHint');
@@ -1827,7 +1859,11 @@ function renderCoverage(data) {
   }
   if (researchGap) messages.push(labels.research);
   if (otherGap && !historyGap) messages.push(labels.other);
-  if (data.content_status === 'partial' && Array.isArray(data.items) && Number.isFinite(data.content_target)) {
+  const stageLosses = data.kind === 'daily' ? data._diagnostics?.writing_plan?.stage_losses : undefined;
+  if (stageLosses !== undefined) {
+    const contentNote = dailyStageCoverage(data, stageLosses, labels);
+    if (contentNote) messages.push(contentNote);
+  } else if (data.content_status === 'partial' && Array.isArray(data.items) && Number.isFinite(data.content_target)) {
     messages.push(labels.partial(data.items.length, data.content_target));
   }
   const recoveredFrom = data.recovered_from_revision ?? data._diagnostics?.recovered_from_revision;

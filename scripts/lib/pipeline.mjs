@@ -7,7 +7,7 @@ import { shouldRun, buildWindow, coverageGaps, canAttemptRecoverySchedule, recov
 import { beijingDateStr } from './dates.mjs';
 import { createCollector, hasPublicationEvidence } from './sources.mjs';
 import { DAILY_BACKLOG_MAX_AGE_MS, sourceLower, stageCapture, mergeCheckpoints, finishCapture, stageSupplement, mergeRawItems, materialFingerprint, uniqueSourceHealth, captureCounts } from './collection-checkpoint.mjs';
-import { createLlmClient, ISSUE_MODEL_BUDGET_MS, LlmError, modelBudgetState, modelRequestTimeout } from './llm-client.mjs';
+import { createLlmClient, ISSUE_MODEL_BUDGET_MS, ISSUE_MODEL_REQUEST_LIMIT, LlmError, modelBudgetState, modelRequestTimeout } from './llm-client.mjs';
 import { DAILY_CARD_POLICY, DAILY_EVENT_POLICY, makeDailyEventMarketPlan, makeMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
 import { SECTIONS, dedupe, itemId } from './news-core.mjs';
 import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, RATE_LEAD_MAX_AGE_MS, isFreshLeadRate, isBenchmarkRateStory, isMortgageRateStory, isObservedUsRateSentence, isQualifiedLeadRateStory, compareLeadRates, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, selectItems, writingSystem, dailyWritingSystem, dailyEventWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
@@ -896,6 +896,13 @@ export async function runPipeline(kind = 'daily', options = {}) {
     const writerBatch = createModelBatch(selection.items);
     const selectedDigest = fingerprint(dailyEventPolicy ? [selection.items, marketCardIds] : selection.items);
     let savedCards = store && await store.get('cards'), savedMetadata = store && await store.get('metadata');
+    const preferredLead = dailyEventPolicy && primary[0]?.source_id === 'mnd-rates'
+      && primary[0].published_at >= window.lower ? primary[0] : null;
+    const leadFailureKinds = new Set(['missing_card', 'card_fields', 'source_refs', 'numeric_evidence', 'card_validation']);
+    let leadFailure = leadFailureKinds.has(savedCards?.lead_failure) ? savedCards.lead_failure : null;
+    let leadFallbackFinalized = savedCards?.lead_fallback_finalized === true;
+    const needsLeadRepair = () => preferredLead && !savedCards?.items.some(card => card.id === preferredLead.id);
+
     const spilloverAllowed = Boolean(selection.spillover_allowed);
     const mayReplace = dailyEventPolicy ? (reserve, original) => {
       const projected = primary.map(item => item.id === original.id ? reserve : item);
@@ -912,7 +919,8 @@ export async function runPipeline(kind = 'daily', options = {}) {
       for (const card of savedCards.items) {
         try { items.push(validateWritingCard(card, byId.get(card.id), writingContext)); } catch (error) { if (!(error instanceof LlmError)) throw error; }
       }
-      savedCards = { selected_digest: selectedDigest, items };
+      savedCards = { selected_digest: selectedDigest, items, ...(leadFailure ? { lead_failure: leadFailure } : {}),
+        ...(leadFallbackFinalized ? { lead_fallback_finalized: true } : {}) };
       await store.put('cards', savedCards);
     }
     const metadataInputs = cacheHit => {
@@ -938,12 +946,26 @@ export async function runPipeline(kind = 'daily', options = {}) {
       const byId = new Map(inputs.map(it => [it.id, it]));
       if (data.items.some(it => !byId.has(it?.id)) || new Set(data.items.map(it => it.id)).size !== data.items.length) return;
       const valid = [];
-      for (const card of data.items) { try { valid.push(prepareWritingCard(card, byId.get(card.id), { ...writingContext, ...context })); } catch (error) { if (!(error instanceof LlmError)) throw error; } }
+      const leadId = preferredLead ? inputs[0]?.id : null;
+      if (needsLeadRepair() && !data.items.some(card => card.id === leadId)) leadFailure ||= 'missing_card';
+      for (const card of data.items) {
+        try {
+          valid.push(prepareWritingCard(card, byId.get(card.id), { ...writingContext, ...context }));
+        } catch (error) {
+          if (!(error instanceof LlmError)) throw error;
+          if (leadId && card.id === leadId && needsLeadRepair()) {
+            const message = error.message;
+            leadFailure = /number absent|percentage |Output level differs/.test(message) ? 'numeric_evidence'
+              : /^Invalid source_refs/.test(message) ? 'source_refs'
+                : /^Invalid .*writing/.test(message) ? 'card_fields' : 'card_validation';
+          }
+        }
+      }
       const mapped = context.cacheHit ? valid : writerBatch.writing({ items: valid }).items;
-      if (mapped.length) {
+      if (mapped.length || leadFailure) {
         const previous = savedCards?.items || [];
         const combined = dailyPool ? [...mapped, ...previous] : [...previous, ...mapped];
-        savedCards = { selected_digest: selectedDigest, items: [...new Map(combined.map(it => [it.id, it])).values()] };
+        savedCards = { selected_digest: selectedDigest, items: [...new Map(combined.map(it => [it.id, it])).values()], ...(leadFailure ? { lead_failure: leadFailure } : {}) };
         await store.put('cards', savedCards);
       }
       if (!data?.executive_summary) return;
@@ -970,11 +992,39 @@ export async function runPipeline(kind = 'daily', options = {}) {
       savedMetadata = { selected_digest: selectedDigest, executive_summary: metadata.executive_summary, themes: metadata.themes, ...(summaryShortening ? { summary_shortening: summaryShortening } : {}), ...(outlookFallback ? { outlook_fallback: outlookFallback } : {}) };
       await store.put('metadata', savedMetadata);
     };
-    let completeAnswer, completeContext, assembledSummaryError;
+    let completeAnswer, completeContext, assembledSummaryError, repairPreferredLead;
     const assembleWithSummary = () => {
       assembledSummaryError = undefined;
       return assemble({ requireSummary: true, ...(dailyFactPolicy ? { onSummaryError: error => { assembledSummaryError = error.message; } } : {}) });
     };
+    const validatedPool = () => ({ items: savedCards.items, executive_summary: savedMetadata?.executive_summary ?? null, themes: savedMetadata?.themes || [],
+      validation_notes: savedMetadata?.summary_shortening ? { summary_shortening: savedMetadata.summary_shortening } : {} });
+    const mayRepairPreferredLead = () => {
+      const budget = modelBudget('writer');
+      const issueRequests = Object.values(store.manifest.attempts || {}).flat().length;
+      const timeLeft = Math.min(modelDeadlineMs - Date.now(), ISSUE_MODEL_BUDGET_MS - budget.spentMs);
+      return !budgetUnknown && !budget.stageExhausted && issueRequests + 1 < ISSUE_MODEL_REQUEST_LIMIT
+        && timeLeft > modelRequestTimeout('reviewer');
+    };
+    const finalizeLeadFallback = async () => {
+      const fallback = needsLeadRepair() && assembleWithSummary();
+      if (!fallback) return null;
+      leadFallbackFinalized = true;
+      savedCards = { ...savedCards, lead_fallback_finalized: true };
+      await store.put('cards', savedCards);
+      return fallback;
+    };
+    const boundedLeadRepair = repair => repair && ({
+      ...repair,
+      async validate(data, context) {
+        try {
+          return await repair.validate(data, context);
+        } catch (error) {
+          if (!(error instanceof LlmError) || !await finalizeLeadFallback()) throw error;
+          return validatedPool();
+        }
+      }
+    });
     const validate = async (data, context = {}) => {
       completeAnswer = structuredClone(data);
       completeContext = context;
@@ -984,6 +1034,12 @@ export async function runPipeline(kind = 'daily', options = {}) {
         if (!Array.isArray(data?.items) || data.items.some(card => !ids.has(card?.id)) || new Set(data.items.map(card => card.id)).size !== data.items.length) throw new LlmError('Invalid daily writing references');
         await persistParts(data, context, data.validation_notes?.summary_shortening);
         const edition = assembleWithSummary();
+        repairPreferredLead = Boolean(edition && needsLeadRepair() && !leadFallbackFinalized);
+        if (repairPreferredLead) {
+          if (mayRepairPreferredLead()) throw new LlmError('Preferred current mortgage rate card did not validate');
+          await finalizeLeadFallback();
+          repairPreferredLead = false;
+        }
         if (!edition) {
           const inputs = context.cacheHit ? selection.items : writerBatch.items;
           if (!assemble()) {
@@ -995,8 +1051,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
           throw new LlmError(assembledSummaryError || 'Executive summary does not reference any published story in the assembled issue');
         }
         // Cache the verified pool and unprojected metadata for cold resume.
-        return { items: savedCards.items, executive_summary: savedMetadata?.executive_summary ?? null, themes: savedMetadata?.themes || [],
-          validation_notes: savedMetadata?.summary_shortening ? { summary_shortening: savedMetadata.summary_shortening } : {} };
+        return validatedPool();
       }
       let preparedWriting, result;
       try {
@@ -1017,24 +1072,53 @@ export async function runPipeline(kind = 'daily', options = {}) {
     const writerBudget = modelBudget('writer');
     const writerBudgetDone = writerBudget.stageExhausted || writerBudget.issueExhausted || budgetUnknown
       || Date.now() >= modelDeadlineMs || writerBudget.spentMs >= ISSUE_MODEL_BUDGET_MS;
-    const fullEdition = dailyPool && assembleWithSummary();
+    const fullEdition = dailyPool && (!needsLeadRepair() || leadFallbackFinalized || !mayRepairPreferredLead()) && assembleWithSummary();
+    if (fullEdition && needsLeadRepair() && !leadFallbackFinalized) await finalizeLeadFallback();
     const partialEdition = dailyPool && !fullEdition && writerBudgetDone && assemble({ allowPartial: true });
     const preassembled = fullEdition || partialEdition;
     let writerExhausted = !!partialEdition;
+    const priorityCardId = needsLeadRepair() ? shortIds.get(preferredLead.id) : undefined;
     if (preassembled) written = preassembled;
     else if (!dailyPool && savedCards?.items.length === selection.items.length && savedMetadata) written = await validate(saved, { canonicalIds, summaryShortening: savedMetadata.summary_shortening });
     else {
-      const resume = saved.items.length && createWritingRepair(saved, writerBatch.items, kind, validate, { ...writingContext, canonicalIds, assembledSummaryError, summaryShortening: savedMetadata?.summary_shortening });
+      const resumePreferredLead = Boolean(assembleWithSummary() && priorityCardId);
+      const savedRepair = saved.items.length && createWritingRepair(saved, writerBatch.items, kind, validate, {
+        ...writingContext, canonicalIds, assembledSummaryError, summaryShortening: savedMetadata?.summary_shortening,
+        ...(resumePreferredLead ? { priorityCardId } : {})
+      });
+      const resume = resumePreferredLead ? boundedLeadRepair(savedRepair) : savedRepair;
       try {
         written = await client.call(resume?.system || (dailyEventPolicy ? dailyEventWritingSystem : dailyPool ? dailyWritingSystem : writingSystem), resume?.user || writingPrompt(kind, writerBatch.items, writingContext),
-          { model, effort: writerEffort, label: 'writer', maxTokens: 16000, validate: (data, context) => context?.cacheHit ? validate(data, context) : (resume?.validate || validate)(data, context), repair: (data, error) => /Invalid repair reference|Metadata repair cannot replace cards|Repair coverage mismatch/.test(error?.message || '') ? null : createWritingRepair(completeAnswer || data, writerBatch.items, kind, validate, { ...writingContext, ...completeContext, assembledSummaryError }) });
+          { model, effort: writerEffort, label: 'writer', maxTokens: 16000, validate: (data, context) => context?.cacheHit ? validate(data, context) : (resume?.validate || validate)(data, context),
+            repair(data, error) {
+              if (/Invalid repair reference|Metadata repair cannot replace cards|Repair coverage mismatch/.test(error?.message || '')) return null;
+              const correction = createWritingRepair(completeAnswer || data, writerBatch.items, kind, validate, {
+                ...writingContext, ...completeContext, assembledSummaryError, ...(repairPreferredLead ? { priorityCardId } : {})
+              });
+              return repairPreferredLead ? boundedLeadRepair(correction) : correction;
+            } });
         if (dailyPool) written = assemble({ requireSummary: true });
       } catch (error) {
         if (!dailyPool || !(error instanceof LlmError || error.llmTransport)) throw error;
-        written = assemble({ allowPartial: true });
+        const validatedFallback = await finalizeLeadFallback();
+        written = validatedFallback || assemble({ allowPartial: true });
         if (!written) throw error;
-        writerExhausted = true;
+        writerExhausted = !validatedFallback;
       }
+    }
+    if (preferredLead && (leadFailure || written.items[0]?.id !== preferredLead.id)) {
+      written.writing.lead_rate = {
+        preferred_id: preferredLead.id, published_id: written.items[0]?.id,
+        result: written.items[0]?.id === preferredLead.id ? 'repaired' : 'reserve',
+        failure: leadFailure || 'writer_unvalidated'
+      };
+    }
+    if (dailyEventPolicy) {
+      written.writing.stage_losses = {
+        selection: storyTarget - primary.length,
+        writing: primary.length - written.items.length,
+        review: 0
+      };
     }
     if (until === 'writer') return boundary('writer');
     await options.onCheckpoint?.('writer', store);
@@ -1050,6 +1134,9 @@ export async function runPipeline(kind = 'daily', options = {}) {
     const editionReview = dailyEventPolicy ? buildDailyEditionReview(written, {
       items: writerProjection.items, reserves: reviewReserves, hardData: hardData || [],
       overflow: writerProjection.plan.overflow, context: reviewContext, window, sourceCap: spilloverAllowed ? 5 : 3,
+      mayReplace: (reserve, retained) => isDeepStrictEqual(
+        projectMarket([...retained, reserve]).plan.cards, writerProjection.plan.cards
+      ),
       coverage: {
         collection_gaps: coverageGaps(snapshots, window),
         unavailable_sources: health.filter(source => source.required && (snapshot.source_funnel ? requiredSourceProblem(source) : source.status !== 'ok')).map(source => source.id),

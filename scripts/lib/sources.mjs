@@ -17,7 +17,7 @@ const attr = (s, name) => s.match(new RegExp('\\b' + name + '\\s*=\\s*["\']([^"\
 const errorMessage = e => e.message + (e.cause?.code ? ' (' + e.cause.code + ')' : '');
 const hostname = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 export const isGoogleNews = url => hostname(url) === 'news.google.com';
-const scopedPublisher = url => /^(?:resiclubanalytics\.com|news\.btrlist\.com|pei-privaterealestate\.com|perenews\.com)$/.test(hostname(url));
+const scopedPublisher = url => /^(?:resiclubanalytics\.com|news\.btrlist\.com|harconnect\.com|pei-privaterealestate\.com|perenews\.com)$/.test(hostname(url));
 const googleShellTitle = title => /^(?:redirect(?:ing)? (?:via|to) )?google news(?:\s*[-|:]\s*(?:redirect|headlines))?$/i.test(typeof title === 'string' ? title : '');
 export function hasPublicationEvidence(item) {
   if (!item || typeof item !== 'object' || typeof item.description !== 'string') return false;
@@ -85,6 +85,9 @@ export function extractArticle(html, url, source = {}) {
     else if (/^(?:skip to main content|an official website|here.s how you know)\b/i.test(body)) body = clean(metadata.description || metadata['og:description'] || '');
   }
   const host = hostname(url);
+  const nmhcRelease = host === 'nmhc.org' && /^\/resources\/nmhc-quarterly-survey-of-apartment-conditions-[a-z]+-20\d{2}\/?$/i.test(new URL(url).pathname);
+  const nmhcPageDate = nmhcRelease && jsonNodes.find(node => node['@type'] === 'WebPage' && typeof node.url === 'string'
+    && canonicalUrl(node.url) === canonicalUrl(url))?.datePublished;
   const nmhcDate = host === 'nmhc.org' && html.match(/<h4\b[^>]*class=["'][^"']*\bpage__header--date\b[^"']*["'][^>]*>([\s\S]*?)<\/h4>/i)?.[1];
   const explicit = article.datePublished || metadata['article:published_time'] || metadata['datePublished'] || metadata['pubdate'] || html.match(/<time\b[^>]*datetime=["']([^"']+)/i)?.[1];
   const visible = !scopedPublisher(url) && host !== 'nmhc.org' && body.slice(0, 1800).match(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+20\d{2}\b/i)?.[0];
@@ -99,11 +102,16 @@ export function extractArticle(html, url, source = {}) {
     extraction = 'publisher_body';
     access = body ? 'public' : 'preview';
   }
+  if (host === 'triconhomes.com' && /^\/insights\/[^/]+\/?$/.test(new URL(url).pathname)) {
+    body = clean(divContent(contentHtml, /class=["'][^"']*\bwp-block-post-content\b/));
+    extraction = 'publisher_body';
+  }
   if (scopedPublisher(url)) {
     const scope = host === 'resiclubanalytics.com'
       ? divContent(contentHtml, /class=["'][^"']*\bdream-post-content-doc\b/)
       : host === 'news.btrlist.com' ? divContent(contentHtml, /\bid=["']content-blocks["']/)
-        : divContent(contentHtml, /\bid=["']article-body-portal["']/);
+        : host === 'harconnect.com' ? divContent(contentHtml, /class=["'][^"']*\bpost-content\s+entry-content\b/)
+          : divContent(contentHtml, /\bid=["']article-body-portal["']/);
     const paragraphs = [...scope.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/gi)]
       .filter(match => !/(?:\shidden(?:\s|=|$)|aria-hidden\s*=\s*["']true|display\s*:\s*none)/i.test(match[1]))
       .map(match => clean(match[2]))
@@ -128,19 +136,21 @@ export function extractArticle(html, url, source = {}) {
   const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].find(m => attr(m[0], 'rel') === 'canonical')?.[0];
   let canonical = attr(canonicalTag || '', 'href') || url;
   try { if (new URL(canonical, url).hostname.replace(/^www\./, '') !== new URL(url).hostname.replace(/^www\./, '')) canonical = url; } catch { canonical = url; }
-  return { title, description: body.slice(0, 6000), ...dateFields(pressReleaseDate ?? (explicit || clean(nmhcDate || '') || visible)), modified_at: parseDate(article.dateModified || metadata['article:modified_time']),
+  return { title, description: body.slice(0, 6000), ...dateFields(pressReleaseDate ?? (explicit || nmhcPageDate || clean(nmhcDate || '') || visible)), modified_at: parseDate(article.dateModified || metadata['article:modified_time']),
     extraction, canonical: canonicalUrl(new URL(canonical, url).href), content_hash: hash(body), access,
     ...(googleNewsShell ? { google_news_shell: true } : {}) };
 }
 
-export function discoverLinks(text, base, source) {
+const narSource = source => source.id === 'nar-research';
+
+export function discoverLinks(text, base, source, linkErrors = []) {
   if (source.listing_content_start) {
     const start = text.indexOf(source.listing_content_start);
     if (start < 0) return [];
     text = text.slice(start);
   }
   const found = new Map(), include = source.include ? new RegExp(source.include, 'i') : null;
-  const add = (href, title = '') => {
+  const add = (href, title = '', recovered = false) => {
     try { const u = new URL(decode(href).replace(/^[\u2018\u2019\u201c\u201d]+|[\u2018\u2019\u201c\u201d]+$/g, ''), base); if (!/^https?:$/.test(u.protocol)) return;
       if (!source.external_links && u.hostname.replace(/^www\./, '') !== new URL(base).hostname.replace(/^www\./, '')) return;
       const link = u.href;
@@ -152,10 +162,32 @@ export function discoverLinks(text, base, source) {
       if (!include && !/\.pdf(?:\?|$)/i.test(link) && (clean(title).length < 22 || /privacy|terms of|contact us|sign in|read more|learn more|view all/i.test(clean(title)))) return;
       if (source.strip_link_query) u.search = '';
       const key = canonicalUrl(u.href);
-      if (!found.has(key) || title.length > found.get(key).title.length) found.set(key, { link: u.href, title: clean(title) });
+      if (!found.has(key) || title.length > found.get(key).title.length) found.set(key, { link: u.href, title: clean(title), ...(recovered ? { recovered } : {}) });
     } catch {}
   };
-  for (const m of text.matchAll(/<a\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) add(m[2], m[4]);
+  for (const m of text.matchAll(/<a\b([^>]*?)\shref\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const [, attributes, doubleQuoted, singleQuoted, title] = m;
+    const href = doubleQuoted ?? singleQuoted;
+    if (narSource(source) && /%3c(?:\/?[a-z]|%2f[a-z])|&lt;\/?[a-z]/i.test(href)) {
+      try {
+        const bad = new URL(decode(href), base);
+        if (hostname(bad.href) !== 'nar.realtor' || !include?.test(bad.href)) continue;
+        // The CMS converts the swallowed second href into empty attributes named after its URL segments.
+        const first = bad.pathname.match(/^(\/news\/economists-outlook\/[a-z0-9-]+)%e2%80%9d%3e%3cstrong%3e.+%3c\/a%3e.+%3ca%20href=$/i)?.[1];
+        const second = attributes.match(/(?:^|\s)https:=""\s+www\.nar\.realtor=""\s+news=""\s+economists-outlook=""\s+([a-z0-9-]+)=""\s*$/i)?.[1];
+        if (first && second && !first.endsWith('/' + second) && clean(title)) {
+          add(first, '', true);
+          add('/news/economists-outlook/' + second, title, true);
+        } else {
+          linkErrors.push({ url: base, code: 'malformed_article_link', error: 'Directory article link contains embedded HTML' });
+        }
+      } catch {
+        linkErrors.push({ url: base, code: 'malformed_article_link', error: 'Directory article link could not be parsed' });
+      }
+      continue;
+    }
+    add(href, title);
+  }
   if (/<urlset\b/i.test(text)) {
     const urls = [...text.matchAll(/<url\b[^>]*>([\s\S]*?)<\/url>/gi)].map(m => ({ link: m[1].match(/<loc>([\s\S]*?)<\/loc>/i)?.[1], modified: m[1].match(/<lastmod>([^<]+)/i)?.[1] || '' })).sort((a,b) => b.modified.localeCompare(a.modified));
     for (const u of urls) if (u.link) add(u.link);
@@ -252,7 +284,8 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
   async function request(url, source, { conditional: allowConditional = true, paginationRunId = null } = {}) {
     const old = docs[url];
     const isLegacyUnverifiedRss = Array.isArray(old?.items) && (!Array.isArray(old?.raw_entries) || old?.well_formed !== true);
-    const conditional = allowConditional && old?.final_url && !isLegacyUnverifiedRss ? old : null;
+    const isLegacyNarListing = narSource(source) && old?.links && !Array.isArray(old.link_errors);
+    const conditional = allowConditional && old?.final_url && !isLegacyUnverifiedRss && !isLegacyNarListing ? old : null;
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
     try {
       const fetchSource = source.http_client === 'https' ? nativeFetchImpl : fetchImpl;
@@ -313,7 +346,10 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
             }))
           };
         }
-        else document = { article: extractArticle(text, finalUrl, source), links: discoverLinks(text, finalUrl, source), embedded_pdfs: [...text.matchAll(/<(?:iframe|embed|object)\b[^>]*(?:src|data)=["']([^"']+\.pdf(?:\?[^"']*)?)["']/gi)].map(m => new URL(m[1], finalUrl).href) };
+        else {
+          const linkErrors = [];
+          document = { article: extractArticle(text, finalUrl, source), links: discoverLinks(text, finalUrl, source, linkErrors), ...(narSource(source) ? { link_errors: linkErrors } : {}), embedded_pdfs: [...text.matchAll(/<(?:iframe|embed|object)\b[^>]*(?:src|data)=["']([^"']+\.pdf(?:\?[^"']*)?)["']/gi)].map(m => new URL(m[1], finalUrl).href) };
+        }
       }
       const value = { ...document, final_url: finalUrl, first_seen_at: old?.first_seen_at || now, etag: res.headers.get('etag'), last_modified: res.headers.get('last-modified'), checked_at: now, ...(paginationRunId ? { pagination_run_id: paginationRunId } : {}) };
       docs[url] = value; return value;
@@ -335,6 +371,10 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
         const value = await request(url, source, { paginationRunId });
         const page = source.type === 'page' && (url === source.url || !source.include);
         if ((Array.isArray(value.items) && !value.items.length) || (!value.items && !page && !['html', 'page'].includes(source.type) && !source.is_research)) throw Object.assign(new Error('Feed contained no parsed items'), { sourceCode: 'empty_feed' });
+        if (!value.items && !page && !value.links?.length && value.link_errors?.length) {
+          (health.article_errors ||= []).push(...value.link_errors);
+          throw Object.assign(new Error(value.link_errors[0].error), { sourceCode: 'malformed_article_link' });
+        }
         if (!value.items && !page && !value.links?.length) throw Object.assign(new Error('Directory contained no matching links'), { sourceCode: 'no_matching_links' });
         document = value; selectedUrl = url; singlePage = page;
         break;
@@ -522,16 +562,37 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
       items = [...itemsByLink.values()];
       rssCoverageProven = reachedOrderedHorizon && allPagesOrdered && crossPageConsistent && !health.pagination_errors?.length;
     }
+    const requirePublisherBody = source.id === 'harconnect-mls';
     if (document.items && mode !== 'discovery_only' && health.route_kind !== 'aggregator') {
-      const needing = items.filter(it => (!it.published_at || it.published_at >= sourceLower) && (it.description.length < 160 || !it.published_at)).slice(0, source.max_articles || 4);
+      const eligible = items.filter(it => (!it.published_at || it.published_at >= sourceLower)
+        && (requirePublisherBody ? it.published_at < upper && !hasPublicationEvidence(it) : it.description.length < 160 || !it.published_at));
+      const needing = eligible.slice(0, source.max_articles || 4);
       const hydrated = new Map((await mapLimit(needing, 2, async it => { const result = await enrich({ ...it, ...{ mutable: !!source.mutable } }); return [it.link, result]; })));
       items = items.map(it => hydrated.get(it.link) || it);
+      if (requirePublisherBody) {
+        health.article_budget_skipped = eligible.length - needing.length;
+        for (const item of hydrated.values()) {
+          if (hasPublicationEvidence(item)) continue;
+          const failure = item.enrichment_error
+            ? attemptError(item.link, new Error(item.enrichment_error))
+            : { url: item.link, code: 'insufficient_evidence', error: 'Article body unavailable or too short' };
+          (health.article_errors ||= []).push(failure);
+        }
+      }
     }
     let discoveredLinks = document.links || [];
+    if (document.link_errors?.length) (health.article_errors ||= []).push(...document.link_errors);
     if (mode !== 'discovery_only' && source.follow_directories && discoveredLinks.length) {
       const follow = new RegExp(source.follow_directories, 'i');
       const nested = await mapLimit(discoveredLinks.filter(x => follow.test(x.link)).slice(0, 3), 2, async link => {
-        try { return (await request(link.link, source)).links || []; } catch (e) { (health.article_errors ||= []).push({url:link.link,error:errorMessage(e)}); return []; }
+        try {
+          const nestedDocument = await request(link.link, source);
+          if (nestedDocument.link_errors?.length) (health.article_errors ||= []).push(...nestedDocument.link_errors);
+          return nestedDocument.links || [];
+        } catch (e) {
+          (health.article_errors ||= []).push(attemptError(link.link, e));
+          return [];
+        }
       });
       discoveredLinks = [...new Map([...discoveredLinks, ...nested.flat()].filter(x => !follow.test(x.link)).map(x => [x.link, x])).values()];
     }
@@ -574,6 +635,10 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
               let doc = link.link === selectedUrl ? document : (cachedDoc || await request(link.link, source));
               if ((!doc.article || doc.article.description.length < 160) && doc.embedded_pdfs?.length) doc = await request(doc.embedded_pdfs[0], source);
               if (!doc.article) throw new Error('Article body unavailable');
+              if (link.recovered && (!(doc.article.published_at > 0) || canonicalUrl(doc.final_url) !== canonicalUrl(link.link)
+                  || doc.article.canonical !== canonicalUrl(link.link))) {
+                throw Object.assign(new Error('Recovered link did not resolve to the dated canonical article'), { sourceCode: 'unverified_recovered_link' });
+              }
               const title = source.prefer_link_title && link.title?.length > 20 ? link.title : doc.article.title || link.title;
               let description = doc.article.description;
               if (source.prefer_link_title) { const at = description.toLowerCase().indexOf(title.toLowerCase()); if (at >= 0) description = description.slice(at); }
@@ -637,14 +702,15 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
     health.recent = items.filter(it => it.published_at >= sourceLower && it.published_at < upper).length;
     const inIssue = items.filter(it => it.published_at > 0 && it.published_at >= lower && it.published_at < upper);
     health.recent_in_issue = inIssue.length;
-    health.recent_insufficient = mode === 'discovery_only' ? 0 : inIssue.filter(it => it.evidence_status === 'insufficient' || it.access === 'paywalled' || it.description.length < 80).length;
-    health.unreadable_recent = items.filter(it => it.published_at >= sourceLower && it.published_at < upper && (it.description.length < 80 || it.evidence_status === 'insufficient')).length;
+    const unreadable = it => requirePublisherBody ? !hasPublicationEvidence(it) : it.description.length < 80 || it.evidence_status === 'insufficient';
+    health.recent_insufficient = mode === 'discovery_only' ? 0 : inIssue.filter(it => unreadable(it) || it.access === 'paywalled').length;
+    health.unreadable_recent = items.filter(it => it.published_at >= sourceLower && it.published_at < upper && unreadable(it)).length;
     health.access_limited = items.filter(it => ['preview', 'paywalled'].includes(it.access)).length;
     if (mode !== 'discovery_only' && ((health.recent && health.unreadable_recent === health.recent) || (!document.items && items.every(it => !hasPublicationEvidence(it))) || (!document.items && health.canary_error && health.live_articles === 0 && health.revalidated_articles === 0))) health.status = 'unreadable';
     health.earliest_dated = Math.min(...items.filter(it => it.published_at).map(it => it.published_at), Infinity);
     if (!Number.isFinite(health.earliest_dated)) health.earliest_dated = null;
     if (document.items) {
-      const canCertifyRss = rssCoverageProven && health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && !health.article_errors?.length && !health.undated && health.earliest_dated !== null && health.earliest_dated < sourceLower;
+      const canCertifyRss = rssCoverageProven && health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && !health.article_errors?.length && !health.article_budget_skipped && !health.undated && health.earliest_dated !== null && health.earliest_dated < sourceLower;
       health.coverage_basis = canCertifyRss ? 'ordered_date_horizon' : 'unverified';
       if (canCertifyRss) health.coverage = { lower: sourceLower, upper };
     } else {

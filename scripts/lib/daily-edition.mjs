@@ -1,5 +1,6 @@
-import { geographyEvidenceMatches, validateWritingMetadata, isQualifiedLeadRateStory, compareLeadRates } from './editorial.mjs';
+import { DAILY_EVENT_POLICY, geographyEvidenceMatches, validateWritingMetadata, isQualifiedLeadRateStory, compareLeadRates } from './editorial.mjs';
 import { LlmError } from './llm-client.mjs';
+import { canMergeDailyEventItems } from './daily-events.mjs';
 import { assertEditorialEvidence } from './editor-evidence.mjs';
 import { buildDefaultOutlook, referenceDateForItems } from './release-calendar.mjs';
 import { ARCHIVED_RATE_SUMMARY_LEAD, DAILY_FACT_POLICY } from './daily-report-facts.mjs';
@@ -64,7 +65,8 @@ export function assembleDailyEdition(primary, pool, cards, metadata, { fixedOutl
     const familyExceptions = [];
     const slotFamilyCount = family => !family ? 0 : slots.filter(it => it && it.source_family === family).length;
     const reserveFor = (index, predicate, deferredIndex = index) => {
-      const reserveIndex = reserves.findIndex(reserve => predicate(reserve) && mayReplace(reserve, primary[deferredIndex]));
+      const reserveIndex = reserves.findIndex(reserve => predicate(reserve) && mayReplace(reserve, primary[deferredIndex])
+        && (dailyEventPolicy !== DAILY_EVENT_POLICY || !slots.some(story => canMergeDailyEventItems(reserve, story))));
       if (reserveIndex < 0) return null;
       const [reserve] = reserves.splice(reserveIndex, 1);
       const card = byId.get(reserve.id);

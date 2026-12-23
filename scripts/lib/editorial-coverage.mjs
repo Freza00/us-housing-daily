@@ -26,6 +26,10 @@ export function sourceHealth(row, source = {}, funnel, now = row.checked_at) {
     if (row.canary_error.code) reasons.add(row.canary_error.code);
   }
   if (row.article_errors?.some(err => err.code && err.code !== 'insufficient_evidence')) reasons.add('article_fetch_error');
+  for (const err of row.article_errors || []) {
+    if (['malformed_article_link', 'unverified_recovered_link'].includes(err.code)) reasons.add(err.code);
+  }
+  if (row.article_budget_skipped > 0) reasons.add('article_budget_exhausted');
   if (row.stop_reason === 'access_blocked') reasons.add('access_blocked');
   if (row.stop_reason === 'partial_listing') reasons.add('partial_listing');
   if (allUndated(row)) reasons.add('undated_all');

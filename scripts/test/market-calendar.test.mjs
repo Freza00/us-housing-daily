@@ -188,9 +188,10 @@ test('Census preliminary construction and revised permits stay distinct from a c
     ]));
     return new Response('', { status: 503 });
   };
-  const { events } = await collectMarketCalendar({
+  const { events, errors } = await collectMarketCalendar({
     from: '2026-12-17', to: '2026-12-23', now: cutoff('2026-12-18T02:00:00Z'), fetchImpl, fredApiKey: ''
   });
+  assert.ok(!errors.some(error => error.code === 'unmatched_release_date' && error.url.includes('rid=27')));
   assert.deepEqual(events.filter(event => ['starts', 'permits', 'completions'].includes(event.code))
     .map(event => [event.code, event.stage, new Date(event.scheduled_at).toISOString(), event.actual]), [
     ['completions', 'preliminary', '2026-12-17T13:30:00.000Z', '1272'],
@@ -352,4 +353,155 @@ test('confirmed FRED NSA vintage completes an unknown CPI adjustment under its o
   });
   assert.deepEqual(conflict.events.map(row => [row.id, row.adjustment, row.status, row.actual]),
     [['cpi:2026-11:yoy:sa', 'sa', 'pending', null]]);
+});
+
+test('Zillow resolves a date-only release using the FRED monthly period and update timestamp', async () => {
+  const fetchImpl = (updated, lastObservation = '2026-11-01', displayed = '360,918.01') => async raw => {
+    const url = new URL(raw);
+    if (url.pathname === '/series/USAUCSFRCONDOSMSAMID') return new Response(
+      '<meta name="description" content="Graph and download data (USAUCSFRCONDOSMSAMID) from Mar 2000 to Nov 2026 about housing.">'
+      + '<span title="' + updated + ' 3:33 AM CST"><span class="series-meta-updated-date">' + updated + '</span></span>'
+      + '<span class="series-meta-observation-value">' + displayed + '</span>'
+    );
+    if (url.searchParams.get('id') === 'USAUCSFRCONDOSMSAMID') return new Response(
+      'observation_date,USAUCSFRCONDOSMSAMID\n2026-10-01,361343.55\n2026-11-01,360918.01'
+      + (lastObservation === '2026-11-01' ? '' : '\n' + lastObservation + ',369000')
+    );
+    return mock()(raw);
+  };
+  const lookup = async (now, date, observation, displayed) => (await collectMarketCalendar({
+    from: '2026-12-17', to: '2026-12-17', fredApiKey: '', now: cutoff(now), fetchImpl: fetchImpl(date, observation, displayed)
+  })).events.find(event => event.code === 'zillow');
+  const actual = await lookup('2026-12-17T22:00:00Z', 'Dec 17, 2026');
+  assert.deepEqual([actual.release_day, actual.period, actual.actual, actual.previous, actual.status],
+    ['2026-12-17', '2026-11', '360918.01', '361343.55', 'published']);
+  const tooSoon = await lookup('2026-12-17T09:32:59Z', 'Dec 17, 2026');
+  assert.deepEqual([tooSoon.status, tooSoon.actual], ['scheduled', null]);
+  const mismatched = await lookup('2026-12-19T02:00:00Z', 'Dec 18, 2026');
+  assert.deepEqual([mismatched.status, mismatched.actual], ['pending', null]);
+  const newMonth = await lookup('2026-12-19T02:00:00Z', 'Dec 17, 2026', '2026-12-01');
+  assert.deepEqual([newMonth.status, newMonth.actual], ['pending', null]);
+  const differentVintage = await lookup('2026-12-19T02:00:00Z', 'Dec 17, 2026', '2026-11-01', '360,918.00');
+  assert.deepEqual([differentVintage.status, differentVintage.actual], ['pending', null]);
+});
+
+test('Michigan uses the current release stage and director note for distinct inflation horizons', async () => {
+  const options = { from: '2026-12-04', to: '2026-12-19', fredApiKey: '' };
+  const sentences = 'Year-ahead inflation expectations ticked down from 3.7% last month to 3.5% this month.'
+    + ' Long-run inflation expectations ticked down from 3.3% last month to 3.2%, within a 2.8% to 3.2% range.';
+  const fetchImpl = ({ title = 'Final Results for December 2026', note = sentences, actual = '', clock = '10:00 am', prelim = false } = {}) => async raw => {
+    const url = new URL(raw);
+    if (url.hostname === 'www.sca.isr.umich.edu') return new Response(
+      '<h1>' + title + '</h1><table><tr><td>Index of Consumer Sentiment</td><td>56.4</td><td>51.5</td></tr></table>'
+      + '<div id="richnote"><h2>Surveys of Consumers Director</h2><div>' + note + '</div></div>'
+      + '<footer>Long-run inflation expectations rose to 10.2%.</footer>'
+    );
+    if (url.searchParams.get('rid') === '91') return new Response(fredTable([
+      ...(prelim ? [dateRow('Friday December 4, 2026'), fredRow(91, '9:00 am', 'Consumer Sentiment')] : []),
+      dateRow('Friday December 18, 2026'), fredRow(91, clock, 'Consumer Sentiment')
+    ]));
+    if (url.hostname === 'rl.fx678.com') return new Response('<table><tr><th>2026-12-18 (星期五)</th></tr>'
+      + '<tr><th>时间</th><th>区域</th><th>指标</th><th>前值</th><th>预测值</th><th>公布值</th></tr>'
+      + '<tr><td>23:00</td><td>美国</td><td>12月密歇根大学1年期通胀率预期终值(%)</td><td>3.7</td><td>4.0</td><td>' + actual + '</td></tr>'
+      + '<tr><td>23:00</td><td>美国</td><td>12月密歇根大学5年期通胀率预期终值(%)</td><td>3.3</td><td>4.0</td><td></td></tr>'
+      + (prelim ? '<tr><th>2026-12-04 (星期五)</th></tr>'
+        + '<tr><th>时间</th><th>区域</th><th>指标</th><th>前值</th><th>预测值</th><th>公布值</th></tr><tr><td>23:00</td><td>美国</td><td>12月密歇根大学1年期通胀率预期初值(%)</td><td>3.7</td><td></td><td>3.8</td></tr>' : '')
+      + '</table>');
+    return new Response('', { status: 503 });
+  };
+  const eventValues = events => events.filter(row => row.series.includes('inflation-expectations'))
+    .map(row => [row.series, row.actual, row.status]);
+  const run = async (fixture, now = '2026-12-18T17:00:00Z') =>
+    collectMarketCalendar({ ...options, now: cutoff(now), fetchImpl: fetchImpl(fixture) });
+  assert.deepEqual(eventValues((await run()).events), [
+    ['1-year-inflation-expectations', '3.5', 'published'], ['5-year-inflation-expectations', '3.2', 'published']
+  ]);
+  for (const fixture of [
+    { title: 'Preliminary Results for December 2026' },
+    { title: 'Final Results for January 2027' },
+    { note: 'If year-ahead inflation expectations fell to 3.5%, respondents would be more optimistic. Long-run inflation expectations were expected to reach 3.2%.' },
+    { note: 'Year-ahead inflation expectations rose to 3.5% last month before falling this month. Long-run inflation expectations were unchanged at 3.2% in November.' },
+    { note: 'Year-ahead inflation expectations did not fall to 3.5%. Long-run inflation expectations held steady at 3.2% in the prior survey.' },
+    { note: 'Year-ahead inflation expectations rose to 3.5% in the baseline projection. Long-run inflation expectations would remain at 3.2% next month.' }
+  ]) assert.ok(eventValues((await run(fixture)).events).every(([, actual, status]) => actual === null && status === 'pending'));
+  const early = await run({}, '2026-12-18T14:59:59Z');
+  assert.ok(eventValues(early.events).every(([, actual, status]) => actual === null && status === 'scheduled'));
+  const conflict = await run({ note: sentences + ' Year-ahead inflation expectations rose to 3.9%.' });
+  assert.deepEqual(eventValues(conflict.events), [
+    ['1-year-inflation-expectations', null, 'pending'], ['5-year-inflation-expectations', '3.2', 'published']
+  ]);
+  assert.ok(conflict.errors.some(error => error.source === 'University of Michigan' && error.code === 'actual_conflict'));
+  const disagreement = await run({ actual: '3.9', clock: '9:00 am' });
+  assert.deepEqual(eventValues(disagreement.events), [
+    ['1-year-inflation-expectations', null, 'pending'], ['5-year-inflation-expectations', '3.2', 'published']
+  ]);
+  const disputedClock = await run({ actual: '3.9' });
+  assert.deepEqual(eventValues(disputedClock.events), eventValues(disagreement.events));
+  assert.ok(disputedClock.errors.some(error => error.source === 'FX678' && error.code === 'actual_conflict'));
+  const stages = await run({ prelim: true });
+  assert.deepEqual(stages.events.filter(event => event.series === '1-year-inflation-expectations')
+    .map(event => [event.stage, event.actual]), [['preliminary', '3.8'], ['final', '3.5']]);
+  assert.ok(!stages.errors.some(error => error.code === 'actual_conflict'));
+});
+
+test('a Federal Reserve meeting without a published statement link remains pending without probing a guessed URL', async () => {
+  const requested = [];
+  const fetchImpl = async raw => {
+    const url = new URL(raw);
+    requested.push(url.pathname);
+    if (url.pathname.endsWith('fomccalendars.htm')) return new Response(
+      '<h4><a>2026 FOMC Meetings</a></h4><div class="row fomc-meeting">'
+      + '<div class="fomc-meeting__month">December</div><div class="fomc-meeting__date">8-9*</div>'
+      + '<div class="panel-footer">'
+    );
+    return new Response('', { status: 404 });
+  };
+  const { events } = await collectMarketCalendar({
+    from: '2026-12-10', to: '2026-12-10', now: cutoff('2026-12-09T19:00:00Z'), fredApiKey: '', fetchImpl
+  });
+  assert.equal(events.find(row => row.code === 'fed').status, 'pending');
+  assert.ok(!requested.includes('/newsevents/pressreleases/monetary20261209a.htm'));
+});
+
+test('a keyed FRED vintage requires the actual to be timed before an incomplete Central release day cutoff', async () => {
+  const period = '2026-12-10';
+  const options = { from: period, to: '2026-12-11' };
+  const collect = async ({ now = '2026-12-10T21:00:00Z', time, displayed = '6.10', keyed = true }) => {
+    let vintageRequests = 0;
+    const { events } = await collectMarketCalendar({
+      ...options, now: cutoff(now), fredApiKey: keyed ? 'fixture-key' : '',
+      fetchImpl: async raw => {
+        const url = new URL(raw);
+        if (url.searchParams.get('rid') === '190') return new Response(fredTable([
+          dateRow('Thursday December 10, 2026'), fredRow(190, '11:00 am', 'PMMS')
+        ]));
+        if (url.pathname === '/series/MORTGAGE30US' && time) return new Response(
+          '<meta name="description" content="Graph and download data (MORTGAGE30US) from 1971-04-02 to 2026-12-10">'
+          + '<span title="Dec 10, 2026 ' + time + ' CST"><span class="series-meta-updated-date">Dec 10, 2026</span></span>'
+          + '<span class="series-meta-observation-value">' + displayed + '</span>'
+        );
+        if (url.pathname.endsWith('/series/observations')) {
+          vintageRequests++;
+          assert.equal(url.searchParams.get('realtime_end'), period);
+          return Response.json({ realtime_start: period, realtime_end: period, observations: [
+            { date: '2026-12-03', realtime_start: period, realtime_end: period, value: '6.15' },
+            { date: period, realtime_start: period, realtime_end: period, value: '6.10' }
+          ] });
+        }
+        if (url.pathname === '/graph/fredgraph.csv') return new Response(
+          'observation_date,MORTGAGE30US\n2026-12-03,6.15\n2026-12-10,6.10'
+        );
+        return new Response('', { status: 503 });
+      }
+    });
+    const pmms = events.find(event => event.code === 'pmms' && event.period === period);
+    return [pmms.status, pmms.actual, pmms.previous, vintageRequests];
+  };
+  assert.deepEqual(await collect({}), ['pending', null, null, 0]);
+  assert.deepEqual(await collect({ time: '3:05 PM' }), ['pending', null, null, 0]);
+  assert.deepEqual(await collect({ time: '11:10 AM', displayed: '6.11' }), ['pending', null, null, 1]);
+  assert.deepEqual(await collect({ time: '11:10 AM' }), ['published', '6.1', null, 1]);
+  assert.deepEqual(await collect({ now: '2026-12-11T05:59:59Z' }), ['pending', null, null, 0]);
+  assert.deepEqual(await collect({ now: '2026-12-11T06:00:00Z' }), ['published', '6.1', '6.15', 1]);
+  assert.deepEqual(await collect({ time: '11:10 AM', keyed: false }), ['published', '6.1', '6.15', 0]);
 });

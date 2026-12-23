@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { DAILY_CARD_POLICY, makeMarketPlan, dailyView, mndQuote, withMarketCards } from '../../public/daily-cards.mjs';
-import { selectItems, writingPrompt, validateWritingMetadata } from '../lib/editorial.mjs';
+import { DAILY_CARD_POLICY, DAILY_EVENT_POLICY, makeMarketPlan, dailyView, mndQuote, withMarketCards } from '../../public/daily-cards.mjs';
+import { isQualifiedLeadRateStory, selectItems, writingPrompt, validateWritingMetadata } from '../lib/editorial.mjs';
 import { assembleDailyEdition } from '../lib/daily-edition.mjs';
 import { runPipeline } from '../lib/pipeline.mjs';
 import { validateIssue } from '../lib/issue-contract.mjs';
@@ -157,4 +157,95 @@ test('twenty total cards include one verified PPI release with a full independen
   const forged=structuredClone(payload);
   forged.items[0].rate_quote.rate='6.99';
   assert.throws(()=>validateIssue(forged),/frozen releases/);
+});
+
+test('MND lead accepts direct observed changes in the 30-year quote and rejects other metrics and conditional or overseas rates', () => {
+  const base = {
+    ...mnd, title: 'Mortgage Rates Continue Moderately Higher',
+    published_at: Date.parse('2026-12-21T17:00:00Z')
+  };
+  const cutoff = Date.parse('2026-12-22T21:00:00Z');
+  const article = (sentence, table = '12/21/2026 30 Yr. Fixed Rate 7.40%') => ({
+    ...base, description: sentence + ' Borrowers compared newly issued loan offers throughout the afternoon as lenders adjusted their mortgage pricing. ' + table
+  });
+  for (const sentence of [
+    'The average top-tier 30yr fixed rate is up 0.03% to start the week at 7.40%.',
+    'The average top tier 30yr fixed rate was effectively unchanged, although our index technically increased 0.01% (the minimum daily increment).'
+  ]) {
+    const item = article(sentence);
+    assert(isQualifiedLeadRateStory(item, { upper: cutoff }));
+    assert.equal(mndQuote(item, cutoff).rate, '7.40');
+    assert.equal(mndQuote(item, cutoff).date, '2026-12-21');
+  }
+  for (const sentence of [
+    'The average top-tier 30yr fixed rate would be up 0.03% if lenders repriced.',
+    'The average top-tier 30yr fixed rate is not up 0.03% at the start of the week.',
+    'The average top-tier 30yr fixed rate in Canada is up 0.03%.',
+    'The average top-tier 30yr fixed rate application count is up 0.03%.',
+    'The average top-tier 30yr fixed rate is up 0.03% of surveyed applicants.',
+    'The average top-tier 30yr fixed rate stayed in focus as Treasury yields climbed 0.03%.'
+  ]) assert(!isQualifiedLeadRateStory(article(sentence), { upper: cutoff }), sentence);
+});
+
+test('a completed benchmark change binds the current and prior quotes to the direction', () => {
+  const base = {
+    ...mnd,
+    title: 'Mortgage Rates Bounce Moderately Higher',
+    published_at: Date.parse('2026-12-17T20:11:00Z')
+  };
+  const cutoff = Date.parse('2026-12-17T21:00:00Z');
+  const valid = 'It brought the average top-tier 30yr fixed rate up to 7.33% from 7.25% yesterday.';
+  const article = (sentence, dated = '') => ({
+    ...base,
+    description: sentence + ' Borrowers compared newly issued loan offers throughout the afternoon as lenders adjusted their pricing. ' + dated
+  });
+  assert(isQualifiedLeadRateStory(article(valid), { upper: cutoff }));
+  assert(isQualifiedLeadRateStory(article('Lenders pushed the 30-year mortgage rate down to 7.25% from 7.33%.'), { upper: cutoff }));
+  for (const sentence of [
+    'It brought the average top-tier 30yr fixed rate up to 7.25% from 7.33% yesterday.',
+    'It brought the average top-tier 30yr fixed rate up to 7.33% from 7.33% yesterday.',
+    'It brought the average top-tier 30yr fixed rate application share up to 7.33% from 7.25% yesterday.',
+    'It brought the average top-tier 30yr fixed rate up to 7.33% from 7.25% of applicants.',
+    'In Toronto, it brought the average top-tier 30yr fixed rate up to 7.33% from 7.25% yesterday.',
+    'It would have brought the average top-tier 30yr fixed rate up to 7.33% from 7.25%.',
+    'It never brought the average top-tier 30yr fixed rate up to 7.33% from 7.25%.'
+  ]) assert(!isQualifiedLeadRateStory(article(sentence), { upper: cutoff }), sentence);
+  const dated = article(valid, '12/16/2026 30 Yr. Fixed Rate 7.25% 12/17/2026 30 Yr. Fixed Rate 7.33% 12/18/2026 30 Yr. Fixed Rate 7.40%');
+  assert.equal(mndQuote(dated, cutoff).date, '2026-12-17');
+  assert.equal(mndQuote(dated, cutoff).rate, '7.33');
+});
+
+test('modern writer reserves cover distinct replaceable sections without taking primary or rate backup slots', () => {
+  const candidate = (id, section, family, importance, score) => ({
+    ...sample(id, lower + 3600000), id, section, source_family: family, importance, score
+  });
+  const national = (id, family, importance, score) => candidate(id, 'national', family, importance, score);
+  const sunbelt = (id, family, importance, score) => candidate(id, 'sunbelt', family, importance, score);
+  const other = (id, family, importance, score) => candidate(id, 'cre', family, importance, score);
+  const fallback = { ...mnd, id: 'older-mnd', published_at: lower - 3600000, source_family: 'rates',
+    rate_reserve_only: true };
+  const items = [
+    mnd, fallback, national('national-primary', 'A', 4, 10), sunbelt('sunbelt-primary', 'B', 3, 8),
+    other('cre-primary', 'C', 3, 9), national('national-reserve', 'D', 3, 7), national('another-national-reserve', 'E', 3, 6),
+    sunbelt('sunbelt-reserve', 'B', 3, 1), other('cre-reserve', 'C', 3, 2)
+  ];
+  const decisions = items.map(item => ({ id: item.id, keep: true, importance: item.importance || 5,
+    section: item.section || 'national', tags: ['housing'] }));
+  const chosen = selectItems(items, decisions, {
+    limit: 7, spareTarget: 4, sourceCap: 1, windowLower: lower, windowUpper: upper,
+    dailyEventPolicy: DAILY_EVENT_POLICY, pinMortgageRate: true, singleRate: true
+  });
+  assert.deepEqual(chosen.items.slice(0, chosen.primary_count).map(item => item.id), [mnd.id, 'national-primary', 'cre-primary', 'sunbelt-primary']);
+  assert.deepEqual(chosen.items.slice(chosen.primary_count).map(item => item.id), ['cre-reserve', 'sunbelt-reserve', fallback.id]);
+});
+
+test('a capped publisher cannot flood a sparse writer pool when its primary stories are protected', () => {
+  const items = Array.from({ length: 30 }, (_, index) => ({
+    ...sample('same-publisher-' + index, lower + 1), source_family: 'one-publisher', score: 30 - index
+  }));
+  const decisions = items.map(item => ({ id: item.id, keep: true, importance: 4, section: 'national', tags: ['housing'] }));
+  const selected = selectItems(items, decisions, { limit: 26, spareTarget: 20, dailyEventPolicy: DAILY_EVENT_POLICY });
+  assert.equal(selected.primary_count, 3);
+  assert.deepEqual(selected.items.map(item => item.id), items.slice(0, 3).map(item => item.id));
+  assert.equal(selected.exclusions.filter(row => row.reason === 'source_limit').length, 27);
 });

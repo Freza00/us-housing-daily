@@ -261,17 +261,60 @@ function parseMichigan(html) {
   })] : [];
 }
 
-function parseMichiganActual(html, events) {
-  const title = new RegExp('<h1[^>]*>\\s*(Preliminary|Final) Results for (' + MONTH_WORD + '\\s+\\d{4})', 'i').exec(html);
-  const period = englishMonth(title?.[2]);
-  const scheduled = events.find(event => event.code === 'sentiment' && event.period === period && event.stage === title?.[1].toLowerCase());
-  if (!scheduled) return [];
+function parseMichiganActual(html, events, errors) {
+  const title = new RegExp('<h1[^>]*>\\s*(Preliminary|Final) Results for (' + MONTH_WORD + '\\s+\\d{4})\\s*</h1>', 'i').exec(html);
+  if (!title) return [];
+  const period = englishMonth(title[2]);
+  const stage = title[1].toLowerCase();
+  const schedules = events.filter(event => event.code === 'sentiment' && event.period === period && event.stage === stage
+    && event.time_precision === 'minute' && ['University of Michigan', 'FRED', 'FRED API'].includes(event.source));
+  // A current summary does not carry a publication date. Require a single
+  // release clock for its labeled period and stage before binding any readings.
+  if (new Set(schedules.map(event => event.scheduled_at)).size !== 1) return [];
+  const scheduled = schedules[0];
   const series = { 'Index of Consumer Sentiment': 'index', 'Index of Consumer Expectations': 'expectations-index', 'Current Economic Conditions': 'current-index' };
-  return rows(html).flatMap(({ cells: [name, actual, previous] }) =>
-    series[name] && numberText(actual) != null ? [published(scheduled, {
-      actual: numberText(actual), previous: numberText(previous), url: MICH, series: series[name], unit: '点',
+  const reading = (key, actual, previous, unit) => published(
+    schedules.find(event => event.series === key) ?? { ...scheduled, name_zh: null, name_en: null }, {
+      actual, previous, url: MICH, series: key, unit,
       actual_source: 'University of Michigan', priority: 34, source: 'University of Michigan'
-    })] : []);
+    }
+  );
+  const indexes = rows(html).flatMap(({ cells: [name, actual, previous] }) =>
+    series[name] && numberText(actual) != null ? [reading(series[name], numberText(actual), numberText(previous), '点')] : []);
+  // The headline table contains sentiment indexes. The two inflation
+  // expectations are published separately in the director's release note.
+  const note = textOf(/<div\b[^>]*\bid=["']richnote["'][^>]*>\s*<h2\b[^>]*>[^<]*<\/h2>\s*<div\b[^>]*>([\s\S]*?)<\/div>/i.exec(html)?.[1]);
+  const expectations = [['year-ahead', '1-year-inflation-expectations'], ['long-run', '5-year-inflation-expectations']];
+  const sentences = note.split(/(?<=[.!?])\s+/);
+  const surveyMonth = title[2].split(/\s+/)[0];
+  const verb = '(?:ticked (?:up|down)|(?:inched|edged|moved) (?:up|down)|rose|fell|increased|decreased|declined|eased|dropped)';
+  const value = '([+-]?\\d+(?:\\.\\d+)?)%';
+  const unchanged = '(?:(?:remained|were|stayed|held) (?:unchanged|steady|stable) at|(?:were|came in) at)';
+  // A complete clause may end at the current reading, identify the current
+  // month, or append a clearly labeled comparison range. Do not accept a
+  // numeric prefix followed by an earlier or projected period.
+  const end = '(?: this month| in ' + surveyMonth + ')?'
+    + '(?:, (?:within a [\\d.]+% to [\\d.]+% range|landing at the top of the \\d{4} range of [\\d.]+% to [\\d.]+%))?\\.?$';
+  for (const [label, key] of expectations) {
+    const prefix = '^' + label + ' inflation expectations ';
+    const fromTo = new RegExp(prefix + verb + ' from ' + value + '( last month)? to ' + value + end, 'i');
+    const current = new RegExp(prefix + '(?:' + verb + '(?: slightly)? to|' + unchanged + ') ' + value + end, 'i');
+    const matches = sentences.flatMap(sentence => {
+      const movement = fromTo.exec(sentence);
+      if (movement) return [[movement[3], movement[2] ? movement[1] : null]];
+      const reading = current.exec(sentence);
+      return reading ? [[reading[1], null]] : [];
+    });
+    if (!matches.length) continue;
+    const [[actual, previous]] = matches;
+    if (new Set(matches.map(([current]) => Number(current))).size > 1) {
+      errors.push({ ...calendarError('University of Michigan', 'actual_conflict', MICH), event: key, period });
+      indexes.push({ ...reading(key, null, null, '%'), actual_conflict: true });
+      continue;
+    }
+    indexes.push(reading(key, numberText(actual), numberText(previous), '%'));
+  }
+  return indexes;
 }
 
 function parseNahbActual(html, events) {
@@ -486,7 +529,13 @@ export async function officialSchedules({ lower, upper, now, read, errors }) {
       if (!years.includes(2027) || now < Date.parse('2026-11-12T17:45:00Z')) return schedule;
       const url = FED + '/newsevents/pressreleases/monetary20261112a.htm';
       const revision = parseFedRevised(await readHtml(read, 'Federal Reserve', url, /revised tentative schedule/i), url);
-      return revision.length ? [...schedule.filter(event => event.code !== 'fed' || !event.period.startsWith('2027')), ...revision] : schedule;
+      if (!revision.length) return schedule;
+      const statements = new Map(schedule.filter(event => event.code === 'fed' && event.article)
+        .map(event => [event.period, event.article]));
+      return [
+        ...schedule.filter(event => event.code !== 'fed' || !event.period.startsWith('2027')),
+        ...revision.map(event => ({ ...event, article: statements.get(event.period) }))
+      ];
     })(),
     ...months.map(async key => {
       const [year, month] = key.split('-');
@@ -567,7 +616,7 @@ export async function officialActuals({ events, confirmed, now, read, errors }) 
       parseCensusConstruction(html, due, now, constructionUrl)));
   }
   if (recent.some(event => event.code === 'sentiment')) {
-    tasks.push(readHtml(read, 'University of Michigan', MICH, /Index of Consumer Sentiment/i).then(html => parseMichiganActual(html, recent)));
+    tasks.push(readHtml(read, 'University of Michigan', MICH, /Index of Consumer Sentiment/i).then(html => parseMichiganActual(html, recent, errors)));
   }
   if (recent.some(event => event.code === 'nahb')) {
     tasks.push(readHtml(read, 'NAHB', NAHB_HMI, /HMI Key Findings/i).then(html => parseNahbActual(html, recent)));
@@ -577,9 +626,10 @@ export async function officialActuals({ events, confirmed, now, read, errors }) 
       const url = BEA + event.article;
       tasks.push(readHtml(read, 'BEA', url, /Bureau of Economic Analysis/i).then(html => parseBeaActual(html, event, url)));
     }
-    if (event.code === 'fed' && (event.source === 'Federal Reserve' || event.recheck)) {
-      const day = localDay(event.scheduled_at);
-      const url = FED + (event.article ?? '/newsevents/pressreleases/monetary' + day.replace(/-/g, '') + 'a.htm');
+    // A meeting notice can precede the publication of its statement.
+    // Only follow a statement actually linked by the Board's meeting page.
+    if (event.code === 'fed' && event.article) {
+      const url = FED + event.article;
       tasks.push(readHtml(read, 'Federal Reserve', url, /FOMC statement/i).then(html => parseFedStatement(html, event, url)));
     }
     if (event.code === 'fomc-minutes' && !event.published_document && isoDay(event.period)

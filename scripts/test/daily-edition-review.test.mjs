@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildDailyEditionReview } from '../lib/edition-review.mjs';
+import { assembleDailyEdition } from '../lib/daily-edition.mjs';
 import { groupDailyEvents } from '../lib/daily-events.mjs';
 import { prepareWritingCard } from '../lib/editorial.mjs';
 import { DAILY_EVENT_POLICY, makeDailyEventMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
@@ -14,11 +15,11 @@ const spare = article('legitimate-reserve', 'reserve-publisher', 'Another housin
 const context = { fixedEvidence: true, dailyEventPolicy: DAILY_EVENT_POLICY, requireEnglish: true, issueDate: window.date };
 const citations = ref => ({ sentences: [{ item_ids: [ref], text: '美国住宅市场活动放缓。', text_en: 'U.S. housing market activity slowed.' }] });
 
-function setup({ cited = financing.id, protect = [], rateSpare = false } = {}) {
+function setup({ cited = financing.id, protect = [], rateSpare = false, mayReplace, extra = [] } = {}) {
   const reserve = rateSpare ? article('mortgage-reserve', 'freddie-pmms', 'Mortgage Rates',
     'Freddie Mac reported that the U.S. 30-year fixed mortgage rate averaged 7.15%. Its survey includes applications from lenders across the United States.',
     { rate_benchmark: true, rate_reserve_only: true }) : spare;
-  const all = [rate, financing, sameTransaction, ...filler, reserve];
+  const all = [rate, financing, sameTransaction, ...filler, ...extra, reserve];
   // No editor duplicate edge. This catches genuine duplicates that survive grouping.
   const decisions = all.map(item => modelDecision(item.id, {
     importance: item === rate || protect.includes(item.id) ? 5 : 3,
@@ -35,7 +36,7 @@ function setup({ cited = financing.id, protect = [], rateSpare = false } = {}) {
   const written = { items, executive_summary: citations(cited), themes: [], writing: { planned: items.length, shortfall: 0, deferred: [], replacements: [] } };
   const hardData = [{ ...claims, forecast: '196', previous: '191' }, pmms];
   const plan = makeDailyEventMarketPlan(hardData, written.items);
-  const review = buildDailyEditionReview(written, { items: withMarketCards(written.items, plan, window), reserves, hardData, overflow: plan.overflow, context, window });
+  const review = buildDailyEditionReview(written, { items: withMarketCards(written.items, plan, window), reserves, hardData, overflow: plan.overflow, context, window, mayReplace });
   return { written, review, input: JSON.parse(review.user), hardData };
 }
 
@@ -65,6 +66,7 @@ test('terminal reviewer applies a real missed merge with both frozen sources, th
 test('terminal reviewer replaces a low-value story with a validated reserve and reorders surviving stories', () => {
   const { review, input } = setup({ cited: filler[2].id });
   const outgoing = ref(input, financing), incoming = ref(input, spare);
+  assert(input.replacement_candidates.some(row => row.id === outgoing && row.with === incoming));
   const order = input.items.filter(item => item.kind !== 'hard_data' && item.id !== outgoing).map(item => item.id);
   order.splice(1, 0, incoming);
   const approved = review.prepare(revise({ operations: [{ type: 'replace', id: outgoing, with: incoming }], order }));
@@ -85,8 +87,33 @@ test('terminal reviewer can drop a low-value story with a reason and removes it 
     executive_summary: citations(retained)
   }));
   assert.equal(approved.items.length, written.items.length - 1);
+  assert.deepEqual(approved.writing.review_drops, [{ id: filler[1].id, section: 'national', eligible_same_section_reserves: 1 }]);
   assert(!approved.items.some(item => item.id === filler[1].id));
   assert.deepEqual(approved.executive_summary.sentences[0].item_ids, [filler[2].id]);
+});
+
+test('drop diagnostics exclude promoted reserves and recheck eligibility against the surviving line-up', () => {
+  const noLongerFits = setup({
+    cited: filler[0].id,
+    extra: [0, 1, 2].map(index => article('extra-' + index, 'extra-publisher-' + index, 'Housing research update ' + index, filler[0].description)),
+    mayReplace: (_candidate, retained) => retained.some(item => item.id === filler[3].id)
+  });
+  const dropped = ref(noLongerFits.input, filler[1]);
+  assert(noLongerFits.input.replacement_candidates.some(row => row.id === dropped));
+  const drop = id => ({ type: 'drop', id });
+  const reason = id => ({ id, field: 'drop', reason: '信息增量较低。' });
+  const other = ref(noLongerFits.input, filler[3]);
+  const final = noLongerFits.review.prepare(revise({ operations: [drop(dropped), drop(other)], issues: [reason(dropped), reason(other)] }));
+  assert(final.writing.review_drops.every(row => row.eligible_same_section_reserves === 0));
+
+  const { review, input } = setup({ cited: filler[0].id });
+  const outgoing = ref(input, filler[1]), replaced = ref(input, filler[3]), promised = ref(input, spare);
+  const withReserveUsed = review.prepare(revise({
+    operations: [drop(outgoing), { type: 'replace', id: replaced, with: promised }],
+    issues: [reason(outgoing)]
+  }));
+  assert(withReserveUsed.items.some(item => item.id === spare.id));
+  assert.equal(withReserveUsed.writing.review_drops[0].eligible_same_section_reserves, 0);
 });
 
 test('terminal reviewer rejects attempts to alter protected items, cross-event merges, fake evidence, and dangling overview IDs', async t => {
@@ -181,4 +208,21 @@ test('terminal reviewer withdraws a read-only hard-data edit before correcting a
   assert.deepEqual(result.review_response.items, [accepted]);
   assert.equal(result.items.find(item => item.id === financing.id).title_zh, accepted.title_zh);
   assert.deepEqual(result.executive_summary.sentences[0].item_ids, [financing.id]);
+});
+
+test('writer rejects an already represented event and counts each replacement against the source cap', () => {
+  const { written } = setup({ cited: financing.id });
+  const story = id => ({ ...written.items.find(item => item.id === id), tags: ['housing'] });
+  const duplicateReserve = story(sameTransaction.id);
+  const firstUnavailable = { ...story(filler[2].id), id: 'unwritten-first' };
+  const secondUnavailable = { ...story(filler[3].id), id: 'unwritten-second' };
+  const family = 'capped-reserves';
+  const firstEligible = { ...story(filler[2].id), source_family: family };
+  const secondFromSameFamily = { ...story(filler[3].id), source_family: family };
+  const backup = { ...story(filler[1].id), id: 'different-family-backup' };
+  const primary = [story(rate.id), story(financing.id), firstUnavailable, secondUnavailable];
+  const reserves = [duplicateReserve, firstEligible, secondFromSameFamily, backup];
+  const approved = assembleDailyEdition(primary, [...primary, ...reserves], [...primary.slice(0, 2), ...reserves], null,
+    { sourceCap: 1, dailyEventPolicy: DAILY_EVENT_POLICY, windowUpper: window.upper });
+  assert.deepEqual(approved.items.map(item => item.id), [rate.id, financing.id, firstEligible.id, backup.id]);
 });

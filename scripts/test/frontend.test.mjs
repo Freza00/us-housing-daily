@@ -161,3 +161,59 @@ test('source check shows bilingual warnings and lists non-research and historica
  assert.equal(ids.sourcesCount.textContent, '—');
  assert.equal(ids.sourcesInfo.hidden, true);
 });
+
+test('daily coverage reports the verified stages and distinguishes selection shortfalls from review trims', async () => {
+ const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
+ const { ctx, ids } = readerHarness(app);
+ const cases = [
+  [{ selection: 0, writing: 0, review: 1 }, 'partial',
+   '选定 20 条，终审精简 1 条，刊出 19 条。', '20 items were selected, 1 was removed in final review, and 19 were published.'],
+  [{ selection: 1, writing: 0, review: 0 }, 'complete',
+   '目标 20 条，实际选定并刊出 19 条。', 'Selected and published 19 of 20 target items.'],
+  [{ selection: 1, writing: 1, review: 1 }, 'partial',
+   '目标 20 条，选定 19 条，1 条未进入终审，终审精简 1 条，刊出 17 条。',
+   'Of a target of 20, 19 items were selected, 1 did not reach final review, 1 was removed in final review, and 17 were published.'],
+  [{ selection: 0, writing: 0, review: 0 }, 'passed', '', ''],
+ ];
+ for (const [stage_losses, content_status, chinese, english] of cases) {
+  const selected = 20 - stage_losses.selection;
+  const data = {
+   kind: 'daily', content_status, selection_target: 20, selection_count: selected,
+   selection_shortfall: stage_losses.selection, content_target: selected,
+   items: Array.from({ length: selected - stage_losses.writing - stage_losses.review }, () => ({})),
+   _diagnostics: { writing_plan: { stage_losses, deferred: [{ reason: 'internal reason' }] } },
+  };
+  for (const [language, expected] of [['zh', chinese], ['en', english]]) {
+   ctx.currentLang = language;
+   ctx.renderCoverage(data);
+   assert.equal(ids.coverageNote.textContent, expected);
+   assert.equal(ids.coverageNote.hidden, !expected);
+  }
+ }
+});
+
+test('daily coverage ignores incomplete or contradictory stage counts and preserves archive wording', async () => {
+ const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
+ const { ctx, ids } = readerHarness(app);
+ const legacy = {
+  kind: 'daily', selection_target: 20, content_target: 20, content_status: 'partial',
+  items: Array.from({ length: 19 }, () => ({})),
+ };
+ const valid = { selection: 0, writing: 0, review: 1 };
+ for (const [losses, fields] of [
+  [null, {}], [{ ...valid, review: 2 }, {}], [{ ...valid, selection: -1 }, {}],
+  [{ ...valid, writing: '0' }, {}], [{ selection: 0, review: 1 }, {}],
+  [valid, { selection_target: undefined }], [valid, { selection_count: 19 }],
+  [valid, { selection_shortfall: 1 }], [valid, { content_target: 19 }],
+  [valid, { content_status: 'passed' }], [valid, { content_status: 'complete' }],
+ ]) {
+  ctx.renderCoverage({ ...legacy, ...fields, _diagnostics: { writing_plan: { stage_losses: losses } } });
+  assert.equal(ids.coverageNote.textContent, '');
+ }
+ for (const kind of ['daily', 'weekly', 'monthly']) {
+  // Older dailies lack a stage breakdown. Other editions retain the original wording.
+  const _diagnostics = kind === 'daily' ? {} : { writing_plan: { stage_losses: valid } };
+  ctx.renderCoverage({ ...legacy, kind, _diagnostics });
+  assert.equal(ids.coverageNote.textContent, '本期刊出 19／20 条，部分稿件暂缓刊出。');
+ }
+});

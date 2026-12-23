@@ -40,6 +40,23 @@ export function modelBudgetState(attempts = {}, label) {
   };
 }
 
+export function exhaustedEditorialContent(rows) {
+  return rows.length > 0 && rows.every(row => row.failed === true)
+    && (rows.at(-1).content_limit_reached === true
+      || rows.filter(row => row.result_kind === 'content').length >= CONTENT_REQUEST_LIMIT);
+}
+
+function provenBackupAfterFirstContentTimeout(rows, model) {
+  const previous = rows.filter(row => row.model === model);
+  const primary = previous.findLastIndex(row => row.route === 'primary');
+  const backup = previous.findLastIndex(row => row.route === 'backup');
+  const first = previous[primary], next = previous[backup];
+  return primary >= 0 && backup > primary && first.result_kind === 'transport' && first.failed === true
+    && first.error === 'LLM first content timeout' && first.first_content_ms === null
+    && next.result_kind === 'content' && next.done === true && next.finish_reason === 'stop'
+    && next.http_status >= 200 && next.http_status < 300 && nonnegativeMs(next.first_content_ms);
+}
+
 const PERMANENT_PROVIDER_ERROR = /model_not_found|get_channel_failed|insufficient_quota|billing[ _-]?(?:hard[ _-]?limit|not[ _-]?active)|credit[ _-]balance[ _-](?:exhausted|too[ _-]low)|invalid_api_key|no available channel|无可用|無可用|可用渠道不存在|额度不足|余额不足/i;
 function providerError(message, detail, status) {
   const permanent = PERMANENT_PROVIDER_ERROR.test(detail)
@@ -114,7 +131,10 @@ export function createLlmClient({ endpoint, apiKey, fallbackEndpoint, fallbackAp
       const state = modelBudgetState(attempts, label);
       if (state.issueExhausted) throw new LlmError('Issue model request budget exhausted');
       if (state.stageExhausted || state.stageCount > delays.length) throw new LlmError('Issue stage request budget exhausted: ' + label);
-      if (!usingBackup && routeUnavailable('primary', activeModel) && hasDistinctFallback && !routeUnavailable('backup', activeModel)) await switchToBackup();
+      if (!usingBackup && hasDistinctFallback && !routeUnavailable('backup', activeModel)
+          && (routeUnavailable('primary', activeModel) || provenBackupAfterFirstContentTimeout(attempts[label] || [], activeModel))) {
+        await switchToBackup();
+      }
       const activeIsBackup = usingBackup;
       if (!(activeIsBackup ? hasBackupCreds : endpoint && apiKey)) throw new LlmError('Missing LLM endpoint or API key');
       const route = activeIsBackup ? 'backup' : 'primary';
@@ -236,7 +256,10 @@ export function createLlmClient({ endpoint, apiKey, fallbackEndpoint, fallbackAp
         }
         if (contentError && cacheDir) { await fs.mkdir(cacheDir, { recursive: true }); await fs.writeFile(path.join(cacheDir, key + '.failure.json'), redact(JSON.stringify({ error: error.message, response: responseText }))); }
         const causes = []; for (let cause = error.cause; cause && causes.length < 4; cause = cause.cause) causes.push({ name: cause.name, code: cause.code || null, message: cause.message });
-        outcome = { ...request, failed: true, result_kind: resultKind, retryable, error: redact(error.message), error_name: error.name, error_code: error.code || null, causes };
+        outcome = { ...request, failed: true, result_kind: resultKind, retryable,
+          ...(contentError && (attempts[label] || []).filter(row => row.failed === true && row.result_kind === 'content').length
+            + 1 >= CONTENT_REQUEST_LIMIT ? { content_limit_reached: true } : {}),
+          error: redact(error.message), error_name: error.name, error_code: error.code || null, causes };
         if (!retryable) throw error;
       } finally {
         clearTimeout(total); clearTimeout(first); clearTimeout(idle);

@@ -223,3 +223,50 @@ test('the normal pipeline seals a reviewer merge of two surviving reports and co
   assert.deepEqual(calls.map(row => row.label), ['editor', 'writer', 'reviewer']);
   assert.doesNotThrow(() => validateIssue(ready.payload, { frozenMarket: ready.snapshot.market, frozenDailyFacts: ready.snapshot }));
 });
+
+for (const outcome of ['repaired', 'repair-rejected', 'review-headroom']) test(`current MND preserves the validated backup and reviewer budget (${outcome})`, async t => {
+  const repaired = outcome === 'repaired';
+  const backup = article('backup-pmms-story', 'freddie-pmms', 'Mortgage Rates Hold Steady',
+    'Freddie Mac reported that U.S. 30-year fixed mortgage rates averaged 7.15% on Thursday. Its national survey captures lender quotes for conventional mortgage applications.',
+    { rate_benchmark: true });
+  const { run } = await setup(t, [rate, backup, ...independent], []);
+  const calls = [];
+  const base = modelFor((input, options) => options.validate({ status: 'pass' }), calls);
+  const client = { async call(system, user, options) {
+    if (options.label !== 'writer') return base.call(system, user, options);
+    const input = JSON.parse(user);
+    calls.push({ label: options.label });
+    const answer = writeDraft(input);
+    const first = input.items.find(row => row.title === rate.title);
+    const card = answer.items.find(row => row.id === first.id);
+    const expected = { ...card };
+    card.summary_zh = '美国 30 年期固定房贷利率为 99.99%。';
+    answer.executive_summary.sentences[0].item_ids = [input.items.find(row => row.title === independent[0].title).id];
+    if (outcome === 'review-headroom') return options.validate(answer);
+    let rejection;
+    await assert.rejects(options.validate(answer), error => {
+      rejection = error;
+      return /Preferred current mortgage rate/.test(error.message);
+    });
+    const repair = options.repair(answer, rejection);
+    assert.deepEqual(JSON.parse(repair.user).items.map(row => row.id), [first.id]);
+    if (repaired) return repair.validate({ items: [expected] });
+    return repair.validate({ items: [card] });
+  } };
+  const env = outcome === 'review-headroom' ? { LLM_JOB_STOP_MS: String(Date.now() + 180000) } : {};
+  const staged = await run('writer', { client, env });
+  const { items: saved } = await readJson(path.join(staged.issue_dir, 'cards.json'));
+  assert(saved.some(item => item.id === backup.id));
+  await run('ready', { client: { call(...args) {
+    assert.equal(args[2].label, 'reviewer');
+    return client.call(...args);
+  } }, collector: noRecollect, env });
+  const { payload } = await readJson(path.join(staged.issue_dir, 'ready.json'));
+  assert.equal(payload.items[0].id, repaired ? rate.id : backup.id);
+  assert.equal(payload.items.filter(item => [rate.id, backup.id].includes(item.id)).length, 1);
+  assert.deepEqual(payload._diagnostics.writing_plan.lead_rate, {
+    preferred_id: rate.id, published_id: repaired ? rate.id : backup.id,
+    result: repaired ? 'repaired' : 'reserve', failure: 'numeric_evidence'
+  });
+  assert.deepEqual(calls.map(call => call.label), ['editor', 'writer', 'reviewer']);
+});
