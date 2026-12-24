@@ -1,0 +1,20 @@
+.archive-page .archive-brand { font-size: 19px; font-weight: 600; letter-spacing: -.01em; }
+.archive-page .archive-app { color: var(--accent-2); font-size: 13px; text-align: right; }
+.archive-main { max-width: var(--max-width); margin: auto; padding: 24px 20px 48px; }
+.archive-heading h1 { font-size: clamp(25px, 4vw, 36px); line-height: 1.25; font-weight: 650; margin: 8px 0 12px; letter-spacing: -.025em; }
+.archive-kicker { font-size: 11px; font-weight: 650; letter-spacing: .12em; color: var(--accent); }
+.archive-date { margin: 4px 0; font-size: 13px; color: var(--text-muted); }
+.archive-summary { border: 1px solid var(--border); background: var(--bg-elev); border-radius: 12px; padding: 20px 24px; margin: 18px 0 32px; }
+.archive-summary h2, .archive-section > h2 { font-size: 17px; font-weight: 600; margin: 0 0 12px; color: var(--accent); }
+.archive-summary p { font-size: 15px; margin: 12px 0; }
+.archive-cites, .archive-sources { font-size: 12px; color: var(--text-muted); }
+.archive-main a { color: var(--accent-2); }
+.archive-main a:hover, .archive-main a:focus-visible { text-decoration: underline; }
+.archive-card { margin: 0 0 12px; padding: 16px 20px; }
+.archive-card h2, .archive-card h3 { font-size: 17px; margin: 0 0 8px; line-height: 1.4; }
+.archive-card h3 a { color: var(--text); }
+.archive-sources { margin: 8px 0 0; padding: 0; list-style: none; }
+.archive-section { margin: 32px 0; }
+.archive-nav { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items:center; padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.archive-nav > :last-child { text-align: right; }
+@media (max-width: 540px) { .archive-main { padding: 18px 14px 36px; } .archive-summary { padding: 15px; } .archive-card { padding: 14px; } .archive-page .topbar { gap: 10px; } .archive-page .tagline { display:none; } .archive-nav { font-size: 12px; gap: 8px; } }

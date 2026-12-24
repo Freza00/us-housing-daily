@@ -2,7 +2,7 @@
 
 本版交付规则及上线验收见[交付与日历说明](delivery-calendar.md)。
 
-Vercel 托管 `public/`，构建时复制 `data/`。GitHub Actions 生成数据并提交回仓库，主分支推送触发既有 Vercel 集成。生产部署与远端写入需要用户明确授权。
+Vercel 托管 `public/`，构建时复制 `data/`，再通过 `node scripts/build-archive-pages.mjs` 生成英文日报索引、逐日静态 HTML、sitemap 和 robots。仅收录 2026-12-08 起 `complete/passed/ready` 且有效英文正文覆盖至少 95% 的日报；不合格或未知日期没有静态路由，返回 404。构建不调用模型，不更改 JSON 原档或发布投影。GitHub Actions 生成数据并提交回仓库，主分支推送触发既有 Vercel 集成。生产部署与远端写入需要用户明确授权。
 
 ## 配置
 

@@ -2,6 +2,10 @@
 
 美国住宅地产工作日新闻与研究摘要，覆盖全国住宅、Sun Belt、BTR／SFR、CRE 和机构资本。静态页面由 Vercel 托管，生成任务由 GitHub Actions 执行。当前开发及发布状态见 [ROADMAP.md](ROADMAP.md)。
 
+## 英文日报归档
+
+首页的 Daily archive 链接通向 `/daily`，其中每个合格日报均具有永久网址 `/daily/YYYY-MM-DD`。首版从 2026-12-08 起收录，Vercel 按已刊、审核通过、交付就绪和英文正文覆盖规则自动生成静态 HTML、sitemap 与 robots；不调用模型，也不改变既有日报、周报、月报和双语阅读器。
+
 ## 运行时间
 
 以下均为北京时间，实际生成完成时间取决于抓取和模型响应。

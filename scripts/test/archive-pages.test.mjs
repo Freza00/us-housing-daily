@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { eligible, buildArchives, cardBody } from '../build-archive-pages.mjs';
+
+test('published English archives generate permanent, self-canonical, indexable pages only', async t => {
+  const fixture = JSON.parse(await fs.readFile(new URL('../../data/2026-12-23.json', import.meta.url)));
+  assert.equal(eligible(fixture, fixture.date),true);
+  assert.equal(fixture.items.filter(i=>cardBody(i,fixture)).length,fixture.items.length);
+  const bare = {...fixture,items:fixture.items.map(i=>({...i,evidence_quote:'',summary_en:'',rate_release:undefined}))};
+  assert.equal(eligible(bare,fixture.date),false);
+  for (const i of fixture.items.filter(i=>!i.market_ids)) {
+    assert.match(cardBody(i,fixture),/^Source excerpt/);
+  }
+  const promoted = {...fixture.items[0],evidence_quote:'Subscribe to our newsletter.'};
+  assert.equal(cardBody(promoted,{}),'');
+  const oldMortgage = {title:'Mortgage rates steady',source_id:'mnd-rates',evidence_quote:'Mortgage rates steady By: Matthew Graham 45 Min, 37 Secs ago Mortgage rates were unchanged.'};
+  assert.equal(cardBody(oldMortgage,{}),'Source excerpt: Mortgage rates were unchanged.');
+  assert.equal(cardBody({...oldMortgage,evidence_quote:'Mortgage rates steady By: Matthew Graham unclear time'},{}),'');
+
+  for (const [key,value] of Object.entries({publication_status:'degraded',content_status:'failed',delivery_state:'pending'}))
+    assert.equal(eligible({...fixture,[key]:value},fixture.date),false,key);
+  assert.equal(eligible({...fixture,executive_summary:{text_en:''}},fixture.date),false);
+  assert.equal(eligible({...fixture,items:[{title:'Test', link:'javascript:alert(1)',published_at:Date.now()}]},fixture.date),false);
+  assert.equal(eligible({...fixture,date:'2026-02-31'},'2026-02-31'),false);
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(),'housing-seo-'));
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+  const data = path.join(temp,'data'), out = path.join(temp,'public');
+  await fs.mkdir(data);
+  const issue = (date, status='complete')=>({...fixture,date,publication_status:status});
+  for (const [date,status] of [['2026-12-23','complete'],['2026-12-24','degraded'],['2027-01-04','complete']])
+    await fs.writeFile(path.join(data,date+'.json'), JSON.stringify(issue(date,status)));
+  assert.deepEqual(await buildArchives(data,out),['2026-12-23','2027-01-04']);
+  const html=await fs.readFile(path.join(out,'daily/2026-12-23.html'),'utf8');
+  assert.match(html,/<link rel="canonical" href="https:\/\/news-agent-mu\.vercel\.app\/daily\/2026-12-23">/);
+  assert.match(html,/Executive summary/);
+  assert.equal((html.match(/class="card-summary"/g)||[]).length,20);
+  assert.match(html,/Source excerpt: The average top tier/);
+  assert.match(html,/<time datetime="2026-12-22">/);
+  assert.match(html,/href="\/daily\/2027-01-04"/);
+  assert.doesNotMatch(html,/_diagnostics|evidence_quote|<script/);
+  assert.match(await fs.readFile(path.join(out,'sitemap.xml'),'utf8'),/2027-01-04/);
+  assert.doesNotMatch(await fs.readFile(path.join(out,'sitemap.xml'),'utf8'),/2026-12-24/);
+  await assert.rejects(fs.access(path.join(out,'daily/2026-12-24.html')));
+  await fs.writeFile(path.join(data,'2027-01-04.json'),JSON.stringify(issue('2027-01-04','degraded')));
+  assert.deepEqual(await buildArchives(data,out),['2026-12-23']);
+  await assert.rejects(fs.access(path.join(out,'daily/2027-01-04.html')));
+});
