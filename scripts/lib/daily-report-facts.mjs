@@ -63,7 +63,7 @@ const evidenceConcepts = [
   [/\b(?:delinquenc\w*|defaults?|foreclosures?|losses)\b/i, /拖欠|逾期|违约|止赎|损失/],
   [/\b(?:rate|rates|yield|yields|cap rates?|spread|spreads)\b/i, /利率|利差|收益率|资本化率/],
   [/\b(?:rents?|rent growth|affordability|costs?|mortgage payments?)\b/i, /租金|可负担|负担能力|成本|按揭支出/],
-  [/\b(?:supply|delivery|deliveries|oversupply|shortage|vacancy|absorption)\b/i, /供应|供给|交付|短缺|空置|吸纳/],
+  [/\b(?:supply|delivery|deliveries|oversupply|shortage|vacancy|absorption|absorb(?:ed|s|ing)?)\b/i, /供应|供给|交付|短缺|空置|吸纳/],
   [/\b(?:permitting|(?:building|housing|construction) permits?|permits? (?:issued|approved|granted))\b/i, /许可|审批/],
   [/\b(?:increase|rose|rise|grew|higher|expanded|growth)\b/i, /增|升|涨|扩大|扩张/],
   [/\b(?:decrease|fell|declin\w*|dropped|lower|reduc\w*)\b/i, /降|跌|下滑|减少|下调/]
@@ -79,6 +79,25 @@ function periods(text, published, language = 'en') {
     const quarterNumber = ({ 一: 1, 二: 2, 三: 3, 四: 4 })[q] || Number(q);
     const year = (language === 'en' ? match[2] : match[1]) || Number(current.year) - (quarterNumber > Math.ceil(Number(current.month) / 3) ? 1 : 0);
     results.push({ period: year + '-Q' + quarterNumber, index: match.index });
+  }
+  // Official releases also spell out quarters; align the reporting period,
+  // not the literal wording of a source sentence and its translation.
+  if (language === 'en') {
+    const names = { first: 1, second: 2, third: 3, fourth: 4 };
+    for (const match of text.matchAll(/\b(?:([1-4])(?:st|nd|rd|th)\s+quarter|(first|second|third|fourth)\s+quarter|(first three months))\b/gi)) {
+      const before = text.slice(Math.max(0, match.index - 16), match.index);
+      const after = text.slice(match.index + match[0].length);
+      const explicitYear = before.match(/\b(20\d{2})(?:['’]s)?\s*$/)?.[1] || after.match(/^\s+(?:of\s+)?(20\d{2})\b/i)?.[1];
+      // "First three months" is Q1 only if it is anchored in a calendar year.
+      if (match[3] && !explicitYear) continue;
+      const quarterNumber = Number(match[1]) || names[match[2]?.toLowerCase()] || 1;
+      const year = explicitYear || Number(current.year) - (quarterNumber > Math.ceil(Number(current.month) / 3) ? 1 : 0);
+      results.push({ period: year + '-Q' + quarterNumber, index: match.index });
+    }
+  } else {
+    for (const match of text.matchAll(/(20\d{2})\s*年\s*前\s*[三3]\s*个月/g)) {
+      results.push({ period: match[1] + '-Q1', index: match.index });
+    }
   }
   const matches = language === 'en' ? text.matchAll(monthInText) : text.matchAll(/(?:(20\d{2})\s*年\s*)?(1[0-2]|0?[1-9])\s*月(?!\s*\d{1,2}\s*日)/g);
   for (const match of matches) {

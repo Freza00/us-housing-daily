@@ -520,6 +520,38 @@ export function createDecisionRepair(data, items, tagConfig, validate, decisionC
   };
 }
 
+// Recover independent, identifiable rows only after bounded local repair.
+// Do not turn invalid facts into supported facts or alter the deduplication graph
+// to promote a previously suppressed story.
+export function isolateEditorialFailures(data, items, tagConfig, context = {}) {
+  validateDecisionReferences(data, items, context.dailyEventPolicy);
+  const byId = new Map(items.map(item => [item.id, item]));
+  const rejected = new Map();
+  for (const d of data.decisions.filter(row => row.keep)) {
+    const item = byId.get(d.id);
+    const independent = { ...d, duplicate_of: null, daily_event_of: null };
+    try {
+      const localContext = { ...context, ...(d.duplicate_of ? { dailyFactPolicy: null } : {}) };
+      validateDecisions(prepareModelDecisions({ decisions: [independent] }, [item], tagConfig, localContext), [item], tagConfig, localContext);
+    } catch (error) {
+      if (!(error instanceof LlmError) || /Frozen editorial evidence mismatch|Unsupported editorial protocol|Editorial evidence binding mismatch/.test(error.message)) throw error;
+      rejected.set(d.id, error.message);
+    }
+  }
+  if (!rejected.size) return null;
+  // Valid input graphs only point directly to a root. If a root is rejected,
+  // its dependent cannot silently become an independent publication candidate.
+  for (const d of data.decisions) {
+    const root = d.duplicate_of || d.daily_event_of;
+    if (root && rejected.has(root)) rejected.set(d.id, 'Editorial dependency failed validation: ' + root);
+  }
+  const isolated = { ...data, decisions: data.decisions.map(d => rejected.has(d.id)
+    ? { ...d, keep: false, importance: 1, duplicate_of: null, daily_event_of: null, reason: 'Editorial validation rejected: ' + rejected.get(d.id) }
+    : { ...d }) };
+  if (!isolated.decisions.some(d => d.keep)) return null;
+  return { data: isolated, rejected: [...rejected].map(([id, reason]) => ({ id, reason })) };
+}
+
 export function validateDecisions(data, items, tagConfig = null, { scriptRouting = false, requireMarketScope = false, evidenceRefs = false, dailyFactPolicy = null, dailyEventPolicy = null } = {}) {
   const byId = validateDecisionReferences(data, items, dailyEventPolicy);
   for (const d of data.decisions) {

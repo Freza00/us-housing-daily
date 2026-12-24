@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { EDITORIAL_PROTOCOL, SUPPORTED_EDITORIAL_PROTOCOLS, editorEvidenceReferences, freezeEditorEvidence, bindEditorialEvidence, assertEditorialEvidence } from '../lib/editor-evidence.mjs';
-import { prepareModelDecisions, validateDecisions, createDecisionRepair, editorInstructions, candidatePrompt } from '../lib/editorial.mjs';
+import { prepareModelDecisions, validateDecisions, createDecisionRepair, isolateEditorialFailures, editorInstructions, candidatePrompt } from '../lib/editorial.mjs';
 import { validateIssue } from '../lib/issue-contract.mjs';
 import { isDailyUSStory } from '../lib/daily-edition.mjs';
 import { runPipeline } from '../lib/pipeline.mjs';
@@ -229,4 +229,53 @@ test('evidence-refs-v2 keeps date and title abbreviations intact and orders mark
   assert.equal(v2Refs[1].text, 'National rents edged up in October, RealPage reported Nov. 11.');
   assert.equal(v2Refs[2].text, 'Reps. Maxwell Frost asked Brookfield to protect mobile home tenants.');
   assert.equal(v1Refs[1].text, 'National rents edged up in October, RealPage reported Nov.');
+});
+
+test('isolated semantic failure rejects only the bad candidate and its dependency, preserving global identity and frozen evidence checks', () => {
+  const items = ['1', '2', '3'].map(id => freezeEditorEvidence(sample(id, 1)));
+  const raw = { decisions: [
+    modelDecision('1', { market_evidence_id: 'invalid' }),
+    modelDecision('2', { duplicate_of: '1' }),
+    modelDecision('3')
+  ] };
+  const isolated = isolateEditorialFailures(raw, items, null, context);
+  assert.deepEqual(isolated.rejected.map(row => row.id), ['1', '2']);
+  const validated = validator(items)(isolated.data).decisions;
+  assert.deepEqual(validated.map(row => [row.id, row.keep]), [['1', false], ['2', false], ['3', true]]);
+  assert.equal(validated[1].duplicate_of, null);
+  assert.deepEqual(validated[2], validator(items.slice(2))({ decisions: [raw.decisions[2]] }).decisions[0]);
+  assert.equal(raw.decisions[0].keep, true);
+  assert.throws(() => isolateEditorialFailures({ decisions: [raw.decisions[0], raw.decisions[0], raw.decisions[2]] }, items, null, context), /Invalid decision/);
+  assert.throws(() => isolateEditorialFailures({ decisions: [{ ...raw.decisions[0], duplicate_of: 'unknown' }, ...raw.decisions.slice(1)] }, items, null, context), /Invalid duplicate reference/);
+  const altered = structuredClone(items);
+  altered[0].editor_evidence[1].text = 'Tampered frozen evidence.';
+  assert.throws(() => isolateEditorialFailures(raw, altered, null, context), /Frozen editorial evidence mismatch/);
+  assert.equal(isolateEditorialFailures({ decisions: [raw.decisions[0]] }, items.slice(0, 1), null, context), null);
+});
+
+test('editor isolates an independent semantic mistake after one valid local repair', async t => {
+  const root = await sandbox(t), upper = Date.parse('2026-12-24T21:00:00Z');
+  const rows = [sample('bad', upper - 1000), sample('good', upper - 1000)];
+  const env = { ...await replayEnv(root, { items: rows }, '2026-12-25T01:00:00Z'), PIPELINE_UNTIL: 'editor', LLM_ENDPOINT: 'https://fixture.invalid', LLM_API_KEY: 'fixture' };
+  const requests = [];
+  const result = await runPipeline('daily', { root, env, llmOptions: { retryDelays: [0, 0], fetchImpl: async (_url, options) => {
+    const body = JSON.parse(options.body), input = JSON.parse(body.messages[1].content);
+    requests.push(input);
+    if (Array.isArray(input)) return response({ decisions: input.map(item => modelDecision(item.id,
+      item.title === rows[0].title ? { market_evidence_id: 'invalid' } : {})) });
+    assert.equal(input.items.length, 1);
+    return response({ decisions: [{ id: input.items[0].id, market_evidence_id: 'invalid' }] });
+  } } });
+  assert.equal(requests.length, 2);
+  const editor = JSON.parse(await fs.readFile(path.join(result.issue_dir, 'editor.json')));
+  assert.equal(editor.find(row => row.id === 'good').keep, true);
+  assert.equal(editor.find(row => row.id === 'bad').keep, false);
+  assert.match(editor.find(row => row.id === 'bad').reason, /Editorial validation rejected/);
+  const manifest = JSON.parse(await fs.readFile(path.join(result.issue_dir, 'manifest.json')));
+  assert.equal(manifest.attempts.editor.length, 2);
+  assert.equal(manifest.attempts.editor[0].failed, true);
+  assert.equal(manifest.attempts.editor.at(-1).result_kind, 'content');
+  assert.equal(manifest.attempts.editor.at(-1).failed, undefined);
+  assert.equal(manifest.attempts.writer, undefined);
+  assert.equal(manifest.phases.ready, undefined);
 });

@@ -337,3 +337,28 @@ test('a different publisher cannot claim another institution’s explicitly attr
   assert.deepEqual(filterDailyReportCandidates([independent], history).excluded, []);
   assert.doesNotThrow(() => assertDailyFactPolicy({ items: [independent] }, history));
 });
+
+test('RealPage recovered editor responses recognize calendar quarter and absorbed-unit equivalents without weakening fact checks', () => {
+  // Reduced source/response excerpts from failed editor run 51443869098.
+  const choices = [
+    { id: 'body-6', text: 'Demand Rebounds in 1st Quarter as Supply Volumes Slow The nation absorbed nearly 93,300 units in the first three months of 2026, marking one of the strongest 1st quarters in the past decade.' },
+    { id: 'fact-15', text: 'Apartment Market Gains Momentum as Occupancy and Demand Improve In the peak leasing months, the nation absorbed more than 187,000 units in 2026’s 2nd quarter, notably above average, even in a high-performance time of year.' }
+  ].map(row => ({ ...row, atoms: [], claim: { type: 'reported_fact' } }));
+  const item = article('19', "2026's Top Apartment Market Stories", '', { published_at: Date.parse('2026-12-22T14:00:00Z'),
+    daily_report_facts: { required: true, covered: [], choices } });
+  const statements = [
+    ['body-6', '据 RealPage Analytics，2026 年第一季度美国公寓净吸纳量接近 93,300 套，为近十年来表现最强的第一季度之一。'],
+    ['fact-15', 'RealPage Analytics 数据显示，2026 年第二季度全美公寓净吸纳量超过 187,000 套，明显高于第二季度的通常水平。'],
+    ['body-6', 'RealPage Analytics数据显示，2026年第一季度全美公寓吸纳量接近93,300套，为过去十年第一季度吸纳量最高的几个季度之一。'],
+    ['body-6', '2026 年前三个月全美公寓净吸纳量接近 93,300 套。']
+  ];
+  const check = ([new_fact_evidence_id, new_fact_zh]) => dailyReportDecisionProblems(item, { id: item.id, keep: true, importance: 4, new_fact_evidence_id, new_fact_zh });
+  for (const claim of statements) assert.deepEqual(check(claim), [], claim[1]);
+  for (const claim of [
+    ['body-6', '2026 年第二季度全美公寓吸纳量接近 93,300 套。'],
+    ['fact-15', '2025 年第二季度全美公寓净吸纳量超过 187,000 套。'],
+    ['fact-15', '2026 年第二季度全美公寓净吸纳量超过 187,100 套。'],
+    ['body-6', '2026 年前三个月全美公寓吸纳量接近 93,400 套。'],
+    ['fact-15', '2026 年前三个月全美公寓净吸纳量超过 187,000 套。']
+  ]) assert.equal(check(claim).length, 1, claim[1]);
+});

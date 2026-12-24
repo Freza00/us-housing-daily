@@ -104,7 +104,7 @@ for (const reason of ['after_cutoff', 'insufficient_evidence']) test('collection
   assert.deepEqual(bucket.rejected_reasons, { [reason]: 1 });
 });
 
-for (const remainingError of [false, true]) test('frozen daily entry repairs the actual five failure rows and preserves decisions across cold stages: ' + remainingError, async t => {
+for (const remainingError of [false, true]) test('frozen daily entry repairs five failure rows once, isolates remaining failure, and preserves cold stages: ' + remainingError, async t => {
   const root = await sandbox(t), upper = Date.parse('2026-11-11T21:00:00Z');
   const rows = [...fixtures.map(item => ({ ...sample(item.id, item.published_at), ...item })), ...Array.from({ length: 14 }, (_, i) => sample('other-' + i, upper - 1000))];
   const env = { ...await replayEnv(root, { items: rows }, '2026-11-12T01:00:00Z'), PIPELINE_UNTIL: 'prepared' };
@@ -141,19 +141,28 @@ for (const remainingError of [false, true]) test('frozen daily entry repairs the
   const config = { ...env, LLM_ENDPOINT: 'https://example.com', LLM_API_KEY: 'fixture' };
   await runPipeline('daily', { root, env: { ...config, PIPELINE_UNTIL: 'editor' }, llmOptions });
   assert.equal(correctedIds[0].length, 5);
-  if (remainingError) assert.deepEqual(correctedIds[1], [correctedIds[0][0]]);
+  assert.equal(correctedIds.length, 1);
   const editor = JSON.parse(await fs.readFile(path.join(prepared.issue_dir, 'editor.json')));
-  assert(editor.every(d => d.keep && d.importance === 4 && d.duplicate_of == null));
+  const frozen = JSON.parse(await fs.readFile(path.join(prepared.issue_dir, 'prepared.json')));
+  const rejectedId = remainingError ? frozen.snapshot.items[Number(correctedIds[0][0]) - 1].id : null;
+  assert(editor.filter(d => d.id !== rejectedId).every(d => d.keep && d.importance === 4 && d.duplicate_of == null));
+  if (remainingError) {
+    const rejected = editor.find(d => d.id === rejectedId);
+    assert.equal(rejected.keep, false);
+    assert.match(rejected.reason, /Editorial validation rejected/);
+  }
   assert.equal(editor.find(d => d.id === fixtures[4].id).capital_focus, false);
   const editorBytes = await fs.readFile(path.join(prepared.issue_dir, 'editor.json'), 'utf8');
   await runPipeline('daily', { root, env: { ...config, PIPELINE_UNTIL: 'ready' }, llmOptions });
   assert.equal(await fs.readFile(path.join(prepared.issue_dir, 'editor.json'), 'utf8'), editorBytes);
-  assert.equal(requests.length, remainingError ? 5 : 4);
+  assert.equal(requests.length, 4);
   const bundle = JSON.parse(await fs.readFile(path.join(prepared.issue_dir, 'ready.json'))), issue = bundle.payload;
   validateIssue(issue);
-  assert.equal(issue.items.length, 19); assert.equal(issue.selection_count, 19); assert.equal(issue.selection_target, 20); assert.equal(issue.selection_shortfall, 1);
-  assert.equal(issue.content_target, 19); assert.equal(issue._diagnostics.writing_plan.shortfall, 0);
-  assert.equal(issue._diagnostics.editorial_dispositions.filter(row => row.disposition === 'published').length, 19);
+  const expectedCount = remainingError ? 18 : 19;
+  assert.equal(issue.items.length, expectedCount); assert.equal(issue.selection_count, expectedCount); assert.equal(issue.selection_target, 20); assert.equal(issue.selection_shortfall, 20 - expectedCount);
+  assert.equal(issue.content_target, expectedCount); assert.equal(issue._diagnostics.writing_plan.shortfall, 0);
+  assert.equal(issue._diagnostics.editorial_dispositions.filter(row => row.disposition === 'published').length, expectedCount);
+  if (remainingError) assert(!issue.items.some(item => item.id === rejectedId));
   assert(issue._diagnostics.timings.job_started_at <= issue._diagnostics.timings.collection_finished_at);
   const priorCalls = requests.length;
   await runPipeline('daily', { root, env: { ...config, PIPELINE_UNTIL: 'ready' }, llmOptions: { fetchImpl() { throw Error('Unexpected paid retry'); } } });
