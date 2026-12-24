@@ -121,7 +121,27 @@ function page(title, desc, route, content) {
 <link rel="canonical" href="${escape(canonical)}"><meta property="og:type" content="website"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(desc)}"><meta property="og:url" content="${escape(canonical)}"><meta property="og:locale" content="en_US">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/archive.css"></head>
 <body class="archive-page"><header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">🏠</span><a class="archive-brand" href="/">US Housing Daily</a><span class="tagline">Housing news, data and research</span></div><a class="archive-app" href="/">Live reader · EN / 中文</a></header>
-<main class="archive-main">${content}</main><footer class="bottombar"><a href="/">Live reader</a><a href="/daily">Daily archive</a><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily">Contact us</a></footer></body></html>`;
+<main class="archive-main">${content}</main><footer class="bottombar"><a href="/">Live reader</a><a href="/daily">Daily archive</a><a href="/about">About</a><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily">Contact us</a></footer></body></html>`;
+}
+function aboutPage() {
+  return page('About & editorial method | US Housing Daily',
+    'Learn how US Housing Daily selects, checks and attributes U.S. housing news and real estate research.',
+    '/about', `
+<div class="archive-heading"><p class="archive-kicker">US HOUSING DAILY</p><h1>About this publication</h1>
+<p>US Housing Daily is an AI-assisted news and research digest for readers following the U.S. housing market. Our coverage includes mortgage rates, Sun Belt housing, build-to-rent and single-family rentals, commercial real estate, and institutional capital.</p>
+<p><a href="/">Read the latest edition</a> · <a href="/daily">Browse the daily archive</a></p></div>
+<section class="archive-section"><h2>How we select and check stories</h2>
+<p>We draw on public economic releases, research reports, and published news. Stories are selected for relevance and evidence, rather than filling a fixed quota. Our automated workflow collects and checks source material, selects stories, prepares summaries, and reviews them before publication. AI-generated summaries can still contain errors.</p>
+<p>Examples of sources used include the <a href="https://www.federalreserve.gov/">Federal Reserve</a>, <a href="https://www.census.gov/construction/nrc/current/index.html">U.S. Census Bureau</a>, <a href="https://www.freddiemac.com/pmms">Freddie Mac</a>, <a href="https://www.mortgagenewsdaily.com/">Mortgage News Daily</a>, <a href="https://www.redfin.com/news/">Redfin</a>, and <a href="https://www.colliers.com/en/research">Colliers Research</a>. Source links and publication dates are provided alongside stories so you can check the original reporting.</p>
+<p>Unconfirmed releases are marked as pending and coverage gaps are identified where detected. We may refer to a previous mortgage-rate quote when newer data is unavailable; its source date is shown. The archive does not include every edition.</p></section>
+<section class="archive-section"><h2>When editions are published</h2>
+<p>Daily editions are published on weekdays, with weekly and monthly research digests also available. The live reader identifies the issue date and highlights a delayed daily edition when an older issue is displayed. The English archive provides stable links for eligible published daily editions. The live reader also offers Chinese summaries.</p></section>
+<section class="archive-section"><h2>Using the reader</h2>
+<p>The live reader does not require an account. It uses <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a> to measure website traffic; the language choice and selected filters are stored in your browser. The initial language can be selected using your browser preferences or the country reported by the hosting provider. You can change the language manually.</p>
+<p>Read the underlying source before relying on a summary. The digest is provided for research and information, not as a personalized investment recommendation.</p></section>
+<section class="archive-summary" aria-label="Corrections and contact"><h2>Questions or corrections?</h2>
+<p>If a figure, source link, or summary appears incorrect, send us the edition date and the item in question.</p>
+<p><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily%20%7C%20Feedback">casa@lasca.ai</a></p></section>`);
 }
 function summaryBlock(issue) {
   const rows = issue.executive_summary.sentences;
@@ -175,7 +195,8 @@ export async function buildArchives(dataDir = path.join(root,'data'), outDir = p
     await fs.writeFile(path.join(dir,issue.date+'.html'),issuePage(issue,issues[idx-1]?.date,issues[idx+1]?.date));
   const list = [...issues].reverse().map(i=>`<article class="card archive-card"><h2>${link('/daily/'+i.date,labelDate(i.date))}</h2><p>${escape(description(i))}</p></article>`).join('');
   await fs.writeFile(path.join(outDir,'daily.html'),page('Daily archive | US Housing Daily','Browse published English editions of US Housing Daily, with original reporting and source dates.','/daily',`<div class="archive-heading"><p class="archive-kicker">RESEARCH ARCHIVE</p><h1>Daily editions</h1><p>Published English editions with original source links. For Chinese or the latest edition, open the live reader.</p></div>${list}`));
-  const routes = ['/', '/daily', ...issues.map(i=>'/daily/'+i.date)];
+  await fs.writeFile(path.join(outDir,'about.html'),aboutPage());
+  const routes = ['/', '/about', '/daily', ...issues.map(i=>'/daily/'+i.date)];
   await fs.writeFile(path.join(outDir,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes.map(r=>`  <url><loc>${origin+r}</loc></url>`).join('\n')}\n</urlset>\n`);
   await fs.writeFile(path.join(outDir,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
   return issues.map(i=>i.date);
