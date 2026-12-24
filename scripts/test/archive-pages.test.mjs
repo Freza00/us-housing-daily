@@ -49,6 +49,11 @@ test('published English archives generate permanent, self-canonical, indexable p
   assert.match(about,/AI-generated summaries can still contain errors/);
   assert.match(about,/Vercel Web Analytics/);
   assert.match(about,/mailto:casa@lasca\.ai/);
+  for (const staticPage of [html,about,await fs.readFile(path.join(out,'daily.html'),'utf8')]) {
+    assert.match(staticPage,/<a class="archive-app" href="\/" aria-label="Back to home">← Home<\/a>/);
+    assert.match(staticPage,/<footer class="bottombar"><a href="\/">Home<\/a>/);
+    assert.match(staticPage,/href="\/archive\.css\?v=2026-12-24-home"/);
+  }
   assert.match(about,/https:\/\/www\.freddiemac\.com\/pmms/);
   assert.doesNotMatch(about,/<form|<input|<script|_diagnostics/);
   const sitemap = await fs.readFile(path.join(out,'sitemap.xml'),'utf8');

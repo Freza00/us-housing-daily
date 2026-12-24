@@ -119,9 +119,9 @@ function page(title, desc, route, content) {
 <html lang="en-US"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title><meta name="description" content="${escape(desc)}">
 <link rel="canonical" href="${escape(canonical)}"><meta property="og:type" content="website"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(desc)}"><meta property="og:url" content="${escape(canonical)}"><meta property="og:locale" content="en_US">
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/archive.css"></head>
-<body class="archive-page"><header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">🏠</span><a class="archive-brand" href="/">US Housing Daily</a><span class="tagline">Housing news, data and research</span></div><a class="archive-app" href="/">Live reader · EN / 中文</a></header>
-<main class="archive-main">${content}</main><footer class="bottombar"><a href="/">Live reader</a><a href="/daily">Daily archive</a><a href="/about">About</a><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily">Contact us</a></footer></body></html>`;
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/archive.css?v=2026-12-24-home"></head>
+<body class="archive-page"><header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">🏠</span><a class="archive-brand" href="/">US Housing Daily</a><span class="tagline">Housing news, data and research</span></div><a class="archive-app" href="/" aria-label="Back to home">← Home</a></header>
+<main class="archive-main">${content}</main><footer class="bottombar"><a href="/">Home</a><a href="/daily">Daily archive</a><a href="/about">About</a><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily">Contact us</a></footer></body></html>`;
 }
 function aboutPage() {
   return page('About & editorial method | US Housing Daily',
