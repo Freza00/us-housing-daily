@@ -43,6 +43,7 @@ const I18N = {
     tagline: 'Housing news, data and research',
     cron_info: '北京可读目标：日报 09:00；周报周一 15:00；月报月初首个工作日 16:00',
     contact_label: '联系我们',
+    daily_delay: (expected, actual) => `${expected} 期尚未在此显示，当前阅读 ${actual} 期。刷新查看最新一期。`,
     sources_label: '采集检查通过 ',
     coverage: {
       title: '来源与行业覆盖', market_hint: '部分市场数据待核实', gap_hint: '覆盖有缺口',
@@ -136,6 +137,7 @@ const I18N = {
     tagline: 'Housing news, data and research',
     cron_info: 'Published weekdays · Weekly on Mondays · Monthly on the first weekday',
     contact_label: 'Contact us',
+    daily_delay: (expected, actual) => `The ${expected} edition is not showing yet. You're reading ${actual}. Refresh to check for the latest.`,
     sources_label: 'Sources checked ',
     coverage: {
       title: 'Source and sector coverage', market_hint: 'Market data gaps', gap_hint: 'Coverage gaps',
@@ -960,7 +962,7 @@ function applyLoadedData(data) {
   if (currentMode === 'daily') renderDateStrip();
 }
 
-function renderWindowBanner(data) {
+function renderWindowBanner(data, nowMs = Date.now()) {
   // Holiday / sparse-window banner — daily only.
   // Triggers on: explicit US federal holiday today/yesterday OR pool auto-expand.
   // Copy is picked by priority: today's holiday > yesterday's > generic weekend/sparse.
@@ -984,8 +986,21 @@ function renderWindowBanner(data) {
     } else if (expanded) {
       msg = t().window_banner(diag.window_hours, extCount, rec);
     }
-    if (msg) { windowBanner.textContent = msg; windowBanner.hidden = false; }
-    else     { windowBanner.hidden = true; }
+    // Only the latest daily reader is expected to advance. Historically selected
+    // dates, weeklies and monthlies must never be described as delayed.
+    let delay = '';
+    if (activeLoad?.period === null && /^\d{4}-\d{2}-\d{2}$/.test(data.date || '') && Number.isFinite(nowMs)) {
+      // Current publishing calendar is Beijing weekdays, including holidays;
+      // before the 09:00 target only the previous weekday is due.
+      const due = new Date(nowMs + 8 * 3600000);
+      if (due.getUTCHours() < 9) due.setUTCDate(due.getUTCDate() - 1);
+      while (due.getUTCDay() === 0 || due.getUTCDay() === 6) due.setUTCDate(due.getUTCDate() - 1);
+      const expected = due.toISOString().slice(0,10);
+      if (data.date < expected) delay = t().daily_delay(expected, data.date);
+    }
+    const text = [delay, msg].filter(Boolean).join(currentLang === 'zh' ? '' : ' ');
+    windowBanner.textContent = text;
+    windowBanner.hidden = !text;
   } else {
     windowBanner.textContent = periodWindowText(data);
     windowBanner.hidden = !windowBanner.textContent;
@@ -1188,7 +1203,7 @@ filterbar.addEventListener('click', (e) => {
 });
 
 refreshBtn.addEventListener('click', () => {
-  const period = currentMode === 'daily' ? selectedDate : currentMode === 'weekly' ? selectedWeekly : selectedMonthly;
+  const period = currentMode === 'daily' ? activeLoad?.period ?? null : currentMode === 'weekly' ? selectedWeekly : selectedMonthly;
   loadIssue(currentMode, period);
 });
 

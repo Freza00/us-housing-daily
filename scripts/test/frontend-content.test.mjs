@@ -296,7 +296,7 @@ test('daily issue today follows Beijing midnight while source dates stay in New 
 });
 
 test('daily holiday banners preserve priority and recovery information in both languages', () => {
-  const ctx = vm.createContext({ currentLang: 'zh', currentMode: 'daily', windowBanner: {}, periodWindowText: () => 'Period window' });
+  const ctx = vm.createContext({ currentLang: 'zh', currentMode: 'daily', activeLoad: {period: '2026-09-08'}, windowBanner: {}, periodWindowText: () => 'Period window' });
   vm.runInContext(between('const I18N', 'const LANG_STORAGE_KEY'), ctx);
   vm.runInContext(between('function formatBjRecoveryDate(', 'function escapeHtml('), ctx);
   vm.runInContext(between('function renderWindowBanner(', 'function isCurrentLoad('), ctx);
@@ -320,6 +320,32 @@ test('daily holiday banners preserve priority and recovery information in both l
   }
   ctx.renderWindowBanner({ items: [], _diagnostics: { window_hours: 24 } }); assert.equal(ctx.windowBanner.hidden, true);
   ctx.currentMode = 'monthly'; ctx.renderWindowBanner({ items: [] }); assert.equal(ctx.windowBanner.textContent, 'Period window');
+});
+
+
+test('latest daily reader reports actual and due editions at the Beijing weekday deadline only', () => {
+  const ctx = vm.createContext({ currentLang: 'en', currentMode: 'daily', activeLoad: {period:null}, windowBanner: {}, periodWindowText: () => 'Period window' });
+  vm.runInContext(between('const I18N', 'const LANG_STORAGE_KEY'), ctx);
+  vm.runInContext(between('function formatBjRecoveryDate(', 'function escapeHtml('), ctx);
+  vm.runInContext(between('function renderWindowBanner(', 'function isCurrentLoad('), ctx);
+  ctx.t = () => vm.runInContext('I18N[currentLang]', ctx);
+  const check = (date, instant, expected) => {
+    ctx.renderWindowBanner({date, items:[], _diagnostics:{window_hours:24}}, Date.parse(instant));
+    assert.equal(ctx.windowBanner.hidden,!expected);
+    if (expected) { assert.match(ctx.windowBanner.textContent,new RegExp(expected)); assert.match(ctx.windowBanner.textContent,new RegExp(date)); }
+  };
+  check('2026-12-23','2026-12-24T00:59:59Z',null);
+  check('2026-12-23','2026-12-24T01:00:00Z','2026-12-24');
+  check('2026-12-24','2026-12-24T01:00:00Z',null);
+  check('2026-12-25','2026-12-27T08:00:00Z',null);
+  check('2026-12-24','2026-12-27T08:00:00Z','2026-12-25');
+  check('2026-12-25','2026-12-28T00:59:00Z',null);
+  check('2026-12-25','2026-12-28T01:00:00Z','2026-12-28');
+  ctx.currentLang='zh'; check('2026-12-23','2026-12-24T01:00:00Z','2026-12-24');
+  assert.match(ctx.windowBanner.textContent,/尚未在此显示/);
+  ctx.activeLoad.period='2026-12-23'; check('2026-12-23','2026-12-24T02:00:00Z',null);
+  ctx.currentMode='weekly'; ctx.renderWindowBanner({}, Date.parse('2026-12-24T02:00:00Z'));
+  assert.equal(ctx.windowBanner.textContent,'Period window');
 });
 
 function releaseHarness() {

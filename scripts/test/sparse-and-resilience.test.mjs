@@ -773,7 +773,7 @@ test('US holiday window detection covers cross-year observed holidays, exact hal
   // Frontend rendering check (ZH + EN) and diagnostic reason labels.
   const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
   const between = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
-  const ctx = vm.createContext({ currentLang: 'zh', currentMode: 'daily', windowBanner: {}, periodWindowText: () => '' });
+  const ctx = vm.createContext({ currentLang: 'zh', currentMode: 'daily', activeLoad: {period: '2026-09-08'}, windowBanner: {}, periodWindowText: () => '' });
   vm.runInContext(between('const I18N', 'const LANG_STORAGE_KEY'), ctx);
   vm.runInContext(between('function formatBjRecoveryDate(', 'function escapeHtml('), ctx);
   vm.runInContext(between('function renderWindowBanner(', 'function isCurrentLoad('), ctx);
