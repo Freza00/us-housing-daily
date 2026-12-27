@@ -112,8 +112,10 @@ function description(issue) {
   const text = issue.executive_summary.text_en.trim().replace(/\s+/g, ' ');
   return text.length <= 160 ? text : text.slice(0, 157).replace(/\s+\S*$/, '') + '…';
 }
+// Host-specific analytics is opt-in; self-hosted archive builds need no tracker.
+const vercelAnalyticsScript = '<script defer src="/_vercel/insights/script.js"></script>';
 const link = (url, text) => `<a href="${escape(url)}">${escape(text)}</a>`;
-function page(title, desc, route, content) {
+function page(title, desc, route, content, vercelAnalytics) {
   const canonical = origin + route;
   return `<!DOCTYPE html>
 <html lang="en-US"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -121,9 +123,9 @@ function page(title, desc, route, content) {
 <link rel="canonical" href="${escape(canonical)}"><meta property="og:type" content="website"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(desc)}"><meta property="og:url" content="${escape(canonical)}"><meta property="og:locale" content="en_US">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/archive.css?v=2026-12-24-home"></head>
 <body class="archive-page"><header class="topbar"><div class="brand"><span class="logo" aria-hidden="true">🏠</span><a class="archive-brand" href="/">US Housing Daily</a><span class="tagline">Housing news, data and research</span></div><a class="archive-app" href="/" aria-label="Back to home">← Home</a></header>
-<main class="archive-main">${content}</main><footer class="bottombar"><a href="/">Home</a><a href="/daily">Daily archive</a><a href="/about">About</a><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily">Contact us</a></footer></body></html>`;
+<main class="archive-main">${content}</main><footer class="bottombar"><a href="/">Home</a><a href="/daily">Daily archive</a><a href="/about">About</a><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily">Contact us</a></footer>${vercelAnalytics ? vercelAnalyticsScript : ''}</body></html>`;
 }
-function aboutPage() {
+function aboutPage(vercelAnalytics) {
   return page('About & editorial method | US Housing Daily',
     'Learn how US Housing Daily selects, checks and attributes U.S. housing news and real estate research.',
     '/about', `
@@ -141,7 +143,7 @@ function aboutPage() {
 <p>Read the underlying source before relying on a summary. The digest is provided for research and information, not as a personalized investment recommendation.</p></section>
 <section class="archive-summary" aria-label="Corrections and contact"><h2>Questions or corrections?</h2>
 <p>If a figure, source link, or summary appears incorrect, send us the edition date and the item in question.</p>
-<p><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily%20%7C%20Feedback">casa@lasca.ai</a></p></section>`);
+<p><a href="mailto:casa@lasca.ai?subject=US%20Housing%20Daily%20%7C%20Feedback">casa@lasca.ai</a></p></section>`,vercelAnalytics);
 }
 function summaryBlock(issue) {
   const rows = issue.executive_summary.sentences;
@@ -161,7 +163,7 @@ function card(item, issue) {
 ${cardBody(item, issue) ? `<p class="card-summary">${escape(cardBody(item, issue))}</p>` : '<p class="card-summary archive-no-excerpt">No verified excerpt is available. Read the original article.</p>'}
 <ul class="archive-sources">${refs.map(s => `<li>${link(s.href,s.name)}${s.date ? ` · <time datetime="${s.date}">${labelDate(s.date)}</time> (UTC)` : ''}</li>`).join('')}</ul></article>`;
 }
-function issuePage(issue, previous, next) {
+function issuePage(issue, previous, next, vercelAnalytics) {
   const date = issue.date;
   const navigation = `<nav class="archive-nav" aria-label="Editions">${previous ? link('/daily/'+previous,'← '+labelDate(previous)) : '<span></span>'}${link('/daily','All editions')}${next ? link('/daily/'+next,labelDate(next)+' →') : '<span></span>'}</nav>`;
   const coverage = issue.window?.lower && issue.window?.upper ? `<p class="archive-date">Coverage: ${escape(new Date(issue.window.lower).toISOString().slice(0,16).replace('T',' '))} to ${escape(new Date(issue.window.upper).toISOString().slice(0,16).replace('T',' '))} UTC</p>` : '';
@@ -173,9 +175,9 @@ function issuePage(issue, previous, next) {
   }
   const body = [...groups].map(([heading,items]) => `<section class="archive-section"><h2>${escape(heading)}</h2>${items.map(item=>card(item,issue)).join('')}</section>`).join('');
   return page('U.S. Housing Market News – '+labelDate(date)+' | US Housing Daily',description(issue),'/daily/'+date,
-    `<div class="archive-heading"><p class="archive-kicker">DAILY EDITION · ENGLISH ARCHIVE</p><h1>U.S. housing market news — ${labelDate(date)}</h1><p class="archive-date">Edition date: <time datetime="${date}">${labelDate(date)}</time></p>${coverage}</div>${navigation}${summaryBlock(issue)}${body}${navigation}`);
+    `<div class="archive-heading"><p class="archive-kicker">DAILY EDITION · ENGLISH ARCHIVE</p><h1>U.S. housing market news — ${labelDate(date)}</h1><p class="archive-date">Edition date: <time datetime="${date}">${labelDate(date)}</time></p>${coverage}</div>${navigation}${summaryBlock(issue)}${body}${navigation}`,vercelAnalytics);
 }
-export async function buildArchives(dataDir = path.join(root,'data'), outDir = path.join(root,'public')) {
+export async function buildArchives(dataDir = path.join(root,'data'), outDir = path.join(root,'public'), { vercelAnalytics = false } = {}) {
   const issues = [];
   for (const file of await fs.readdir(dataDir)) {
     if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(file)) continue;
@@ -192,13 +194,13 @@ export async function buildArchives(dataDir = path.join(root,'data'), outDir = p
     if (/^\d{4}-\d{2}-\d{2}\.html$/.test(file) && !wanted.has(file)) await fs.unlink(path.join(dir,file));
   }
   for (const [idx,issue] of issues.entries())
-    await fs.writeFile(path.join(dir,issue.date+'.html'),issuePage(issue,issues[idx-1]?.date,issues[idx+1]?.date));
+    await fs.writeFile(path.join(dir,issue.date+'.html'),issuePage(issue,issues[idx-1]?.date,issues[idx+1]?.date,vercelAnalytics));
   const list = [...issues].reverse().map(i=>`<article class="card archive-card"><h2>${link('/daily/'+i.date,labelDate(i.date))}</h2><p>${escape(description(i))}</p></article>`).join('');
-  await fs.writeFile(path.join(outDir,'daily.html'),page('Daily archive | US Housing Daily','Browse published English editions of US Housing Daily, with original reporting and source dates.','/daily',`<div class="archive-heading"><p class="archive-kicker">RESEARCH ARCHIVE</p><h1>Daily editions</h1><p>Published English editions with original source links. For Chinese or the latest edition, open the live reader.</p></div>${list}`));
-  await fs.writeFile(path.join(outDir,'about.html'),aboutPage());
+  await fs.writeFile(path.join(outDir,'daily.html'),page('Daily archive | US Housing Daily','Browse published English editions of US Housing Daily, with original reporting and source dates.','/daily',`<div class="archive-heading"><p class="archive-kicker">RESEARCH ARCHIVE</p><h1>Daily editions</h1><p>Published English editions with original source links. For Chinese or the latest edition, open the live reader.</p></div>${list}`,vercelAnalytics));
+  await fs.writeFile(path.join(outDir,'about.html'),aboutPage(vercelAnalytics));
   const routes = ['/', '/about', '/daily', ...issues.map(i=>'/daily/'+i.date)];
   await fs.writeFile(path.join(outDir,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes.map(r=>`  <url><loc>${origin+r}</loc></url>`).join('\n')}\n</urlset>\n`);
   await fs.writeFile(path.join(outDir,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
   return issues.map(i=>i.date);
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log('Indexed:', (await buildArchives()).join(', '));
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) console.log('Indexed:', (await buildArchives(undefined,undefined,{vercelAnalytics:process.argv.includes('--vercel-analytics')})).join(', '));

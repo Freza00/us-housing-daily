@@ -67,3 +67,24 @@ test('published English archives generate permanent, self-canonical, indexable p
   assert.deepEqual(await buildArchives(data,out),['2026-12-23']);
   await assert.rejects(fs.access(path.join(out,'daily/2027-01-04.html')));
 });
+
+test('Vercel analytics is explicit, exactly once on every generated page, and otherwise absent', async t => {
+  const fixture = JSON.parse(await fs.readFile(new URL('../../data/2026-12-23.json', import.meta.url)));
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'housing-analytics-'));
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+  const data=path.join(temp,'data'), off=path.join(temp,'off'), on=path.join(temp,'on');
+  await fs.mkdir(data);
+  await fs.writeFile(path.join(data,fixture.date+'.json'),JSON.stringify(fixture));
+  assert.deepEqual(await buildArchives(data,off),[fixture.date]);
+  assert.deepEqual(await buildArchives(data,on,{vercelAnalytics:true}),[fixture.date]);
+  const snippet='<script defer src="/_vercel/insights/script.js"></script>';
+  for (const file of ['daily.html','about.html','daily/'+fixture.date+'.html']) {
+    const before=await fs.readFile(path.join(off,file),'utf8'), after=await fs.readFile(path.join(on,file),'utf8');
+    assert.equal(before.includes('/_vercel/insights/'),false,file);
+    assert.equal(after.split(snippet).length,2,file);
+    assert.equal(after.replace(snippet,''),before,file);
+  }
+  for (const file of ['sitemap.xml','robots.txt']) assert.equal(await fs.readFile(path.join(on,file),'utf8'),await fs.readFile(path.join(off,file),'utf8'),file);
+  await buildArchives(data,on,{vercelAnalytics:false});
+  for (const file of ['daily.html','about.html','daily/'+fixture.date+'.html']) assert.equal(await fs.readFile(path.join(on,file),'utf8'),await fs.readFile(path.join(off,file),'utf8'),file);
+});
