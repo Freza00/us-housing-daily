@@ -4,7 +4,7 @@
 // trailing 30-day outlook paragraph so the model never guesses dates from memory,
 // and identifies US holiday windows honestly without static per-year JSON files.
 
-import { etMidnight } from './calendar.mjs';
+import { etMidnight, nextDate } from './calendar.mjs';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -355,6 +355,9 @@ export function usFederalHolidaysForYear(year) {
   const thanksgivingDay = nthWeekdayOfMonth(year, 11, 4, 4);
   holidays.push({ date: formatIsoDate(year, 11, thanksgivingDay), name: 'Thanksgiving Day', name_zh: '美国感恩节' });
   holidays.push({ date: formatIsoDate(year, 11, thanksgivingDay + 1), name: 'Day After Thanksgiving (Black Friday)', name_zh: '感恩节次日（黑色星期五）' });
+  // One-time federal agency closure, not a recurring Christmas Eve holiday.
+  // OPM memorandum: https://www.opm.gov/chcoc/latest-memos/closing-of-federal-government-executive-departments-and-agencies-on-thursday-december-24-2026.pdf
+  if (year === 2026) holidays.push({ date: '2026-12-24', name: 'Christmas Eve (Federal agency closure)', name_zh: '平安夜（联邦机构休假）' });
   addFixed(12, 25, 'Christmas Day', '美国圣诞节');
   // Next year's Jan 1 may be observed on Dec 31 of this year.
   const nextNewYearObserved = observedWeekday(year + 1, 1, 1);
@@ -389,5 +392,33 @@ export function usHolidaysInWindow(window) {
     holidays: matched,
     label_zh: matched.map(row => row.name_zh).join('、'),
     label_en: matched.map(row => row.name).join(', ')
+  };
+}
+
+
+// Daily edition calendar context is independent of source health. In particular,
+// an ordinary Monday publication window contains Friday's business core as well
+// as the weekend; the mere presence of Saturday/Sunday must not excuse a
+// shortfall. A mixed holiday window is still marked as holiday context, never
+// as proof that the shortfall was caused exclusively by that holiday.
+export function dailyWindowContext(window) {
+  if (!window || !Number.isFinite(window.lower) || !Number.isFinite(window.upper) || window.lower >= window.upper) return null;
+  const holiday = usHolidaysInWindow(window);
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const end = fmt.format(window.upper);
+  const holidays = new Set(holiday?.holidays.map(row => row.date) || []);
+  let weekday = 0, weekend = 0;
+  for (let date = fmt.format(window.lower); date <= end; date = nextDate(date)) {
+    // Noon has the same ET offset as the next midnight even on DST transition Sundays.
+    const noon = etMidnight(nextDate(date)) - 12 * 3600000;
+    if (noon < window.lower || noon >= window.upper || holidays.has(date)) continue;
+    const day = new Date(date + 'T12:00:00Z').getUTCDay();
+    if (day === 0 || day === 6) weekend++;
+    else weekday++;
+  }
+  return {
+    calendar: holiday ? 'holiday' : weekday ? 'regular' : weekend ? 'weekend' : 'unknown',
+    holidays: holiday?.holidays || [],
+    business_days: weekday, weekend_days: weekend,
   };
 }

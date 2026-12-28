@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildWindow, publicationDeadline } from './lib/calendar.mjs';
 import { beijingDateStr, isFirstWeekdayOfMonth } from './lib/dates.mjs';
 import { digest, periodKey } from './lib/issue-contract.mjs';
+import { dailySelectionHealth } from './lib/editorial-coverage.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DAY = 86_400_000;
@@ -327,6 +328,7 @@ function issueMetrics(issue) {
   const absent = marketFields.filter(key => key === 'data_quality' ? !issue[key]?.status : !Array.isArray(issue[key]));
   return {
     articles: issue.items.length,
+    selection_health: dailySelectionHealth(issue),
     late_discovery: lateDiscovery(issue, d),
     publication_status: safeLabel(issue.publication_status), coverage_status: safeLabel(issue.coverage_status),
     coverage_reasons: array(issue.coverage_reasons).map(safeLabel), revision: count(issue.edition?.revision),
@@ -579,8 +581,22 @@ export function formatWeeklyHealth(report) {
   }, {})).sort((a, b) => b[1] - a[1]).slice(0, 4);
   lines.push(known.sources ? `信源 ${failedSources.length} 个出现失效，${persistent.length} 个连续失效至少两期${persistent.length ? `（${persistent.slice(0, 5).map(row => `${row.name} ${row.streak} 期`).join('、')}）` : ''}${sourceErrors.length ? `。主要报错 ${sourceErrors.map(([code, value]) => `${code} ${value} 次`).join('、')}` : ''}。`
     : '信源健康未取得可用记录。');
+  // Calendar context explains expected light publishing supply, not source failures.
+  // Retain actual counts, and display any coincident coverage defect separately.
+  const selection = report.issues.filter(row => row.kind === 'daily' && row.metrics?.selection_health)
+    .map(row => {
+      const x = row.metrics.selection_health;
+      const calendar = x.calendar === 'holiday' ? '假期 ' + x.holidays.map(h => h.name_zh).join('、')
+        : x.calendar === 'weekend' ? '纯周末窗口' : x.calendar === 'regular' ? '普通发稿窗口' : '窗口性质未确认';
+      const status = ({ target_met: '达到目标', holiday_shortfall: '假期窗口低于软目标',
+        weekend_shortfall: '周末窗口低于软目标', ordinary_shortfall: '普通窗口低于目标，需查选稿漏斗',
+        coverage_incomplete: '存在覆盖缺口，不能将短缺仅归因于日历',
+        unverified_shortfall: '短缺原因未确认' })[x.status];
+      return `${row.period.slice(5)} ${calendar} ${x.selected}/${x.target}（${status}${x.published !== x.selected ? '；最终刊出 ' + x.published + ' 条' : ''}${x.status === 'target_met' && x.coverage === 'incomplete' ? '；另有覆盖缺口' : ''}）`;
+    });
+  if (selection.length) lines.push('日报选稿：' + selection.join('；') + '。');
   const sectionGaps = report.sections.filter(row => row.empty_issues || row.daily_missing_articles);
-  lines.push(known.sections ? (sectionGaps.length ? `栏目缺稿 ${sectionGaps.map(row => `${row.label} 空栏 ${row.empty_issues} 期、日报少 ${row.daily_missing_articles} 条`).join('。')}。` : '已有栏目记录的刊物均无空栏，日报栏目达到配额。') : '栏目缺稿未取得可用记录。');
+  lines.push(known.sections ? (sectionGaps.length ? `栏目入选量（包含假期，低于软目标不等于采集失败）：${sectionGaps.map(row => `${row.label} 空栏 ${row.empty_issues} 期、日报距配额 ${row.daily_missing_articles} 条`).join('。')}。` : '已有栏目记录的刊物均无空栏，日报栏目达到配额。') : '栏目缺稿未取得可用记录。');
   const late = report.late_discovery;
   const localDaily = new Map(report.issues.filter(row => row.kind === 'daily' && row.diagnostics_from === 'local_archive')
     .map(row => [row.period, row.production_archive]));

@@ -6,13 +6,13 @@ import { shouldRun, buildWindow, publicationDeadline } from './lib/calendar.mjs'
 import { beijingDateStr } from './lib/dates.mjs';
 import { validateIssue, periodKey } from './lib/issue-contract.mjs';
 import { verifyOnline, recoveryDecision } from './lib/delivery.mjs';
-import { sourceHealthSummary } from './lib/editorial-coverage.mjs';
+import { sourceHealthSummary, dailySelectionHealth } from './lib/editorial-coverage.mjs';
 
 export async function checkPublication({ kind = 'daily', now = new Date(), host = 'https://news-agent-mu.vercel.app', candidate = null, fetchImpl = fetch, runs = null } = {}) {
   if (!shouldRun(kind, now)) return { due: false, action: 'none', reason: 'Outside current publication calendar' };
   const window = buildWindow(kind, now), period = periodKey(kind, window);
   const deadline = publicationDeadline(kind,now);
-  let issue = candidate, receipt, error, candidateReady = false, latestState = 'unknown';
+  let issue = candidate, receipt, error, candidateReady = false, latestState = 'unknown', selectionHealth = null;
   try {
     if (!issue) {
       const prefix = kind === 'daily' ? '/data' : '/data/' + kind;
@@ -23,10 +23,11 @@ export async function checkPublication({ kind = 'daily', now = new Date(), host 
     validateIssue(issue, { kind });
     latestState = issue.window.upper < window.upper ? 'stale' : issue.window.upper > window.upper ? 'newer' : 'current';
     validateIssue(issue, { kind, upper: window.upper, period });
+    selectionHealth = dailySelectionHealth(issue);
     candidateReady = !!candidate;
     receipt = await verifyOnline(issue, { host, fetchImpl, now: now.getTime() });
   } catch (e) { error = e.message; }
-  return { due: true, kind, period, cutoff: window.upper, deadline, latest_state: latestState, ...recoveryDecision({ online: !!receipt?.ok, candidateReady, runs, now: now.getTime(), deadline }), execution_observed: runs !== null, deadline_compliance: now.getTime() < deadline ? 'not_due' : !receipt?.ok ? 'missed' : issue.generated_at > deadline ? 'late' : 'not_observed_before_deadline', receipt, source_health_summary: sourceHealthSummary(issue?._diagnostics, Array.isArray(issue?.items) ? issue.items : []), ...(error ? { error } : {}), external_schedule_enabled: false, notifications_enabled: false };
+  return { due: true, kind, period, cutoff: window.upper, deadline, latest_state: latestState, ...recoveryDecision({ online: !!receipt?.ok, candidateReady, runs, now: now.getTime(), deadline }), execution_observed: runs !== null, deadline_compliance: now.getTime() < deadline ? 'not_due' : !receipt?.ok ? 'missed' : issue.generated_at > deadline ? 'late' : 'not_observed_before_deadline', receipt, selection_health: selectionHealth, source_health_summary: sourceHealthSummary(issue?._diagnostics, Array.isArray(issue?.items) ? issue.items : []), ...(error ? { error } : {}), external_schedule_enabled: false, notifications_enabled: false };
 }
 
 async function main() {

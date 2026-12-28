@@ -1,4 +1,5 @@
 import { classify, SECTIONS } from './news-core.mjs';
+import { dailyWindowContext } from './release-calendar.mjs';
 
 const allUndated = row => row.articles > 0 && row.undated === row.articles;
 
@@ -121,4 +122,32 @@ export function editorialCoverage({ candidates, decisions, selected, health, sou
     last_selected_date: recent.filter(issue => (Array.isArray(issue?.items) ? issue.items : []).some(item => item && assetOf(item) === tag.id)).map(issue => issue.date).sort().at(-1) || null })),
     unclassified_selected: selected.filter(item => !assetOf(item)).length,
     history: { expected_dates: expected, observed_dates: observedDates.sort().reverse(), missing_dates: expected.filter(day => !observedDates.includes(day)) } };
+}
+
+
+// Keep the 20-item editorial target and actual deficit. This is a diagnostic,
+// not a publication gate or permission to pad an issue. Holiday context and
+// incomplete coverage can coexist; source gaps take precedence when assessing
+// any shortage. Recompute from the frozen window even for historical editions,
+// rather than trusting a mutable, possibly missing holiday display label.
+export function dailySelectionHealth(issue) {
+  if (!issue || (issue.kind || 'daily') !== 'daily') return null;
+  const { selection_target: target, selection_count: selected, selection_shortfall: shortfall } = issue;
+  if (![target, selected, shortfall].every(n => Number.isSafeInteger(n) && n >= 0) ||
+      target !== 20 || selected > target || shortfall !== target - selected ||
+      !Array.isArray(issue.items) || issue.items.length > selected) return null;
+  const context = dailyWindowContext(issue.window);
+  if (!context) return null;
+  const coverageReasons = Array.isArray(issue.coverage_reasons) ? issue.coverage_reasons : null;
+  const hasGap = issue.coverage_status === 'degraded' || Boolean(coverageReasons?.length) ||
+    Boolean(issue._diagnostics?.coverage_gaps?.length) ||
+    Boolean(issue._diagnostics?.required_source_problems?.length);
+  const coverage = hasGap ? 'incomplete' : issue.coverage_status === 'complete' && coverageReasons !== null ? 'complete' : 'unknown';
+  const status = shortfall === 0 ? 'target_met'
+    : coverage === 'incomplete' ? 'coverage_incomplete'
+    : coverage === 'unknown' || context.calendar === 'unknown' ? 'unverified_shortfall'
+    : context.calendar === 'holiday' ? 'holiday_shortfall'
+    : context.calendar === 'weekend' ? 'weekend_shortfall' : 'ordinary_shortfall';
+  return { ...context, target, selected, shortfall, published: issue.items.length,
+    status, coverage, coverage_reasons: coverageReasons };
 }

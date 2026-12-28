@@ -55,6 +55,7 @@ const I18N = {
       revised: (rev, complete) => complete ? `第 ${rev} 版：已补齐此前缺失的历史记录。` : `第 ${rev} 版：已补充历史记录。`,
       partial: (count, target) => `本期刊出 ${count}／${target} 条，部分稿件暂缓刊出。`,
       dailySelectionOnly: (selected, target) => `目标 ${target} 条，实际选定并刊出 ${selected} 条。`,
+      dailyHolidaySelectionOnly: (selected, target) => `假期窗口：常规软目标 ${target} 条，实际选定并刊出 ${selected} 条，不以旧稿凑数。`,
       dailyStages: ({ target, selected, published, selection, writing, review }) => [
         selection && `目标 ${target} 条`, `选定 ${selected} 条`,
         writing && `${writing} 条未进入终审`, review && `终审精简 ${review} 条`, `刊出 ${published} 条`,
@@ -149,6 +150,7 @@ const I18N = {
       revised: (rev, complete) => complete ? `Edition ${rev}: updated after missing historical records were restored.` : `Edition ${rev}: updated with additional historical records.`,
       partial: (count, target) => `This issue includes ${count} of ${target} planned stories. Some stories were held back.`,
       dailySelectionOnly: (selected, target) => `Selected and published ${selected} of ${target} target items.`,
+      dailyHolidaySelectionOnly: (selected, target) => `Holiday window: selected and published ${selected} of the usual ${target} target items without padding the issue with old stories.`,
       dailyStages: ({ target, selected, published, selection, writing, review }) => [
         `${selection ? `Of a target of ${target}, ` : ''}${selected} items were selected`,
         writing && `${writing} did not reach final review`,
@@ -1866,7 +1868,11 @@ function dailyStageCoverage(data, losses, labels) {
   if ((data.content_status === 'partial' && !postSelectionLoss) ||
       (['passed', 'complete'].includes(data.content_status) && postSelectionLoss)) return '';
   if (postSelectionLoss) return labels.dailyStages({ target, selected, published, selection, writing, review });
-  return selection ? labels.dailySelectionOnly(selected, target) : '';
+  if (!selection) return '';
+  // Holiday framing explains the calendar context, not a proven root cause.
+  // renderCoverage continues to display source and history gaps independently.
+  const holiday = Array.isArray(data._diagnostics?.us_holiday?.holidays) && data._diagnostics.us_holiday.holidays.length > 0;
+  return holiday ? labels.dailyHolidaySelectionOnly(selected, target) : labels.dailySelectionOnly(selected, target);
 }
 
 function renderCoverage(data) {

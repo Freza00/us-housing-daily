@@ -265,3 +265,26 @@ test('source coverage translates the article fetch limit in both languages', asy
   assert.doesNotMatch(ids.researchStatus.textContent, /article_budget_exhausted/);
  }
 });
+
+test('holiday count copy retains both the regular soft target and actual coverage gaps', async () => {
+ const app = await fs.readFile(new URL('../../public/app.js', import.meta.url), 'utf8');
+ const { ctx, ids } = readerHarness(app);
+ vm.runInContext(app.slice(app.indexOf('function articleDate('), app.indexOf('function periodWindowText(')), ctx);
+ const data = JSON.parse(await fs.readFile(new URL('../../data/2026-12-28.json', import.meta.url), 'utf8'));
+ const minimal = {
+   kind: 'daily', items: data.items, content_status: data.content_status,
+   selection_target: data.selection_target, selection_count: data.selection_count,
+   selection_shortfall: data.selection_shortfall, content_target: data.content_target,
+   coverage_status: data.coverage_status, coverage_reasons: data.coverage_reasons,
+   _diagnostics: { us_holiday: data._diagnostics.us_holiday, writing_plan: data._diagnostics.writing_plan },
+ };
+ for (const [language, count, gap] of [
+   ['zh', /假期窗口：常规软目标 20 条，实际选定并刊出 5 条/, /关键研究来源或栏目未获完整覆盖/],
+   ['en', /Holiday window: selected and published 5 of the usual 20 target items/, /key research sources or sections could not be fully covered/],
+ ]) {
+   ctx.currentLang = language;
+   ctx.renderCoverage(minimal);
+   assert.match(ids.coverageNote.textContent, count);
+   assert.match(ids.coverageNote.textContent, gap);
+ }
+});
