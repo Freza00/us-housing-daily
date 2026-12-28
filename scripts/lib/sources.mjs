@@ -70,7 +70,7 @@ export function extractArticle(html, url, source = {}) {
   const visit = value => { if (!value || typeof value !== 'object') return; if (Array.isArray(value)) return value.forEach(visit); jsonNodes.push(value); if (value['@graph']) visit(value['@graph']); };
   for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) { try { visit(JSON.parse(match[1])); } catch {} }
   const article = jsonNodes.find(x => /Article|NewsArticle|BlogPosting|Report/i.test(String(x['@type']))) || {};
-  const title = clean(article.headline || metadata['og:title'] || html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
+  let title = clean(article.headline || metadata['og:title'] || html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
   const contentHtml = html.replace(/<(script|style|svg|noscript|header|footer|nav|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
   const main = contentHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1] || contentHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1];
   const fallback = contentHtml.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1];
@@ -94,6 +94,18 @@ export function extractArticle(html, url, source = {}) {
   let extraction = marker >= 0 ? 'marker' : article.articleBody ? 'structured' : main ? 'semantic' : fallback ? 'body_fallback' : 'metadata';
   let access = /sign (?:up|in)|unlock (?:the )?(?:full|report)|complete (?:the )?form/i.test(body) ? 'preview' : 'public';
   let pressReleaseDate = null;
+  // HAR's independently published monthly archives expose the real headline and
+  // dateline inside the press-content block, not the generic page title.
+  if (host === 'har.com' && /^\/content\/department\/(?:mls|rental_market_update)\/?$/.test(new URL(url).pathname)) {
+    const scope = divContent(contentHtml, /\bid=["']press-content["']/);
+    const headline = contentHtml.match(/<h2\b[^>]*\bdata-translate-report\b[^>]*>([\s\S]*?)<\/h2>/i);
+    const dated = clean(scope).match(new RegExp(String.raw`\bHOUSTON\s*(?:--|[-–—])?\s*\(\s*${calendarDay}\s*\)`, 'i'));
+    title = clean(headline?.[1] || '');
+    body = dated && title ? clean(scope) : '';
+    pressReleaseDate = dated?.[1] || '';
+    extraction = 'publisher_body';
+    access = body ? 'public' : 'preview';
+  }
   if (host === 'pgim.com' && new URL(url).pathname.startsWith('/us/en/institutional/about/newsroom/press-releases/')) {
     const dateline = contentHtml.match(pressReleaseDatelineRe);
     pressReleaseDate = dateline?.[1] || '';
@@ -136,6 +148,10 @@ export function extractArticle(html, url, source = {}) {
   const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].find(m => attr(m[0], 'rel') === 'canonical')?.[0];
   let canonical = attr(canonicalTag || '', 'href') || url;
   try { if (new URL(canonical, url).hostname.replace(/^www\./, '') !== new URL(url).hostname.replace(/^www\./, '')) canonical = url; } catch { canonical = url; }
+  if (host === 'har.com' && /^\/content\/department\/(?:mls|rental_market_update)\/?$/.test(new URL(url).pathname)) {
+    const requested = new URL(url);
+    if (requested.searchParams.has('y') && requested.searchParams.has('m')) canonical = url;
+  }
   return { title, description: body.slice(0, 6000), ...dateFields(pressReleaseDate ?? (explicit || nmhcPageDate || clean(nmhcDate || '') || visible)), modified_at: parseDate(article.dateModified || metadata['article:modified_time']),
     extraction, canonical: canonicalUrl(new URL(canonical, url).href), content_hash: hash(body), access,
     ...(googleNewsShell ? { google_news_shell: true } : {}) };
@@ -192,7 +208,25 @@ export function discoverLinks(text, base, source, linkErrors = []) {
     const urls = [...text.matchAll(/<url\b[^>]*>([\s\S]*?)<\/url>/gi)].map(m => ({ link: m[1].match(/<loc>([\s\S]*?)<\/loc>/i)?.[1], modified: m[1].match(/<lastmod>([^<]+)/i)?.[1] || '' })).sort((a,b) => b.modified.localeCompare(a.modified));
     for (const u of urls) if (u.link) add(u.link);
   }
-  return [...found.values()];
+  const links = [...found.values()];
+  if (source.id === 'har-weekly-activity') {
+    const week = link => {
+      const m = new URL(link).pathname.match(/(?:har[-_]WAS[-_]|har_weeklystats-)(\d{2})[-_](?:wk)?(\d{1,2})\.pdf$/i);
+      return m && +m[2] >= 1 && +m[2] <= 53 ? (2000 + +m[1]) * 100 + +m[2] : 0;
+    };
+    return links.filter(x => week(x.link)).sort((a, b) => week(b.link) - week(a.link));
+  }
+  return links;
+}
+
+export function extractPdfArticle(body, url, source = {}) {
+  const date = source.pdf_declared_release_date
+    ? body.match(declaredPdfReleaseDateRe)?.[1]
+    : body.slice(0, 2500).match(calendarDateRe)?.[1];
+  const report = source.pdf_declared_release_date;
+  const lines = body.split('\n').filter(line => line.trim().length > (report ? 0 : 12));
+  const description = report ? body.replace(/[ \t]{2,}/g, ' ').trim() : body;
+  return { title: clean(lines.slice(0, report ? 3 : 2).join(' ')), description: description.slice(0, 6000), ...dateFields(clean(date || '')), canonical: canonicalUrl(url), content_hash: hash(body), access: 'public', ...(source.id === 'har-weekly-activity' ? { extraction: 'publisher_body' } : {}) };
 }
 
 async function pdfText(bytes) {
@@ -308,13 +342,7 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
       let document;
       if (pdf) {
         const body = await pdfText(bytes);
-        const date = source.pdf_declared_release_date
-          ? body.match(declaredPdfReleaseDateRe)?.[1]
-          : body.slice(0, 2500).match(calendarDateRe)?.[1];
-        const report = source.pdf_declared_release_date;
-        const lines = body.split('\n').filter(line => line.trim().length > (report ? 0 : 12));
-        const description = report ? body.replace(/[ \t]{2,}/g, ' ').trim() : body;
-        document = { article: { title: clean(lines.slice(0, report ? 3 : 2).join(' ')), description: description.slice(0, 6000), ...dateFields(clean(date || '')), canonical: canonicalUrl(url), content_hash: hash(body), access: 'public' } };
+        document = { article: extractPdfArticle(body, url, source) };
       } else {
         const text = bytes.toString();
         const xmlFeed = isXmlFeedDocument(text);
@@ -716,7 +744,7 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
     } else {
       const dates = items.map(it => it.published_at);
       const orderedHorizon = source.discovery_order === 'newest_first' && dates.length > 1 && dates.every((date, i) => date && (!i || date <= dates[i - 1]));
-      const partialListing = Boolean(source.listing_content_start);
+      const partialListing = Boolean(source.listing_content_start || source.id === 'har-weekly-activity');
       if (partialListing) health.stop_reason ||= 'partial_listing';
       health.coverage_basis = partialListing ? 'unverified' : orderedHorizon ? 'ordered_date_horizon' : !health.discovery_truncated ? 'full_listing' : 'unverified';
       if (!partialListing && health.status === 'ok' && mode !== 'discovery_only' && health.route_kind !== 'aggregator' && (!health.discovery_truncated || orderedHorizon) && !health.article_errors?.length && !health.canary_error && health.earliest_dated !== null && health.earliest_dated <= sourceLower) health.coverage = { lower: sourceLower, upper };
