@@ -1,4 +1,4 @@
-import { dailyView, eventSourceLink, makeDailyEventMarketPlan } from './daily-cards.mjs?v=2026-12-18-events-r2';
+import { dailyView, eventSourceLink, makeDailyEventMarketPlan } from './daily-cards.mjs?v=2026-12-29-mba-calendar';
 // 数据：/data/latest.json + /data/YYYY-MM-DD.json + /data/dates.json (静态 JSON, GitHub Actions cron 生成)
 
 const $ = (id) => document.getElementById(id);

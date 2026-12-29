@@ -1,5 +1,5 @@
 import { collectFxCalendar } from './fx-calendar.mjs';
-import { officialActuals, officialSchedules } from './market-calendar-official.mjs';
+import { officialActuals, officialSchedules, supersededMbaHolidayFx } from './market-calendar-official.mjs';
 import { fredActuals, fredSchedules } from './market-calendar-fred.mjs';
 import {
   DAY_MS, MONTHS, OBSERVATION_LOOKBACK_MS, beijingDateStr, calendarError, createCalendarReader, isoDay, localDay, numberText, scheduledAt, shiftDay
@@ -43,7 +43,7 @@ const SERIES_LABELS = {
   '30-year-rate': ['30 年期', '30-Year'], '15-year-rate': ['15 年期', '15-Year'],
   '1-year-inflation-expectations': ['1 年通胀预期', '1-Year Inflation Expectations'],
   '5-year-inflation-expectations': ['5 年通胀预期', '5-Year Inflation Expectations'],
-  'applications-wow': ['周环比', 'WoW'], 'upper-bound': ['上限', 'Upper Bound'],
+  'applications-wow': ['周环比', 'WoW'], 'applications-2wow': ['两周变动', 'Two-Week Change'], 'upper-bound': ['上限', 'Upper Bound'],
   'lower-bound': ['下限', 'Lower Bound']
 };
 const STAGE_LABELS = {
@@ -87,7 +87,7 @@ function normalize(event, defaultPriority = 10) {
   const series = normalizedSeries(event, fallback);
   const adjustment = event.adjustment ?? (series === 'mom' || series === fallback ? defaultAdjustment : null) ?? null;
   const period = PERIOD.test(event.period ?? '') || isoDay(event.period) ? event.period : null;
-  let rawUnit = event.unit ?? (event.source === 'FX678' ? null : defaultUnit);
+  let rawUnit = event.code === 'mba' && series === 'release' ? null : event.unit ?? (event.source === 'FX678' ? null : defaultUnit);
   if (rawUnit === '万' && ['payrolls', 'claims'].includes(event.code)) rawUnit = '万人';
   if (rawUnit === '万' && event.code === 'jolts') rawUnit = '万个';
   const [factor, unit] = FACTORS[rawUnit] ?? [1, rawUnit];
@@ -398,9 +398,9 @@ export async function collectMarketCalendar({
   errors.push(...fx.errors);
   const timed = [...official, ...fred].filter(event => event.time_precision === 'minute');
   const confirmed = new Set(timed.map(event => event.scheduled_at + '|' + event.code));
-  const fxRows = fx.events.map(event => normalize(event)).filter(Boolean);
+  const fxRows = fx.events.filter(event => !supersededMbaHolidayFx(event, now)).map(event => normalize(event)).filter(Boolean);
   const result = mergeSchedules(official, fred, fxRows, errors);
-  const historical = historicalRechecks({ rows: recheck, output: result, schedules: timed, lower, upper, now });
+  const historical = historicalRechecks({ rows: Array.isArray(recheck) ? recheck.filter(row => !supersededMbaHolidayFx(row, now)) : recheck, output: result, schedules: timed, lower, upper, now });
   const publishedDue = [...result.values()].filter(event => event.scheduled_at >= lower && event.scheduled_at < upper
     && event.scheduled_at <= now && (now - event.scheduled_at <= OBSERVATION_LOOKBACK_MS || event.recheck));
   const bestSchedules = timed.filter(event => now - event.scheduled_at <= OBSERVATION_LOOKBACK_MS
@@ -450,6 +450,14 @@ export function marketOutlook(events = [], { now = Date.now() } = {}) {
   now = Number(now);
   const end = Date.parse(shiftDay(beijingDateStr(now), 30) + 'T23:59:59.999+08:00');
   const future = new Map();
+  // These official MBA dates are useful even without an intraday release time.
+  // Do not place them in the Beijing-time heading or guess an intraday clock.
+  const holidayPeriods = new Set(events.filter(e => e.code === 'mba' && e.series === 'release' && e.source === 'MBA'
+    && e.time_precision === 'day' && e.release_day === '2027-01-06' && e.scheduled_at > now && e.scheduled_at <= end)
+    .map(e => e.period));
+  const mbaNotice = holidayPeriods.has('2026-12-25') && holidayPeriods.has('2027-01-01');
+  const mbaZh = mbaNotice ? 'MBA 将于美东 1 月 6 日发布截至 12 月 25 日及 1 月 1 日两周的调查结果，时刻未确认。' : '';
+  const mbaEn = mbaNotice ? 'MBA will release results for weeks ending Dec 25 and Jan 1 on Jan 6 (Eastern date; time unconfirmed).' : '';
   const construction = new Set(events.filter(event => event.code === 'starts').map(event => event.scheduled_at));
   const permits = new Set(events.filter(event => event.code === 'permits' && event.stage !== 'revised')
     .map(event => event.scheduled_at));
@@ -466,8 +474,8 @@ export function marketOutlook(events = [], { now = Date.now() } = {}) {
     if (!future.has(key)) future.set(key, { date, easternDate: localDay(event.scheduled_at), zh, en, rank: OUTLOOK_CODES.indexOf(event.code) });
   }
   if (!future.size) return {
-    text: '当前可用日历未核实到未来 30 天的发布安排。',
-    text_en: 'The available calendars provided no verified release times for the next 30 days.'
+    text: mbaZh || '当前可用日历未核实到未来 30 天的发布安排。',
+    text_en: mbaEn || 'The available calendars provided no verified release times for the next 30 days.'
   };
   const seen = new Set();
   const chosen = [...future.values()].sort((a, b) => a.rank - b.rank || a.date.localeCompare(b.date))
@@ -488,6 +496,19 @@ export function marketOutlook(events = [], { now = Date.now() } = {}) {
     Number(date.slice(5, 7)) + ' 月 ' + Number(date.slice(8, 10)) + ' 日（' + names.join('、') + '）');
   const enParts = [...enGroups.keys()].sort().map(date =>
     MONTHS[Number(date.slice(5, 7)) - 1].slice(0, 3) + ' ' + Number(date.slice(8, 10)) + ' (' + enGroups.get(date).join(', ') + ')');
-  return { text: '未来 30 天关注 ' + zhParts.join('、') + '的发布安排，日期为北京时间。',
-    text_en: 'Watch for releases on ' + enParts.join(', ') + '. All dates are in Eastern time.' };
+  let text = '未来 30 天关注 ' + zhParts.join('、') + '的发布安排，日期为北京时间。' + mbaZh;
+  if (mbaNotice && [...text.replace(/\s/g, '')].length > 240) {
+    // Keep the same twelve selected reports, including their exact labels.
+    // Compact only the calendar punctuation and date notation in this holiday window.
+    let priorMonth = '';
+    const compact = [...zhGroups].map(([date, names]) => {
+      const month = date.slice(0, 7);
+      const prefix = priorMonth === month ? '' : Number(date.slice(5, 7)) + ' 月 ';
+      priorMonth = month;
+      return prefix + Number(date.slice(8, 10)) + ' 日 ' + names.join('、');
+    });
+    text = '未来 30 天（北京时间）：' + compact.join('；') + '。MBA 美东 1 月 6 日发布截至 12 月 25 日、1 月 1 日两周结果（时刻未确认）。';
+  }
+  return { text,
+    text_en: 'Watch for releases on ' + enParts.join(', ') + '. All dates are in Eastern time.' + (mbaEn ? ' ' + mbaEn : '') };
 }

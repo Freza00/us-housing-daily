@@ -15,6 +15,29 @@ const MICH = 'https://www.sca.isr.umich.edu/';
 const NAHB_HMI = 'https://www.nahb.org/News-and-Economics/Housing-Economics/Indices/Housing-Market-Index';
 const MBA = 'https://www.mba.org';
 const MBA_NEWS = MBA + '/news-and-research/newsroom/weekly-applications-survey/1';
+// MBA's dated December 2 notice (repeated Dec 16 and Dec 23) reschedules
+// these two weeks together. Day-only observation, not a confirmed clock or
+// measurement basis. Begin using it only after the notice's ET calendar day.
+const MBA_HOLIDAY_NOTICE = MBA + '/news-and-research/newsroom/news/2026/12/02/mortgage-applications-decrease-in-latest-mba-weekly-survey/';
+const MBA_HOLIDAY_DAY = '2027-01-06';
+const MBA_HOLIDAY_PERIODS = ['2026-12-25', '2027-01-01'];
+const MBA_HOLIDAY_KNOWN_AT = scheduledAt('2026-12-03', '00:00');
+export function supersededMbaHolidayFx(row, now) {
+  return now >= MBA_HOLIDAY_KNOWN_AT && row?.code === 'mba'
+    && (MBA_HOLIDAY_PERIODS.includes(row.period)
+      || (!row.period && Number.isFinite(row.scheduled_at) && ['2026-12-30', MBA_HOLIDAY_DAY].includes(localDay(row.scheduled_at))))
+    && (row.schedule_source ?? row.source) === 'FX678';
+}
+function mbaHolidayNoticeRows(now) {
+  return now >= MBA_HOLIDAY_KNOWN_AT
+    ? MBA_HOLIDAY_PERIODS.map(period => release('mba', {
+        day: MBA_HOLIDAY_DAY, clock: '00:00', period, source: 'MBA', url: MBA_HOLIDAY_NOTICE,
+        series: 'release', time_precision: 'day', release_day: MBA_HOLIDAY_DAY,
+        name_zh: 'MBA 按揭申请调查', name_en: 'MBA Mortgage Applications Survey'
+      }))
+    : [];
+}
+
 const APARTMENT_LIST = 'https://www.apartmentlist.com/research/national-rent-data';
 const CENSUS_SOC = CENSUS + '/construction/soc/schedule.html';
 const FHFA_DATES = FHFA + '/data/hpi#ReleaseDates';
@@ -331,14 +354,24 @@ function parseMbaArticle(html, url) {
   const day = /^\/news-and-research\/newsroom\/news\/(\d{4})\/(\d{2})\/(\d{2})\//.exec(new URL(url).pathname)?.slice(1).join('-');
   const body = textOf(html);
   const releaseDate = englishDay(new RegExp('WASHINGTON[^()]*\\((' + EN_DATE + ')\\)', 'i').exec(body)?.[1]);
-  const reading = new RegExp('Mortgage applications (decreased|dropped|fell|increased|rose|jumped) ([\\d.]+) percent from one week earlier.{0,115}week ending (' + EN_DATE + ')', 'i').exec(body);
-  const period = englishDay(reading?.[3]);
+  const horizon = day === MBA_HOLIDAY_DAY ? '(one week|two weeks)' : '(one week)';
+  const reading = new RegExp('Mortgage applications (decreased|dropped|fell|increased|rose|jumped) ([\\d.]+) percent from ' + horizon + ' earlier.{0,115}week ending (' + EN_DATE + ')', 'i').exec(body);
+  const period = englishDay(reading?.[4]);
   if (!day || day !== releaseDate || !period) return [];
+  const twoWeeks = /^two weeks$/i.test(reading[3]);
+  if (day === MBA_HOLIDAY_DAY && (!MBA_HOLIDAY_PERIODS.includes(period) || (twoWeeks && period !== MBA_HOLIDAY_PERIODS[1]))) return [];
   const actual = (/decreased|dropped|fell/i.test(reading[1]) ? '-' : '') + reading[2];
-  return [published(release('mba', {
-    day, clock: '00:00', period, source: 'MBA', url, series: 'applications-wow', adjustment: 'sa',
+  const readingRow = published(release('mba', {
+    day, clock: '00:00', period, source: 'MBA', url, series: twoWeeks ? 'applications-2wow' : 'applications-wow', adjustment: 'sa',
     time_precision: 'day', release_day: day, unit: '%'
-  }), { actual })];
+  }), { actual });
+  if (day !== MBA_HOLIDAY_DAY) return [readingRow];
+  // An explicit two-week reading ending Jan 1 evidences both survey weeks,
+  // but is only ONE numeric observation; never infer the intervening week's change.
+  const covered = twoWeeks ? MBA_HOLIDAY_PERIODS : [period];
+  return [readingRow, ...mbaHolidayNoticeRows(scheduledAt(day, '00:00'))
+    .filter(row => covered.includes(row.period))
+    .map(row => ({ ...row, source_url: url, actual_url: url, published_document: true, priority: 35 }))];
 }
 
 function parseApartmentList(html) {
@@ -548,7 +581,7 @@ export async function officialSchedules({ lower, upper, now, read, errors }) {
   for (const result of settled) {
     if (result.status === 'rejected') errors.push(calendarError('Official calendars', 'invalid_payload', null));
   }
-  return settled.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+  return [...settled.flatMap(result => result.status === 'fulfilled' ? result.value : []), ...mbaHolidayNoticeRows(now)]
     .filter(event => Number.isFinite(event.scheduled_at) && event.scheduled_at >= lower - 3 * DAY_MS && event.scheduled_at < upper + 3 * DAY_MS)
     .map(event => ({ priority: 34, ...event }));
 }

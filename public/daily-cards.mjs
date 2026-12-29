@@ -26,7 +26,9 @@ export function safeEvent(row) {
 export function confirmed(row) {
   const bounds = row.code === 'fed' && row.series === 'target-range' && /^(\d+(?:\.\d+)?)–(\d+(?:\.\d+)?)$/.exec(row.actual);
   return row.status === 'published' && (numberPresent(row.actual) || (bounds && +bounds[1] <= +bounds[2])
-    || (row.code === 'fomc-minutes' && row.actual == null));
+    || (row.code === 'fomc-minutes' && row.actual == null)
+    || (row.code === 'mba' && row.series === 'release' && row.actual == null && row.source === 'MBA'
+      && /^https:\/\/www\.mba\.org\/news-and-research\/newsroom\/news\/2027\/01\/06\//.test(row.source_url)));
 }
 
 const family = code => ({

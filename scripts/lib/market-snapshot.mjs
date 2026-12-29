@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { safeEvent, confirmed } from '../../public/daily-cards.mjs';
 import { beijingDateStr } from './dates.mjs';
+import { supersededMbaHolidayFx } from './market-calendar-official.mjs';
 
 const DAY = 86_400_000;
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -33,7 +34,7 @@ export async function freezeMarket({window, previous, collect, outlook}) {
   const previousForPending = sameCutoff ? retained : previous;
   const lower = Math.min(normalLower, Number.isFinite(last) && last < upper ? last : window.lower,
     retained?.data_quality.lower ?? upper);
-  const priorPending = (previousForPending?.data_pending || []).filter(safeEvent).filter(x => x.scheduled_at < upper);
+  const priorPending = (previousForPending?.data_pending || []).filter(safeEvent).filter(x => x.scheduled_at < upper && !supersededMbaHolidayFx(x, upper - 1));
   const priorLate = (retained?.hard_data || []).filter(x => x.late_confirmation === true);
   const rechecks = [...priorPending, ...priorLate];
   const pendingIds = new Set(priorPending.map(x => x.id));
@@ -75,7 +76,7 @@ export async function freezeMarket({window, previous, collect, outlook}) {
   }
   // Previously announced events stay visible as pending when a provider is temporarily unavailable.
   for (const row of [...priorPending, ...(previousForPending?.release_schedule || [])]) {
-    if (!safeEvent(row) || events.has(row.id) || row.scheduled_at >= upper) continue;
+    if (!safeEvent(row) || events.has(row.id) || row.scheduled_at >= upper || supersededMbaHolidayFx(row, upper - 1)) continue;
     const matches = [...events.values()].filter(x => sameRelease(x,row));
     const replacement = matches.length === 1 ? matches[0] : null;
     if (replacement && pendingIds.has(row.id)) pendingIds.add(replacement.id);

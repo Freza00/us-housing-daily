@@ -288,3 +288,21 @@ test('holiday count copy retains both the regular soft target and actual coverag
    assert.match(ids.coverageNote.textContent, gap);
  }
 });
+
+test('MBA official holiday schedule renders both observation weeks and unconfirmed Eastern time in actual brief renderer', async () => {
+ const app=await fs.readFile(new URL('../../public/app.js',import.meta.url),'utf8');
+ const {collectMarketCalendar,marketOutlook}=await import('../lib/market-calendar.mjs');
+ const data=JSON.parse(await fs.readFile(new URL('../../data/2026-12-29.json',import.meta.url),'utf8'));
+ const {events}=await collectMarketCalendar({from:'2026-12-29',to:'2027-01-18',now:data.window.upper,fetchImpl:async()=>new Response('',{status:403}),fredApiKey:''});
+ const corrected=events.filter(r=>r.code==='mba'&&r.series==='release');
+ assert.equal(corrected.length,2);
+ data.release_schedule=[...data.release_schedule.filter(r=>r.code!=='mba'||r.period!=='2026-12-25'),...corrected];
+ data.market_outlook=marketOutlook(data.release_schedule,{now:data.window.upper});
+ const {ctx,ids}=readerHarness(app,{currentMode:'daily'});
+ for(const lang of ['zh','en']){
+  ctx.currentLang=lang;ctx.renderBrief({kind:'daily',items:[],market_outlook:data.market_outlook});
+  const text=ids.briefText.children.find(p=>p.className==='brief-outlook').textContent;
+  assert.match(text,lang==='zh'?/美东 1 月 6 日发布截至 12 月 25 日及 1 月 1 日两周的调查结果，时刻未确认/:/Dec 25 and Jan 1 on Jan 6 \(Eastern date; time unconfirmed\)/);
+  assert(!text.match(/12 月 30 日（MBA|Dec 30 \(MBA/));
+ }
+});
