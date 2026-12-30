@@ -16,6 +16,8 @@ const reportDefs = [
   ['nar', 'pending-sales', /\bpending (?:u\.?s\.? )?(?:home sales|sales index)\b/i,
     /national association of realtors|\bNAR\b/i, /(^|\.)nar\.realtor$/],
   ['nar', 'existing-sales', /\bexisting(?:-| )home sales\b/i, /national association of realtors|\bNAR\b/i, /(^|\.)nar\.realtor$/],
+  ['fhfa', 'fhfa', /\bFHFA\s+(?:house price index|HPI)\b/i, /federal housing finance agency|\bFHFA\b/i, /(^|\.)fhfa\.gov$/],
+  ['spglobal', 'case-shiller', /\bCase[- ]Shiller(?:\s+Home Price Index)?\b/i, /Case[- ]Shiller|S&P Cotality/i, /(^|\.)(?:spglobal\.com|cotality\.com)$/],
   ['nahb', 'hmi', /\b(?:housing market index|builder confidence|homebuilder sentiment|homebuilder confidence)\b/i,
     /national association of home builders|\bNAHB\b/i, /(^|\.)(?:nahb\.org|eyeonhousing\.org)$/],
   ['bls', 'cpi', /\b(?:consumer price index|CPI)\b/i, /bureau of labor statistics|\bBLS\b/i, /(^|\.)bls\.gov$/],
@@ -62,6 +64,28 @@ function claimsForReport(series, text, period, published) {
     const claim = { code, measure, value, ...(rounding && { rounding }) };
     if (!claims.some(x => isDeepStrictEqual(x, claim))) claims.push(claim);
   };
+  // HPI releases have distinct national/metro measures. Only emit an exact
+  // claim tied to the identified official release and measure, not a generic
+  // home-price percentage or a rounded calendar observation.
+  const normalized = String(text).replace(/\s+/g, ' ');
+  if (series === 'fhfa') {
+    const m = /FHFA\s+House Price Index(?:®|\s+\(HPI\))?\s+(Down|Up)\s+(\d+(?:\.\d+)?)\s*(?:percent|%)\s+in\s+([A-Za-z]+)(?:[;,]\s*(Down|Up)\s+(\d+(?:\.\d+)?)\s*(?:percent|%)\s+from\s+Last Year)?/i.exec(normalized);
+    if (m && periods(m[3], published, series).includes(period)) {
+      add(series, 'mom', Number(m[2]) * (/down/i.test(m[1]) ? -1 : 1));
+      if (m[4]) add(series, 'yoy', Number(m[5]) * (/down/i.test(m[4]) ? -1 : 1));
+    }
+  }
+  if (series === 'case-shiller') {
+    for (const sentence of bodySentences(normalized)) {
+      if (!/annual (?:gain|change|decline|increase)|year.over.year|year ago/i.test(sentence) || forward.test(sentence)) continue;
+      for (const city of [10, 20]) {
+        const m = new RegExp(city + '-City Composite[^;,.]{0,70}?(?:rose|increased|up|gain of|posted a)\\s+(\\d+(?:\\.\\d+)?)\\s*%', 'i').exec(sentence);
+        if (m) add(series, city + '-city-yoy', Number(m[1]));
+        const down = new RegExp(city + '-City Composite[^;,.]{0,70}?(?:fell|declined|down|drop of)\\s+(\\d+(?:\\.\\d+)?)\\s*%', 'i').exec(sentence);
+        if (down) add(series, city + '-city-yoy', -Number(down[1]));
+      }
+    }
+  }
   for (const sentence of bodySentences(text)) {
     if (forward.test(sentence) && !observed.test(sentence)) continue;
     const [main] = sentence.split(/\b(?:compared (?:with|to)|from|versus|after)\b/i);
@@ -123,6 +147,9 @@ function releaseFor(item) {
   const host = hostOf(item.link);
   const title = item.title.replace(/\bsingle-family starts\b/gi, 'housing starts');
   const matches = reportDefs.filter(([, series, pattern, , domain]) => pattern.test(title)
+    || (series === 'fhfa' && domain.test(host) && /\bhouse price index\b/i.test(title))
+    || (series === 'case-shiller' && /\bcase-shiller\b/i.test(new URL(item.link).pathname)
+      && pattern.test(body.slice(0, 1000)))
     || (series === 'hmi' && domain.test(host) && /\bhousing market\b/i.test(title)
       && /\b(?:NAHB|Wells Fargo)\b[^.!?]{0,80}\bhousing market index\b/i.test(body.slice(0, 1100))));
   if (matches.length !== 1) return null;
@@ -131,10 +158,11 @@ function releaseFor(item) {
   const titlePeriods = periods(item.title, item.published_at, series);
   if (titlePeriods.length > 1) return null;
   const heading = /\b(?:monthly new residential construction|new residential (?:construction|sales))[, ]+([A-Za-z]+\s+20\d{2})\b/i.exec(body)?.[1];
+  const hpiHeading = series === 'fhfa' ? /\bData\s+through\s+([A-Za-z]+\s+20\d{2})\b/i.exec(body)?.[1] : null;
   const slug = new RegExp('\\b(' + monthPattern + ')-(20\\d{2})\\b', 'i').exec(new URL(item.link).pathname);
   const mention = bodySentences(body).slice(0, 5).find(sentence => pattern.test(sentence)
     && observed.test(sentence) && periods(sentence, item.published_at, series).length);
-  const period = titlePeriods[0] || (heading && periods(heading, item.published_at, series)[0])
+  const period = titlePeriods[0] || (hpiHeading && periods(hpiHeading, item.published_at, series)[0]) || (heading && periods(heading, item.published_at, series)[0])
     || (slug && periods(slug[1] + ' ' + slug[2], item.published_at, series)[0])
     || (mention && periods(mention, item.published_at, series)[0]);
   if (!period || (!official && !observed.test(text.slice(0, 1500)))) return null;

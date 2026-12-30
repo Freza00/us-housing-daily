@@ -162,12 +162,12 @@ export function makeMarketPlan(rows = []) {
 const newFamily = code => ({ nahb: 'hmi', 'nahb-hmi': 'hmi', 'builder-confidence': 'hmi' })[code] || family(code);
 const agencyDomains = {
   census: 'census.gov', nar: 'nar.realtor', nahb: 'nahb.org', bls: 'bls.gov', bea: 'bea.gov',
-  fed: 'federalreserve.gov', labor: 'dol.gov', freddie: 'freddiemac.com'
+  fed: 'federalreserve.gov', labor: 'dol.gov', freddie: 'freddiemac.com', fhfa: 'fhfa.gov', spglobal: 'spglobal.com'
 };
 const reportAgency = {
   starts: 'census', 'new-sales': 'census', 'existing-sales': 'nar', 'pending-sales': 'nar', hmi: 'nahb',
   cpi: 'bls', ppi: 'bls', payrolls: 'bls', pce: 'bea', gdp: 'bea', fed: 'fed', 'fomc-minutes': 'fed',
-  claims: 'labor', pmms: 'freddie'
+  claims: 'labor', pmms: 'freddie', fhfa: 'fhfa', 'case-shiller': 'spglobal'
 };
 function fromAgency(url, agency) {
   const hostname = new URL(url).hostname.toLowerCase(), domain = agencyDomains[agency];
@@ -205,7 +205,8 @@ function actualMatchesRelease(row, releases) {
   const actual = number(row.actual) * (row.unit === '千户' && measure === 'annualized-level' ? 1000 : 1);
   if (claims.length && !claims.some(claim => claim.value === actual)) return false;
   if (fromAgency(row.source_url, release.issuer)) return true;
-  return claims.some(claim => claim.value === actual) && (row.adjustment === 'sa' || row.adjustment == null);
+  const caseShillerAnnual = release.series === 'case-shiller' && row.adjustment === 'nsa' && /^(10|20)-city-yoy$/.test(measure);
+  return claims.some(claim => claim.value === actual) && (row.adjustment === 'sa' || row.adjustment == null || caseShillerAnnual);
 }
 
 function observationPriority(row) {

@@ -198,3 +198,28 @@ test('event synthesis rejects swapped measures and a reversed pending-sales chan
   assert.doesNotThrow(() => prepareWritingCard(reported, pending, context));
   assert.throws(() => prepareWritingCard({ ...reported, summary_zh: '美国成屋签约量同比上升 18.8%。' }, pending, context), /direction|evidence|verified release metric/i);
 });
+
+test('FHFA and Case-Shiller articles bind same-release calendar rows instead of creating duplicate cards', () => {
+  const day = Date.parse('2026-12-29T14:00:00Z');
+  const fhfa = article('hpi-fhfa', 'fhfa-research', 'House Price Index (HPI) Monthly Report',
+    'FHFA House Price Index (HPI) Monthly Report. Data through October 2026. Released December 29, 2026. FHFA House Price Index Down 0.6 Percent in October; Up 1.5 Percent from Last Year. U.S. house prices declined nationwide in October.',
+    {link:'https://www.fhfa.gov/document/d/hpi/fhfa-hpi-monthly-december-2026', published_at: day});
+  const cs = article('hpi-cs', 'realtor-research', 'Home price growth slows to 1.9% as regional divide widens',
+    'The S&P Cotality Case-Shiller Home Price Index showed the U.S. National Index rising 1.9% year over year in October 2026. The 10-City Composite posted a 3.4% annual gain and the 20-City Composite rose 2.4%, down from 2.6%.',
+    {link:'https://www.realtor.com/research/case-shiller-home-prices-october-2026/', published_at: day});
+  const {events} = group([fhfa, cs]);
+  assert.equal(events.length, 2);
+  assert.equal(eventWith(events, fhfa).release?.series, 'fhfa');
+  assert.equal(eventWith(events, cs).release?.series, 'case-shiller');
+  assert.equal(eventWith(events, fhfa).release.period, '2026-10');
+  assert.equal(eventWith(events, cs).release.period, '2026-10');
+  const r1 = observation('fhfa','mom','2026-10','-0.6',{scheduled_at:day,source:'FRED',source_url:'https://fred.stlouisfed.org/series/HPIPONM226S',schedule_source:'FRED',schedule_source_url:'https://fred.stlouisfed.org/releases/calendar?rid=171',adjustment:'sa'});
+  const r2 = observation('case-shiller','20-city-yoy','2026-10','2.4',{scheduled_at:day,source:'FRED',source_url:'https://fred.stlouisfed.org/series/SPCS20RNSA',schedule_source:'FRED',schedule_source_url:'https://fred.stlouisfed.org/releases/calendar?rid=199',adjustment:'nsa'});
+  const r3 = {...r2,id:'case-shiller:2026-10:10-city-yoy:nsa',series:'10-city-yoy',actual:'3.45'};
+  const next = {...r1,id:'fhfa:2026-11:mom:sa',period:'2026-11'};
+  const plan = makeDailyEventMarketPlan([r1,r2,r3,next],[story(fhfa,eventWith(events,fhfa)),story(cs,eventWith(events,cs))]);
+  assert.deepEqual(plan.attached.get(fhfa.id)?.map(x=>x.id),[r1.id]);
+  assert.deepEqual(plan.attached.get(cs.id)?.map(x=>x.id),[r2.id]);
+  assert(plan.overflow.some(x=>x.id===r3.id));
+  assert.deepEqual(plan.cards.flatMap(x=>x.market_ids),[next.id]);
+});
