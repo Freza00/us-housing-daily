@@ -37,7 +37,7 @@ test('collector traces failed primary, empty alternate and working official fall
   assert.equal(health.recent, 1);
   assert.equal(health.recent_in_issue, 0);
   assert(!requiredSourceProblem(health, { section: true }));
-  assert.deepEqual(sourceHealth(health, config).health_reasons, ['used_alternate', 'http_403']);
+  assert.deepEqual(sourceHealth(health, config, undefined, upper).health_reasons, ['used_alternate', 'http_403']);
 });
 
 test('collector classifies network, listing and HTTP failures and skips disabled sources entirely', async () => {
