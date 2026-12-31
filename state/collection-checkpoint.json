@@ -68,7 +68,7 @@
     "calpers-capital": 1798664400000,
     "tricon-btr": 1798664400000,
     "harconnect-mls": 1798664400000,
-    "apartmentlist-national-rent": 1798578000000,
+    "apartmentlist-national-rent": 1798664400000,
     "har-monthly-housing": 1798664400000,
     "har-monthly-rental": 1798664400000,
     "bisnow": 1798664400000,
@@ -9981,7 +9981,11 @@
     "602a4302400a8f5d",
     "a4dfcc143aaa1542",
     "2b0c0b4c5a190112",
-    "a62baa53a947375e"
+    "a62baa53a947375e",
+    "a092445aa0ceb0f5",
+    "5667b53dcc73f4fd",
+    "8f1e95e038ecba78",
+    "cb4ad8b50be18062"
   ],
   "initialized_sources": [
     "housingwire",
@@ -10172,7 +10176,7 @@
       "family": "inman",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.inman.com/feed/"
@@ -10222,7 +10226,7 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1798664400000,
-      "recent_in_issue": 0,
+      "recent_in_issue": null,
       "coverage": {
         "lower": 1798059600000,
         "upper": 1798664400000
@@ -10264,7 +10268,8 @@
         "dated": 10,
         "dropped_undated": 0,
         "dropped_short": 0
-      }
+      },
+      "observation": "reused"
     },
     {
       "id": "bisnow",
@@ -10335,7 +10340,7 @@
       "family": "multi-housing-news",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.multihousingnews.com/feed/"
@@ -10374,7 +10379,7 @@
       "family": "national-mortgage-news",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.nationalmortgagenews.com/rss"
@@ -10420,7 +10425,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -10433,7 +10438,7 @@
       "family": "cnbc-realestate",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000115"
@@ -10478,7 +10483,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 30,
         "dropped_undated": 0,
@@ -10491,7 +10496,7 @@
       "family": "d-magazine",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.dmagazine.com/feed/"
@@ -10720,7 +10725,7 @@
       "family": "miami-agent",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://southfloridaagentmagazine.com/feed/"
@@ -10741,8 +10746,8 @@
           "page": 1,
           "url": "https://southfloridaagentmagazine.com/feed/",
           "status": "ok",
-          "cached": true,
-          "revalidated": true,
+          "cached": false,
+          "revalidated": false,
           "raw_entries": 10,
           "total_items": 9,
           "new_items": 9,
@@ -10755,8 +10760,8 @@
           "page": 2,
           "url": "https://southfloridaagentmagazine.com/feed/?paged=2",
           "status": "ok",
-          "cached": true,
-          "revalidated": true,
+          "cached": false,
+          "revalidated": false,
           "raw_entries": 10,
           "total_items": 9,
           "new_items": 9,
@@ -10772,8 +10777,8 @@
           "page": 3,
           "url": "https://southfloridaagentmagazine.com/feed/?paged=3",
           "status": "ok",
-          "cached": true,
-          "revalidated": true,
+          "cached": false,
+          "revalidated": false,
           "raw_entries": 10,
           "total_items": 9,
           "new_items": 9,
@@ -10801,7 +10806,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 27,
         "dropped_undated": 0,
@@ -10814,7 +10819,7 @@
       "family": "google-news-sunbelt",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=%22housing+market%22+(Phoenix+OR+Tampa+OR+Atlanta+OR+Charlotte+OR+Nashville+OR+%22Las+Vegas%22+OR+Jacksonville+OR+Orlando+OR+Raleigh+OR+Memphis)&hl=en-US&gl=US&ceid=US:en"
@@ -10824,7 +10829,7 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1798669125000,
+      "latest_published_at": 1798669432000,
       "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
@@ -10843,7 +10848,7 @@
           "upgraded_items": 0,
           "ordered": false,
           "earliest_published_at": 1777446000000,
-          "latest_published_at": 1798669125000
+          "latest_published_at": 1798669432000
         }
       ],
       "pages_fetched": 1,
@@ -10851,19 +10856,19 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 25,
+      "recent": 23,
       "recent_insufficient": 0,
-      "unreadable_recent": 6,
+      "unreadable_recent": 5,
       "access_limited": 0,
       "earliest_dated": 1777446000000,
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 20
+        "dropped_short": 19
       }
     },
     {
@@ -10947,7 +10952,7 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1798648546000,
-      "recent_in_issue": 0,
+      "recent_in_issue": null,
       "coverage": {
         "lower": 1798059600000,
         "upper": 1798664400000
@@ -10989,7 +10994,8 @@
         "dated": 20,
         "dropped_undated": 0,
         "dropped_short": 10
-      }
+      },
+      "observation": "reused"
     },
     {
       "id": "lance-lambert",
@@ -10997,7 +11003,7 @@
       "family": "lance-lambert",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.resiclubanalytics.com/archive"
@@ -11014,12 +11020,12 @@
       "discovered": 9,
       "articles": 9,
       "article_budget": 9,
-      "live_articles": 5,
+      "live_articles": 6,
       "revalidated_articles": 0,
-      "cached_articles": 1,
+      "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 9,
-      "fetched_articles": 8,
+      "fetched_articles": 9,
       "article_errors": [
         {
           "url": "https://www.resiclubanalytics.com/p/kb-home-housing-market-weakened-homebuilding-homebuilder-q4-2026-earnings",
@@ -11048,7 +11054,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 9,
         "dropped_undated": 0,
@@ -11238,7 +11244,7 @@
       "family": "realtor-com",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.realtor.com/news/feed/"
@@ -11248,7 +11254,7 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1798664788000,
+      "latest_published_at": 1798693260000,
       "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
@@ -11266,8 +11272,8 @@
           "new_items": 30,
           "upgraded_items": 0,
           "ordered": true,
-          "earliest_published_at": 1798536720000,
-          "latest_published_at": 1798664788000
+          "earliest_published_at": 1798537680000,
+          "latest_published_at": 1798693260000
         }
       ],
       "pages_fetched": 1,
@@ -11275,15 +11281,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 29,
+      "recent": 28,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
-      "access_limited": 2,
-      "earliest_dated": 1798536720000,
+      "access_limited": 3,
+      "earliest_dated": 1798537680000,
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 30,
         "dropped_undated": 0,
@@ -11360,7 +11366,7 @@
       "family": "trerc",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://trerc.tamu.edu/texas-housing-insight/"
@@ -11377,12 +11383,12 @@
       "discovered": 71,
       "articles": 18,
       "article_budget": 18,
-      "live_articles": 0,
-      "revalidated_articles": 1,
-      "cached_articles": 17,
+      "live_articles": 18,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 18,
-      "fetched_articles": 1,
+      "fetched_articles": 18,
       "discovery_truncated": true,
       "fallback_bodies": 0,
       "undated": 0,
@@ -11394,7 +11400,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 18,
         "dropped_undated": 0,
@@ -11520,7 +11526,7 @@
       "family": "pere-news",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.pei-privaterealestate.com/"
@@ -11665,7 +11671,7 @@
       "family": "connect-cre",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.connectcre.com/feed/"
@@ -11686,8 +11692,8 @@
           "page": 1,
           "url": "https://www.connectcre.com/feed/",
           "status": "ok",
-          "cached": true,
-          "revalidated": true,
+          "cached": false,
+          "revalidated": false,
           "raw_entries": 10,
           "total_items": 10,
           "new_items": 10,
@@ -11710,7 +11716,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -12115,7 +12121,7 @@
       "family": "google-news-btr",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=%22build-to-rent%22+OR+%22single-family+rental%22+OR+%22Invitation+Homes%22+OR+%22American+Homes+4+Rent%22+OR+Tricon+OR+Pretium+OR+%22Progress+Residential%22+OR+Roofstock+OR+%22Main+Street+Renewal%22+OR+%22FirstKey+Homes%22+OR+%22Home+Partners%22&hl=en-US&gl=US&ceid=US:en"
@@ -12129,8 +12135,8 @@
       "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
-      "discovered": 73,
-      "articles": 73,
+      "discovered": 74,
+      "articles": 74,
       "page_trace": [
         {
           "page": 1,
@@ -12138,9 +12144,9 @@
           "status": "ok",
           "cached": false,
           "revalidated": false,
-          "raw_entries": 73,
-          "total_items": 73,
-          "new_items": 73,
+          "raw_entries": 74,
+          "total_items": 74,
+          "new_items": 74,
           "upgraded_items": 0,
           "ordered": false,
           "earliest_published_at": 1223449200000,
@@ -12152,7 +12158,7 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 3,
+      "recent": 2,
       "recent_insufficient": 0,
       "unreadable_recent": 1,
       "access_limited": 0,
@@ -12160,9 +12166,9 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
-        "dated": 73,
+        "dated": 74,
         "dropped_undated": 0,
         "dropped_short": 22
       }
@@ -12173,7 +12179,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -12218,7 +12224,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -12231,7 +12237,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -12268,15 +12274,15 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 16,
+      "recent": 15,
       "recent_insufficient": 0,
-      "unreadable_recent": 11,
+      "unreadable_recent": 10,
       "access_limited": 0,
       "earliest_dated": 1304060400000,
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -12289,7 +12295,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -12334,7 +12340,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -12347,7 +12353,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -12357,7 +12363,7 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1798604820000,
+      "latest_published_at": 1798645544000,
       "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
@@ -12376,7 +12382,7 @@
           "upgraded_items": 0,
           "ordered": false,
           "earliest_published_at": 912931200000,
-          "latest_published_at": 1798604820000
+          "latest_published_at": 1798645544000
         }
       ],
       "pages_fetched": 1,
@@ -12384,19 +12390,19 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 9,
+      "recent": 11,
       "recent_insufficient": 0,
-      "unreadable_recent": 7,
+      "unreadable_recent": 9,
       "access_limited": 0,
       "earliest_dated": 912931200000,
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 30
+        "dropped_short": 29
       }
     },
     {
@@ -12405,7 +12411,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -12450,7 +12456,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -12463,56 +12469,43 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "discovery_only",
       "attempted_urls": [
-        "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
+        "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+        "https://www.bizjournals.com/austin/news/residential-real-estate/feed"
       ],
-      "attempt_errors": [],
-      "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
-      "used_alternate": false,
-      "primary_error": null,
-      "route_kind": "aggregator",
-      "latest_published_at": 1798655100000,
-      "recent_in_issue": 0,
-      "coverage": null,
-      "status": "ok",
-      "discovered": 100,
-      "articles": 100,
-      "page_trace": [
+      "attempt_errors": [
         {
-          "page": 1,
           "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
-          "status": "ok",
-          "cached": false,
-          "revalidated": false,
-          "raw_entries": 100,
-          "total_items": 100,
-          "new_items": 100,
-          "upgraded_items": 0,
-          "ordered": false,
-          "earliest_published_at": 1466060400000,
-          "latest_published_at": 1798655100000
+          "code": "http_429",
+          "error": "HTTP 429"
+        },
+        {
+          "url": "https://www.bizjournals.com/austin/news/residential-real-estate/feed",
+          "code": "http_403",
+          "error": "HTTP 403"
         }
       ],
-      "pages_fetched": 1,
-      "stop_reason": "out_of_order",
-      "article_budget": 0,
-      "fallback_bodies": 0,
-      "undated": 0,
-      "recent": 12,
-      "recent_insufficient": 0,
-      "unreadable_recent": 10,
-      "access_limited": 0,
-      "earliest_dated": 1466060400000,
-      "coverage_basis": "unverified",
-      "changed_without_new_date": [],
-      "versions": {},
-      "last_success": 1798682961419,
+      "selected_url": null,
+      "used_alternate": false,
+      "primary_error": {
+        "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+        "code": "http_429",
+        "error": "HTTP 429"
+      },
+      "route_kind": null,
+      "latest_published_at": null,
+      "recent_in_issue": 0,
+      "coverage": null,
+      "status": "error",
+      "discovered": 0,
+      "articles": 0,
+      "error": "HTTP 403",
       "capture_counts": {
-        "dated": 100,
+        "dated": 0,
         "dropped_undated": 0,
-        "dropped_short": 20
+        "dropped_short": 0
       }
     },
     {
@@ -12792,7 +12785,7 @@
       "family": "fhfa-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.fhfa.gov/data/hpi"
@@ -12809,8 +12802,8 @@
       "discovered": 1,
       "articles": 1,
       "article_budget": 1,
-      "live_articles": 0,
-      "revalidated_articles": 1,
+      "live_articles": 1,
+      "revalidated_articles": 0,
       "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 1,
@@ -12826,7 +12819,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -12839,7 +12832,7 @@
       "family": "fannie-esr",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.fanniemae.com/data-and-insights/forecast"
@@ -12878,7 +12871,7 @@
       "family": "freddie-mac",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.freddiemac.com/pmms"
@@ -12895,8 +12888,8 @@
       "discovered": 1,
       "articles": 1,
       "article_budget": 1,
-      "live_articles": 0,
-      "revalidated_articles": 1,
+      "live_articles": 1,
+      "revalidated_articles": 0,
       "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 1,
@@ -12914,7 +12907,7 @@
       "versions": {
         "https://freddiemac.com/pmms": "1ab214bc2d0f4dc6dc9d6ac5b09553f37b6ea5e8cb09c9f3d133158956a717c7"
       },
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -12927,7 +12920,7 @@
       "family": "freddie-mac",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.freddiemac.com/research-and-perspectives"
@@ -12947,12 +12940,12 @@
       "discovered": 6,
       "articles": 6,
       "article_budget": 6,
-      "live_articles": 0,
-      "revalidated_articles": 4,
-      "cached_articles": 2,
+      "live_articles": 6,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 6,
-      "fetched_articles": 4,
+      "fetched_articles": 6,
       "discovery_truncated": false,
       "fallback_bodies": 0,
       "undated": 3,
@@ -12964,7 +12957,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 3,
@@ -13130,7 +13123,7 @@
       "family": "harvard-jchs",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.jchs.harvard.edu/blog"
@@ -13220,48 +13213,55 @@
       "family": "cbre-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
-        "https://www.cbre.com/services/property-types/multifamily",
-        "https://www.cbre.com/shared-sitemap/figure.xml",
-        "https://www.cbre.com/insights"
+        "https://www.cbre.com/services/property-types/multifamily"
       ],
-      "attempt_errors": [
-        {
-          "url": "https://www.cbre.com/services/property-types/multifamily",
-          "code": "http_403",
-          "error": "HTTP 403"
-        },
-        {
-          "url": "https://www.cbre.com/shared-sitemap/figure.xml",
-          "code": "http_403",
-          "error": "HTTP 403"
-        },
-        {
-          "url": "https://www.cbre.com/insights",
-          "code": "http_403",
-          "error": "HTTP 403"
-        }
-      ],
-      "selected_url": null,
+      "attempt_errors": [],
+      "selected_url": "https://www.cbre.com/services/property-types/multifamily",
       "used_alternate": false,
-      "primary_error": {
-        "url": "https://www.cbre.com/services/property-types/multifamily",
-        "code": "http_403",
-        "error": "HTTP 403"
-      },
-      "route_kind": null,
-      "latest_published_at": null,
+      "primary_error": null,
+      "route_kind": "publisher",
+      "latest_published_at": 1797526800000,
       "recent_in_issue": 0,
       "coverage": null,
-      "status": "error",
-      "discovered": 0,
-      "articles": 0,
-      "error": "HTTP 403",
+      "status": "ok",
+      "discovered": 16,
+      "articles": 15,
+      "article_budget": 16,
+      "live_articles": 15,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
+      "canary_error": {
+        "url": "https://www.cbre.com/insights/briefs/finding-opportunities-for-multifamily-investment",
+        "code": "timeout",
+        "error": "This operation was aborted"
+      },
+      "article_errors": [
+        {
+          "url": "https://www.cbre.com/insights/briefs/finding-opportunities-for-multifamily-investment",
+          "code": "timeout",
+          "error": "This operation was aborted"
+        }
+      ],
+      "processed_articles": 16,
+      "fetched_articles": 16,
+      "discovery_truncated": false,
+      "fallback_bodies": 0,
+      "undated": 2,
+      "recent": 0,
+      "recent_insufficient": 0,
+      "unreadable_recent": 0,
+      "access_limited": 0,
+      "earliest_dated": 1756915200000,
+      "coverage_basis": "full_listing",
+      "changed_without_new_date": [],
+      "versions": {},
+      "last_success": 1798696911096,
       "capture_counts": {
-        "dated": 0,
-        "dropped_undated": 0,
+        "dated": 13,
+        "dropped_undated": 2,
         "dropped_short": 0
       }
     },
@@ -13271,7 +13271,7 @@
       "family": "jll-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.jll.com/en-us/insights"
@@ -13291,12 +13291,12 @@
       "discovered": 15,
       "articles": 15,
       "article_budget": 15,
-      "live_articles": 3,
-      "revalidated_articles": 5,
-      "cached_articles": 7,
+      "live_articles": 15,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 15,
-      "fetched_articles": 8,
+      "fetched_articles": 15,
       "discovery_truncated": false,
       "fallback_bodies": 0,
       "undated": 7,
@@ -13308,7 +13308,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 8,
         "dropped_undated": 7,
@@ -13321,7 +13321,7 @@
       "family": "cushman-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.cushmanwakefield.com/en/united-states/insights/us-marketbeats"
@@ -13338,12 +13338,12 @@
       "discovered": 87,
       "articles": 18,
       "article_budget": 18,
-      "live_articles": 1,
+      "live_articles": 18,
       "revalidated_articles": 0,
-      "cached_articles": 17,
+      "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 18,
-      "fetched_articles": 1,
+      "fetched_articles": 18,
       "discovery_truncated": true,
       "fallback_bodies": 0,
       "undated": 0,
@@ -13355,7 +13355,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 18,
         "dropped_undated": 0,
@@ -13368,36 +13368,44 @@
       "family": "colliers-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.colliers.com/en/research"
       ],
-      "attempt_errors": [
-        {
-          "url": "https://www.colliers.com/en/research",
-          "code": "http_403",
-          "error": "HTTP 403"
-        }
-      ],
-      "selected_url": null,
+      "attempt_errors": [],
+      "selected_url": "https://www.colliers.com/en/research",
       "used_alternate": false,
-      "primary_error": {
-        "url": "https://www.colliers.com/en/research",
-        "code": "http_403",
-        "error": "HTTP 403"
-      },
-      "route_kind": null,
+      "primary_error": null,
+      "route_kind": "publisher",
       "latest_published_at": null,
       "recent_in_issue": 0,
       "coverage": null,
-      "status": "error",
-      "discovered": 0,
-      "articles": 0,
-      "error": "HTTP 403",
+      "status": "ok",
+      "discovered": 2,
+      "articles": 2,
+      "article_budget": 2,
+      "live_articles": 2,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
+      "canary_error": null,
+      "processed_articles": 2,
+      "fetched_articles": 2,
+      "discovery_truncated": false,
+      "fallback_bodies": 0,
+      "undated": 2,
+      "recent": 0,
+      "recent_insufficient": 0,
+      "unreadable_recent": 0,
+      "access_limited": 0,
+      "earliest_dated": null,
+      "coverage_basis": "full_listing",
+      "changed_without_new_date": [],
+      "versions": {},
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 0,
-        "dropped_undated": 0,
+        "dropped_undated": 2,
         "dropped_short": 0
       }
     },
@@ -13407,7 +13415,7 @@
       "family": "realpage-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.realpage.com/analytics/feed/"
@@ -13417,27 +13425,27 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": 1798565618000,
+      "latest_published_at": 1798661423000,
       "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
-      "discovered": 1131,
-      "articles": 1131,
-      "resolved_url": "https://www.realpage.com/storage/files/blog/feed/analytics20261230.xml",
+      "discovered": 1132,
+      "articles": 1132,
+      "resolved_url": "https://www.realpage.com/storage/files/blog/feed/analytics20261231.xml",
       "page_trace": [
         {
           "page": 1,
           "url": "https://www.realpage.com/analytics/feed/",
           "status": "ok",
-          "cached": true,
-          "revalidated": true,
-          "raw_entries": 1132,
-          "total_items": 1132,
-          "new_items": 1131,
+          "cached": false,
+          "revalidated": false,
+          "raw_entries": 1133,
+          "total_items": 1133,
+          "new_items": 1132,
           "upgraded_items": 0,
           "ordered": false,
           "earliest_published_at": 1680193015000,
-          "latest_published_at": 1798565618000
+          "latest_published_at": 1798661423000
         }
       ],
       "pages_fetched": 1,
@@ -13445,7 +13453,7 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 9,
+      "recent": 10,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
@@ -13453,9 +13461,9 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
-        "dated": 1131,
+        "dated": 1132,
         "dropped_undated": 0,
         "dropped_short": 0
       }
@@ -13517,36 +13525,47 @@
       "family": "naa-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://naahq.org/research"
       ],
-      "attempt_errors": [
-        {
-          "url": "https://naahq.org/research",
-          "code": "no_matching_links",
-          "error": "Directory contained no matching links"
-        }
-      ],
-      "selected_url": null,
+      "attempt_errors": [],
+      "selected_url": "https://naahq.org/research",
       "used_alternate": false,
-      "primary_error": {
-        "url": "https://naahq.org/research",
-        "code": "no_matching_links",
-        "error": "Directory contained no matching links"
-      },
-      "route_kind": null,
-      "latest_published_at": null,
+      "primary_error": null,
+      "route_kind": "publisher",
+      "latest_published_at": 1797462464000,
       "recent_in_issue": 0,
-      "coverage": null,
-      "status": "error",
-      "discovered": 0,
-      "articles": 0,
-      "error": "Directory contained no matching links",
+      "coverage": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      },
+      "status": "ok",
+      "discovered": 9,
+      "articles": 9,
+      "article_budget": 9,
+      "live_articles": 9,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
+      "canary_error": null,
+      "processed_articles": 9,
+      "fetched_articles": 9,
+      "discovery_truncated": false,
+      "fallback_bodies": 0,
+      "undated": 3,
+      "recent": 0,
+      "recent_insufficient": 0,
+      "unreadable_recent": 0,
+      "access_limited": 0,
+      "earliest_dated": 1793812646000,
+      "coverage_basis": "full_listing",
+      "changed_without_new_date": [],
+      "versions": {},
+      "last_success": 1798696911096,
       "capture_counts": {
-        "dated": 0,
-        "dropped_undated": 0,
+        "dated": 6,
+        "dropped_undated": 3,
         "dropped_short": 0
       }
     },
@@ -13662,7 +13681,7 @@
       "family": "john-burns",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://jbrec.com/resources/insights/"
@@ -13752,7 +13771,7 @@
       "family": "berkadia-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.berkadia.com/multifamily-reports/"
@@ -13772,12 +13791,12 @@
       "discovered": 7,
       "articles": 7,
       "article_budget": 7,
-      "live_articles": 2,
-      "revalidated_articles": 2,
-      "cached_articles": 3,
+      "live_articles": 7,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 7,
-      "fetched_articles": 4,
+      "fetched_articles": 7,
       "discovery_truncated": false,
       "fallback_bodies": 0,
       "undated": 3,
@@ -13789,7 +13808,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 4,
         "dropped_undated": 3,
@@ -13802,7 +13821,7 @@
       "family": "arbor-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://arbor.com/research/latest-reports/"
@@ -13858,7 +13877,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 5,
         "dropped_undated": 0,
@@ -13871,7 +13890,7 @@
       "family": "newmark-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.nmrk.com/insights/market-report"
@@ -14063,7 +14082,7 @@
       "family": "mba",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.mba.org/news-and-research/newsroom/weekly-applications-survey"
@@ -14102,7 +14121,7 @@
       "family": "apartmentlist",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.apartmentlist.com/research"
@@ -14192,7 +14211,7 @@
       "family": "sp-dow-jones",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://press.spglobal.com/index.php?l=50&s=2429",
@@ -14456,7 +14475,7 @@
       "family": "pgim",
       "research": false,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.pgim.com/us/en/institutional/about/newsroom"
@@ -14491,7 +14510,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -14721,7 +14740,7 @@
       "family": "apartmentlist",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.apartmentlist.com/research/national-rent-data"
@@ -14731,9 +14750,12 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "publisher",
-      "latest_published_at": null,
+      "latest_published_at": 1796079600000,
       "recent_in_issue": 0,
-      "coverage": null,
+      "coverage": {
+        "lower": 1798578000000,
+        "upper": 1798664400000
+      },
       "status": "ok",
       "discovered": 1,
       "articles": 1,
@@ -14745,22 +14767,22 @@
       "processed_articles": 1,
       "fetched_articles": 0,
       "discovery_truncated": false,
-      "fallback_bodies": 1,
-      "undated": 1,
+      "fallback_bodies": 0,
+      "undated": 0,
       "recent": 0,
       "recent_insufficient": 0,
       "unreadable_recent": 0,
       "access_limited": 0,
-      "earliest_dated": null,
+      "earliest_dated": 1796079600000,
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {
-        "https://apartmentlist.com/research/national-rent-data": "3f50f2b96cdee05203884bd88b8fb2d61c6d1afeed710555d41f0de1ee4643d1"
+        "https://apartmentlist.com/research/national-rent-data": "ddbb0da4fa73eb3181c3883e854f1715f63c78dd39cbd1f02564d71a29b0c49e"
       },
-      "last_success": 1798682961419,
+      "last_success": 1798696911096,
       "capture_counts": {
-        "dated": 0,
-        "dropped_undated": 1,
+        "dated": 1,
+        "dropped_undated": 0,
         "dropped_short": 0
       }
     },
@@ -14874,43 +14896,52 @@
       "family": "har-research",
       "research": true,
       "required": false,
-      "checked_at": 1798682961419,
+      "checked_at": 1798696911096,
       "mode": "active",
       "attempted_urls": [
         "https://www.har.com/content/department/newsroom?pid=2005"
       ],
-      "attempt_errors": [
-        {
-          "url": "https://www.har.com/content/department/newsroom?pid=2005",
-          "code": "http_403",
-          "error": "HTTP 403"
-        }
-      ],
-      "selected_url": null,
+      "attempt_errors": [],
+      "selected_url": "https://www.har.com/content/department/newsroom?pid=2005",
       "used_alternate": false,
-      "primary_error": {
-        "url": "https://www.har.com/content/department/newsroom?pid=2005",
-        "code": "http_403",
-        "error": "HTTP 403"
-      },
-      "route_kind": null,
+      "primary_error": null,
+      "route_kind": "publisher",
       "latest_published_at": null,
       "recent_in_issue": 0,
       "coverage": null,
-      "status": "error",
-      "discovered": 0,
-      "articles": 0,
-      "error": "HTTP 403",
+      "status": "ok",
+      "discovered": 198,
+      "articles": 3,
+      "article_budget": 3,
+      "live_articles": 3,
+      "revalidated_articles": 0,
+      "cached_articles": 0,
+      "canary_error": null,
+      "processed_articles": 3,
+      "fetched_articles": 3,
+      "discovery_truncated": true,
+      "fallback_bodies": 0,
+      "undated": 3,
+      "recent": 0,
+      "recent_insufficient": 0,
+      "unreadable_recent": 0,
+      "access_limited": 0,
+      "earliest_dated": null,
+      "stop_reason": "partial_listing",
+      "coverage_basis": "unverified",
+      "changed_without_new_date": [],
+      "versions": {},
+      "last_success": 1798696911096,
       "capture_counts": {
         "dated": 0,
-        "dropped_undated": 0,
+        "dropped_undated": 3,
         "dropped_short": 0
       }
     }
   ],
   "processed_capture": {
     "upper": 1798664400000,
-    "fingerprint": "122d43e955da33ac5c2e2a4f8cc1e5df3e4c979895f5947d53798c402d4e8dd1",
+    "fingerprint": "460898beda53bef5029a91ec3ef01ec360915c425f2b63274b9d918308ccaa81",
     "fingerprint_version": 2
   },
   "pending": {
@@ -15145,6 +15176,67 @@
         "mutable": false,
         "first_seen_at": 1798682961419,
         "id": "b61c0dc1a0686dba",
+        "acquisition_window": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        }
+      },
+      {
+        "source_id": "google-news-sunbelt",
+        "source_name": "Google News — Sun Belt Housing Market",
+        "source_tier": "D",
+        "source_weight": 7,
+        "source_tags": [
+          "sunbelt",
+          "data"
+        ],
+        "region": "sunbelt",
+        "title": "Housing market in ‘deep freeze’ as builders’ sales drop fast in Las Vegas - Las Vegas Review-Journal",
+        "link": "https://news.google.com/rss/articles/CBMirAFBVV95cUxQeGpURzVsY0NVV3I1TFJhaWxCVEc0RnZRcHRmR1R6RWYtTlZDMExPVGJ3ejFZNGlEWTcyM01DaHNzc00xUnkxbTdtY2hRUE5CWW9QMDNDMlJFZVpnX0R2aF9WRlNZbTBnRjRMUWJZVTlGQnZLTVFjRl9hYnZ3U29zSWUyNURPaEdFLXJrVndfVjNCeXRDa0VJR3NRTUdYQnEtOHJZOGVxRUJmZDVr?oc=5",
+        "description": "Housing market in ‘deep freeze’ as builders’ sales drop fast in Las Vegas &nbsp;&nbsp; Las Vegas Review-Journal",
+        "published_at": 1798668749000,
+        "extraction": "rss",
+        "date_precision": "timestamp",
+        "mode": "discovery_only",
+        "source_family": "google-news-sunbelt",
+        "is_research": false,
+        "required_source": false,
+        "mutable": false,
+        "first_seen_at": 1798696911096,
+        "id": "5667b53dcc73f4fd",
+        "acquisition_window": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        }
+      },
+      {
+        "source_id": "realtor-news",
+        "source_name": "Realtor.com News",
+        "source_tier": "A",
+        "source_weight": 6,
+        "source_tags": [
+          "housing"
+        ],
+        "region": "national",
+        "title": "Out With a Whimper: 2026 Ends With Historic Home Unaffordability",
+        "link": "https://www.realtor.com/news/trends/home-affordability-attom-report-q4-2026/",
+        "description": "Even as asking prices dropped slowly toward the end of 2026, new data shows that during the fourth quarter, homes were less affordable than historical averages in 99% of counties analyzed. In 544 out of the 552 counties included in the data, major monthly expenses for median-priced, single-family homes and condos exceeded historical norms throughout the final quarter of the year, according to a report released on Thursday by real estate data firm ATTOM . The trend of historic affordability problems has persisted throughout the year, with expenses for median-priced homes exceeding historic norms in 97% to 99% of analyzed counties during each quarter of 2026. The national median home sales price eased slightly in quarter four of 2026 to $375,000, which is lower than the $384,900 median in quarter three, but remained higher than the final quarter last year, when the median home sales price was $360,000. While home prices remained elevated, the national average 30-year fixed-rate mortgage also came in higher than last year. At the end of the quarter, the national 30-year fixed average was 7.21% and 15-year fixed rate was 6.59%, up from 6.18% and 5.50% respectively at the end of 2025. The one area of improvement in quarter four was wages. While wage increases have long lagged behind home price increases, ATTOM found that typical wages grew at a greater rate than home prices in 64.7% of analyzed counties during quarter four. “Home prices eased from the previous quarter, and wages grew faster than home prices in many markets, but affordability remained a challenge for prospective buyers,” said Rob Barber , CEO of ATTOM. “With mortgage rates higher than a year ago and home prices still elevated, the cost of homeownership continued to put pressure on household budgets across much of the country.” To be included in the report, counties were required to have a population of at least 100,000, at least 50 single-family home and condo sales in quarter four of 2026, and sufficient data. ATTOM calculates the income required to meet major monthly homeownership expenses, including mortgage payments, taxes, and both mortgage and homeowners insurance, on a median-priced single-family home or condo. The calculation assumes a 20% down payment and the recommended 28% maximum “front-end” debt-to-income ratio. That figure is then compared to wage data from the U.S. Bureau of Labor Statistics to determine affordability. Based on these factors, major monthly homeowner expenses exceeded the recommended 28% of wages in 434 counties, making homeownership unaffordable by standard guidelines in 78.5% of analyzed counties. Loading... Based on a comparison of median homeowner expenses and typical wages, ATTOM found that homeownership is unaffordable by standard guidelines in 78.5% of analyzed counties. Getty Images Major affordability issues in major areas On a national scale, monthly expenses on a home with the national median sales price would have consumed 33.3% of the typical worker’s wages. Meanwhile, monthly expenses would exceed 43% of the typical resident’s wages, a benchmark considered seriously unaffordable, in 35.9% of analyzed counties. In the fourth quarter, the least affordable counties to purchase a home in were Kings County, NY, where home expenses consumed 112.9% of a typical resident’s wages. Following close behind were Marin County, CA (111.8%), Maui County, HI (109.8%), Santa Cruz County, CA (109%), and Orange County, CA (93.6%). During the fourth quarter of 2025 , only one county in the country measured as taking up more than 100% of a resident’s wages. This year, it’s up to four. The most affordable county included in the report was Macon, IL , home to the city of Decatur, where home expenses require only 11.5% of the local median income, as of the end of 2026. The most populous counties where typical home expenses would be deemed seriously unaffordable were Los Angeles County, CA (70.7% of typical wages); Cook County, IL (30.2% of wages); Maricopa County, AZ (39.5% of wages); San Diego County, CA (70.6% of wages); and Orange County, CA (93.6% of wages). The most populous counties were homeownership expenses would be considered affordable were Wayne County, MI (17.9% of typical wages); Philadelphia County, PA (19% of wages); Hennepin County, MN (27.4% of wages); Cuyahoga County, OH (22.1% of wages); and Allegheny County, PA (21.7% of wages). Loading... In Kings County, NY, better known as Brooklyn, median housing expenses consumed 112.9% of the typical resident’s wages in the fourth quarter of 2026, making it the least affordable county in the report. Getty Images Median home prices rose in nearly two-thirds of counties Despite median sales prices coming down compared to quarter three, quarter four 2026 median sales prices increased year over year in 352 out of the 552 counties analyzed, 63.8% of the total. Of the counties with a population of over 1 million, the largest annual increases in median home prices were in Honolulu County, HI (+30%); Cook County, IL (+11%); Fulton County, GA (+11%); Montgomery County, MD (+10%); and Wayne County, MI (+8%). Among those most populous counties, the largest annual declines in home prices were in Broward County, FL (-9%); Hennepin County, MN (-9%); Duval County, FL (-4%); Hillsborough County, FL (-3%); and Philadelphia County, PA (-3%). Get real estate news in your inbox Sign up now",
+        "published_at": 1798693260000,
+        "extraction": "semantic",
+        "date_precision": "timestamp",
+        "mutable": false,
+        "modified_at": 1798693260000,
+        "canonical": "https://realtor.com/news/trends/home-affordability-attom-report-q4-2026",
+        "content_hash": "37f8cfa4720f03eefa13a5e017d8ec686a6089b3d163af8e911bfe2407c1102a",
+        "access": "preview",
+        "final_url": "https://www.realtor.com/news/trends/home-affordability-attom-report-q4-2026/",
+        "evidence_status": "preview",
+        "id": "8f1e95e038ecba78",
+        "mode": "active",
+        "source_family": "realtor-com",
+        "is_research": false,
+        "required_source": false,
+        "first_seen_at": 1798696911096,
         "acquisition_window": {
           "lower": 1798059600000,
           "upper": 1798664400000
@@ -136008,6 +136100,2222 @@
           "dropped_short": 0
         },
         "observation": "reused"
+      },
+      {
+        "id": "inman",
+        "name": "Inman News",
+        "family": "inman",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.inman.com/feed/"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.inman.com/feed/",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.inman.com/feed/",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "trd-national",
+        "name": "The Real Deal (National)",
+        "family": "trd-national",
+        "research": false,
+        "required": false,
+        "checked_at": 1798682961419,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://therealdeal.com/national/feed/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://therealdeal.com/national/feed/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798664400000,
+        "recent_in_issue": null,
+        "coverage": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        },
+        "status": "ok",
+        "discovered": 10,
+        "articles": 10,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://therealdeal.com/national/feed/",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 10,
+            "total_items": 10,
+            "new_items": 10,
+            "upgraded_items": 0,
+            "ordered": true,
+            "earliest_published_at": 1798045200000,
+            "latest_published_at": 1798664400000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "date_horizon",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 7,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1798045200000,
+        "coverage_basis": "ordered_date_horizon",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798682961419,
+        "capture_counts": {
+          "dated": 10,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        },
+        "observation": "reused"
+      },
+      {
+        "id": "multi-housing-news",
+        "name": "Multi-Housing News",
+        "family": "multi-housing-news",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.multihousingnews.com/feed/"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.multihousingnews.com/feed/",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.multihousingnews.com/feed/",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "national-mortgage-news",
+        "name": "National Mortgage News",
+        "family": "national-mortgage-news",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.nationalmortgagenews.com/rss"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.nationalmortgagenews.com/rss",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798668923000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 10,
+        "articles": 10,
+        "resolved_url": "https://www.nationalmortgagenews.com/feed?rss=true",
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://www.nationalmortgagenews.com/rss",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 10,
+            "total_items": 10,
+            "new_items": 10,
+            "upgraded_items": 0,
+            "ordered": true,
+            "earliest_published_at": 1798570471000,
+            "latest_published_at": 1798668923000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "date_horizon_not_reached",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 9,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1798570471000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 10,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "cnbc-realestate",
+        "name": "CNBC Realty Check",
+        "family": "cnbc-realestate",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000115"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000115",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798666198000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 30,
+        "articles": 30,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000115",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 30,
+            "total_items": 30,
+            "new_items": 30,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1797274931000,
+            "latest_published_at": 1798666198000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 4,
+        "undated": 0,
+        "recent": 10,
+        "recent_insufficient": 0,
+        "unreadable_recent": 1,
+        "access_limited": 0,
+        "earliest_dated": 1797274931000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 30,
+          "dropped_undated": 0,
+          "dropped_short": 4
+        }
+      },
+      {
+        "id": "d-magazine",
+        "name": "D Magazine",
+        "family": "d-magazine",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.dmagazine.com/feed/"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.dmagazine.com/feed/",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.dmagazine.com/feed/",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "miami-agent",
+        "name": "South Florida Agent Magazine",
+        "family": "miami-agent",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://southfloridaagentmagazine.com/feed/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://southfloridaagentmagazine.com/feed/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798660584000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 27,
+        "articles": 27,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://southfloridaagentmagazine.com/feed/",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 10,
+            "total_items": 9,
+            "new_items": 9,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1797871690000,
+            "latest_published_at": 1798660584000
+          },
+          {
+            "page": 2,
+            "url": "https://southfloridaagentmagazine.com/feed/?paged=2",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 10,
+            "total_items": 9,
+            "new_items": 9,
+            "upgraded_items": 0,
+            "ordered": true,
+            "overlap_valid": true,
+            "cross_page_ordered": false,
+            "boundary_consistent": true,
+            "earliest_published_at": 1797361360000,
+            "latest_published_at": 1797865205000
+          },
+          {
+            "page": 3,
+            "url": "https://southfloridaagentmagazine.com/feed/?paged=3",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 10,
+            "total_items": 9,
+            "new_items": 9,
+            "upgraded_items": 0,
+            "ordered": true,
+            "overlap_valid": true,
+            "cross_page_ordered": false,
+            "boundary_consistent": true,
+            "earliest_published_at": 1796681468000,
+            "latest_published_at": 1797278300000
+          }
+        ],
+        "pages_fetched": 3,
+        "page_limit": 3,
+        "requested_coverage_lower": 1798059600000,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 6,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1796681468000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 27,
+          "dropped_undated": 0,
+          "dropped_short": 4
+        }
+      },
+      {
+        "id": "google-news-sunbelt",
+        "name": "Google News — Sun Belt Housing Market",
+        "family": "google-news-sunbelt",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=%22housing+market%22+(Phoenix+OR+Tampa+OR+Atlanta+OR+Charlotte+OR+Nashville+OR+%22Las+Vegas%22+OR+Jacksonville+OR+Orlando+OR+Raleigh+OR+Memphis)&hl=en-US&gl=US&ceid=US:en"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://news.google.com/rss/search?q=%22housing+market%22+(Phoenix+OR+Tampa+OR+Atlanta+OR+Charlotte+OR+Nashville+OR+%22Las+Vegas%22+OR+Jacksonville+OR+Orlando+OR+Raleigh+OR+Memphis)&hl=en-US&gl=US&ceid=US:en",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "aggregator",
+        "latest_published_at": 1798669432000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 100,
+        "articles": 100,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://news.google.com/rss/search?q=%22housing+market%22+(Phoenix+OR+Tampa+OR+Atlanta+OR+Charlotte+OR+Nashville+OR+%22Las+Vegas%22+OR+Jacksonville+OR+Orlando+OR+Raleigh+OR+Memphis)&hl=en-US&gl=US&ceid=US:en",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 100,
+            "total_items": 100,
+            "new_items": 100,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1777446000000,
+            "latest_published_at": 1798669432000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 23,
+        "recent_insufficient": 0,
+        "unreadable_recent": 5,
+        "access_limited": 0,
+        "earliest_dated": 1777446000000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 100,
+          "dropped_undated": 0,
+          "dropped_short": 19
+        }
+      },
+      {
+        "id": "calculated-risk",
+        "name": "Calculated Risk (Bill McBride)",
+        "family": "calculated-risk",
+        "research": true,
+        "required": false,
+        "checked_at": 1798682961419,
+        "mode": "active",
+        "attempted_urls": [
+          "https://calculatedrisk.substack.com/feed"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://calculatedrisk.substack.com/feed",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798648546000,
+        "recent_in_issue": null,
+        "coverage": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        },
+        "status": "ok",
+        "discovered": 20,
+        "articles": 20,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://calculatedrisk.substack.com/feed",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 20,
+            "total_items": 20,
+            "new_items": 20,
+            "upgraded_items": 0,
+            "ordered": true,
+            "earliest_published_at": 1796216571000,
+            "latest_published_at": 1798648546000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "date_horizon",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 4,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 2,
+        "earliest_dated": 1796216571000,
+        "coverage_basis": "ordered_date_horizon",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798682961419,
+        "capture_counts": {
+          "dated": 20,
+          "dropped_undated": 0,
+          "dropped_short": 10
+        },
+        "observation": "reused"
+      },
+      {
+        "id": "lance-lambert",
+        "name": "Lance Lambert / ResiClub",
+        "family": "lance-lambert",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.resiclubanalytics.com/archive"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.resiclubanalytics.com/archive",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798594327601,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 9,
+        "articles": 9,
+        "article_budget": 9,
+        "live_articles": 6,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 9,
+        "fetched_articles": 9,
+        "article_errors": [
+          {
+            "url": "https://www.resiclubanalytics.com/p/kb-home-housing-market-weakened-homebuilding-homebuilder-q4-2026-earnings",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://www.resiclubanalytics.com/p/lennar-housing-market-homebuilding-homebuilder-q4-2026-earnings-analysis-2027-outlook",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://www.resiclubanalytics.com/p/home-price-analysis-metros-counties-zip-codes-housing-market-december-2026",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          }
+        ],
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 6,
+        "recent_insufficient": 0,
+        "unreadable_recent": 2,
+        "access_limited": 3,
+        "earliest_dated": 1797897347988,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 9,
+          "dropped_undated": 0,
+          "dropped_short": 3
+        }
+      },
+      {
+        "id": "realtor-news",
+        "name": "Realtor.com News",
+        "family": "realtor-com",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.realtor.com/news/feed/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.realtor.com/news/feed/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798693260000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 30,
+        "articles": 30,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://www.realtor.com/news/feed/",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 30,
+            "total_items": 30,
+            "new_items": 30,
+            "upgraded_items": 0,
+            "ordered": true,
+            "earliest_published_at": 1798537680000,
+            "latest_published_at": 1798693260000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "date_horizon_not_reached",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 28,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 3,
+        "earliest_dated": 1798537680000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 30,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "trerc",
+        "name": "Texas Real Estate Research Center (TRERC)",
+        "family": "trerc",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://trerc.tamu.edu/texas-housing-insight/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://trerc.tamu.edu/texas-housing-insight/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1797539809000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 71,
+        "articles": 18,
+        "article_budget": 18,
+        "live_articles": 18,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 18,
+        "fetched_articles": 18,
+        "discovery_truncated": true,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1743523903000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 18,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "pere-news",
+        "name": "PERE News",
+        "family": "pere-news",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.pei-privaterealestate.com/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.pei-privaterealestate.com/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798506000000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "unreadable",
+        "discovered": 32,
+        "articles": 6,
+        "article_budget": 6,
+        "live_articles": 0,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": {
+          "url": "https://www.pei-privaterealestate.com/equity/look-ahead-2027-malaysias-pnb-expects-income-year-for-real-estate/",
+          "code": "insufficient_evidence",
+          "error": "Article body unavailable or too short"
+        },
+        "article_errors": [
+          {
+            "url": "https://www.pei-privaterealestate.com/equity/look-ahead-2027-malaysias-pnb-expects-income-year-for-real-estate/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://www.pei-privaterealestate.com/equity/look-ahead-2027-mgs-towns-expects-asia-capital-formation-to-accelerate/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://www.pei-privaterealestate.com/credit/look-ahead-2027-cbres-barr-on-the-uks-competitive-lending-landscape/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://www.pei-privaterealestate.com/credit/look-ahead-2027-tristans-pottorff-on-underwriting-resurgent-sectors-and-distress/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://www.pei-privaterealestate.com/equity/average-us-european-real-estate-loan-sizes-shrink-ytd-as-mid-market-deals-multiply/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://www.pei-privaterealestate.com/equity/data-centers-distress-and-capitulation-forecasting-real-estates-top-themes-in-2027/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          }
+        ],
+        "processed_articles": 6,
+        "fetched_articles": 6,
+        "discovery_truncated": true,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 4,
+        "recent_insufficient": 0,
+        "unreadable_recent": 4,
+        "access_limited": 6,
+        "earliest_dated": 1797880575000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": null,
+        "capture_counts": {
+          "dated": 6,
+          "dropped_undated": 0,
+          "dropped_short": 6
+        }
+      },
+      {
+        "id": "connect-cre",
+        "name": "Connect CRE",
+        "family": "connect-cre",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.connectcre.com/feed/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.connectcre.com/feed/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798135013000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 10,
+        "articles": 10,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://www.connectcre.com/feed/",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 10,
+            "total_items": 10,
+            "new_items": 10,
+            "upgraded_items": 0,
+            "ordered": true,
+            "earliest_published_at": 1798121122000,
+            "latest_published_at": 1798135013000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "date_horizon_not_reached",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 10,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1798121122000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 10,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "google-news-btr",
+        "name": "Google News — BTR / SFR keywords",
+        "family": "google-news-btr",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=%22build-to-rent%22+OR+%22single-family+rental%22+OR+%22Invitation+Homes%22+OR+%22American+Homes+4+Rent%22+OR+Tricon+OR+Pretium+OR+%22Progress+Residential%22+OR+Roofstock+OR+%22Main+Street+Renewal%22+OR+%22FirstKey+Homes%22+OR+%22Home+Partners%22&hl=en-US&gl=US&ceid=US:en"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://news.google.com/rss/search?q=%22build-to-rent%22+OR+%22single-family+rental%22+OR+%22Invitation+Homes%22+OR+%22American+Homes+4+Rent%22+OR+Tricon+OR+Pretium+OR+%22Progress+Residential%22+OR+Roofstock+OR+%22Main+Street+Renewal%22+OR+%22FirstKey+Homes%22+OR+%22Home+Partners%22&hl=en-US&gl=US&ceid=US:en",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "aggregator",
+        "latest_published_at": 1798623300000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 74,
+        "articles": 74,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://news.google.com/rss/search?q=%22build-to-rent%22+OR+%22single-family+rental%22+OR+%22Invitation+Homes%22+OR+%22American+Homes+4+Rent%22+OR+Tricon+OR+Pretium+OR+%22Progress+Residential%22+OR+Roofstock+OR+%22Main+Street+Renewal%22+OR+%22FirstKey+Homes%22+OR+%22Home+Partners%22&hl=en-US&gl=US&ceid=US:en",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 74,
+            "total_items": 74,
+            "new_items": 74,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1223449200000,
+            "latest_published_at": 1798623300000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 2,
+        "recent_insufficient": 0,
+        "unreadable_recent": 1,
+        "access_limited": 0,
+        "earliest_dated": 1223449200000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 74,
+          "dropped_undated": 0,
+          "dropped_short": 22
+        }
+      },
+      {
+        "id": "houston-bj-cre",
+        "name": "Houston Business Journal — Commercial RE",
+        "family": "bizjournals",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "aggregator",
+        "latest_published_at": 1798570380000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 100,
+        "articles": 100,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 100,
+            "total_items": 100,
+            "new_items": 100,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1449043200000,
+            "latest_published_at": 1798570380000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 10,
+        "recent_insufficient": 0,
+        "unreadable_recent": 4,
+        "access_limited": 0,
+        "earliest_dated": 1449043200000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 100,
+          "dropped_undated": 0,
+          "dropped_short": 10
+        }
+      },
+      {
+        "id": "houston-bj-resi",
+        "name": "Houston Business Journal — Residential RE",
+        "family": "bizjournals",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "aggregator",
+        "latest_published_at": 1798570380000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 100,
+        "articles": 100,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 100,
+            "total_items": 100,
+            "new_items": 100,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1304060400000,
+            "latest_published_at": 1798570380000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 15,
+        "recent_insufficient": 0,
+        "unreadable_recent": 10,
+        "access_limited": 0,
+        "earliest_dated": 1304060400000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 100,
+          "dropped_undated": 0,
+          "dropped_short": 28
+        }
+      },
+      {
+        "id": "dallas-bj-cre",
+        "name": "Dallas Business Journal — Commercial RE",
+        "family": "bizjournals",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "aggregator",
+        "latest_published_at": 1798621153000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 100,
+        "articles": 100,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 100,
+            "total_items": 100,
+            "new_items": 100,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1449820800000,
+            "latest_published_at": 1798621153000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 17,
+        "recent_insufficient": 0,
+        "unreadable_recent": 13,
+        "access_limited": 0,
+        "earliest_dated": 1449820800000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 100,
+          "dropped_undated": 0,
+          "dropped_short": 21
+        }
+      },
+      {
+        "id": "dallas-bj-resi",
+        "name": "Dallas Business Journal — Residential RE",
+        "family": "bizjournals",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "aggregator",
+        "latest_published_at": 1798645544000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 100,
+        "articles": 100,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 100,
+            "total_items": 100,
+            "new_items": 100,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 912931200000,
+            "latest_published_at": 1798645544000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 11,
+        "recent_insufficient": 0,
+        "unreadable_recent": 9,
+        "access_limited": 0,
+        "earliest_dated": 912931200000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 100,
+          "dropped_undated": 0,
+          "dropped_short": 29
+        }
+      },
+      {
+        "id": "austin-bj-cre",
+        "name": "Austin Business Journal — Commercial RE",
+        "family": "bizjournals",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "aggregator",
+        "latest_published_at": 1798658340000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 100,
+        "articles": 100,
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 100,
+            "total_items": 100,
+            "new_items": 100,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1533538800000,
+            "latest_published_at": 1798658340000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "out_of_order",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 7,
+        "recent_insufficient": 0,
+        "unreadable_recent": 4,
+        "access_limited": 0,
+        "earliest_dated": 1533538800000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 100,
+          "dropped_undated": 0,
+          "dropped_short": 10
+        }
+      },
+      {
+        "id": "austin-bj-resi",
+        "name": "Austin Business Journal — Residential RE",
+        "family": "bizjournals",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "discovery_only",
+        "attempted_urls": [
+          "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+          "https://www.bizjournals.com/austin/news/residential-real-estate/feed"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+            "code": "http_429",
+            "error": "HTTP 429"
+          },
+          {
+            "url": "https://www.bizjournals.com/austin/news/residential-real-estate/feed",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en",
+          "code": "http_429",
+          "error": "HTTP 429"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "har-weekly-activity",
+        "name": "HAR Weekly Activity Snapshot",
+        "family": "har-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.har.com/content/department/newsroom?pid=2005"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.har.com/content/department/newsroom?pid=2005",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 198,
+        "articles": 3,
+        "article_budget": 3,
+        "live_articles": 3,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 3,
+        "fetched_articles": 3,
+        "discovery_truncated": true,
+        "fallback_bodies": 0,
+        "undated": 3,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": null,
+        "stop_reason": "partial_listing",
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 3,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "fhfa-research",
+        "name": "FHFA House Price Index",
+        "family": "fhfa-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.fhfa.gov/data/hpi"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.fhfa.gov/data/hpi",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798563600000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 1,
+        "articles": 1,
+        "article_budget": 1,
+        "live_articles": 1,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 1,
+        "fetched_articles": 1,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 1,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1798563600000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 1,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "fannie-esr",
+        "name": "Fannie Mae ESR",
+        "family": "fannie-esr",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.fanniemae.com/data-and-insights/forecast"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.fanniemae.com/data-and-insights/forecast",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.fanniemae.com/data-and-insights/forecast",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "freddie-pmms",
+        "name": "Freddie Mac PMMS",
+        "family": "freddie-mac",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.freddiemac.com/pmms"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.freddiemac.com/pmms",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798131600000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 1,
+        "articles": 1,
+        "article_budget": 1,
+        "live_articles": 1,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 1,
+        "fetched_articles": 0,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 1,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1798131600000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {
+          "https://freddiemac.com/pmms": "1ab214bc2d0f4dc6dc9d6ac5b09553f37b6ea5e8cb09c9f3d133158956a717c7"
+        },
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 1,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "freddie-research",
+        "name": "Freddie Mac Research",
+        "family": "freddie-mac",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.freddiemac.com/research-and-perspectives"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.freddiemac.com/research-and-perspectives",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1797613200000,
+        "recent_in_issue": 0,
+        "coverage": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        },
+        "status": "ok",
+        "discovered": 6,
+        "articles": 6,
+        "article_budget": 6,
+        "live_articles": 6,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 6,
+        "fetched_articles": 6,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 3,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1687363200000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 3,
+          "dropped_undated": 3,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "harvard-jchs",
+        "name": "Harvard JCHS",
+        "family": "harvard-jchs",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.jchs.harvard.edu/blog"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.jchs.harvard.edu/blog",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.jchs.harvard.edu/blog",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "cbre-research",
+        "name": "CBRE Research",
+        "family": "cbre-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.cbre.com/services/property-types/multifamily"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.cbre.com/services/property-types/multifamily",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1797526800000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 16,
+        "articles": 15,
+        "article_budget": 16,
+        "live_articles": 15,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": {
+          "url": "https://www.cbre.com/insights/briefs/finding-opportunities-for-multifamily-investment",
+          "code": "timeout",
+          "error": "This operation was aborted"
+        },
+        "article_errors": [
+          {
+            "url": "https://www.cbre.com/insights/briefs/finding-opportunities-for-multifamily-investment",
+            "code": "timeout",
+            "error": "This operation was aborted"
+          }
+        ],
+        "processed_articles": 16,
+        "fetched_articles": 16,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 2,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1756915200000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 13,
+          "dropped_undated": 2,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "jll-research",
+        "name": "JLL Research",
+        "family": "jll-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.jll.com/en-us/insights"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.jll.com/en-us/insights",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1796132700000,
+        "recent_in_issue": 0,
+        "coverage": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        },
+        "status": "ok",
+        "discovered": 15,
+        "articles": 15,
+        "article_budget": 15,
+        "live_articles": 15,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 15,
+        "fetched_articles": 15,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 7,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1719426600000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 8,
+          "dropped_undated": 7,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "cushman-research",
+        "name": "Cushman & Wakefield Research",
+        "family": "cushman-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.cushmanwakefield.com/en/united-states/insights/us-marketbeats"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.cushmanwakefield.com/en/united-states/insights/us-marketbeats",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1797422400000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 87,
+        "articles": 18,
+        "article_budget": 18,
+        "live_articles": 18,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 18,
+        "fetched_articles": 18,
+        "discovery_truncated": true,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1791979200000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 18,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "colliers-research",
+        "name": "Colliers Research",
+        "family": "colliers-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.colliers.com/en/research"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.colliers.com/en/research",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 2,
+        "articles": 2,
+        "article_budget": 2,
+        "live_articles": 2,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 2,
+        "fetched_articles": 2,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 2,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": null,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 2,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "realpage-research",
+        "name": "RealPage Analytics",
+        "family": "realpage-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.realpage.com/analytics/feed/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.realpage.com/analytics/feed/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798661423000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 1132,
+        "articles": 1132,
+        "resolved_url": "https://www.realpage.com/storage/files/blog/feed/analytics20261231.xml",
+        "page_trace": [
+          {
+            "page": 1,
+            "url": "https://www.realpage.com/analytics/feed/",
+            "status": "ok",
+            "cached": false,
+            "revalidated": false,
+            "raw_entries": 1133,
+            "total_items": 1133,
+            "new_items": 1132,
+            "upgraded_items": 0,
+            "ordered": false,
+            "earliest_published_at": 1680193015000,
+            "latest_published_at": 1798661423000
+          }
+        ],
+        "pages_fetched": 1,
+        "stop_reason": "duplicate_links_in_page",
+        "article_budget": 0,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 10,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1680193015000,
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 1132,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "naa-research",
+        "name": "NAA Research",
+        "family": "naa-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://naahq.org/research"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://naahq.org/research",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1797462464000,
+        "recent_in_issue": 0,
+        "coverage": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        },
+        "status": "ok",
+        "discovered": 9,
+        "articles": 9,
+        "article_budget": 9,
+        "live_articles": 9,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 9,
+        "fetched_articles": 9,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 3,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1793812646000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 6,
+          "dropped_undated": 3,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "john-burns",
+        "name": "John Burns Research",
+        "family": "john-burns",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://jbrec.com/resources/insights/"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://jbrec.com/resources/insights/",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://jbrec.com/resources/insights/",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "berkadia-research",
+        "name": "Berkadia Research",
+        "family": "berkadia-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.berkadia.com/multifamily-reports/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.berkadia.com/multifamily-reports/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1798045200000,
+        "recent_in_issue": 0,
+        "coverage": {
+          "lower": 1798059600000,
+          "upper": 1798664400000
+        },
+        "status": "ok",
+        "discovered": 7,
+        "articles": 7,
+        "article_budget": 7,
+        "live_articles": 7,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 7,
+        "fetched_articles": 7,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 3,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1787068800000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 4,
+          "dropped_undated": 3,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "arbor-research",
+        "name": "Arbor/Chandan Research",
+        "family": "arbor-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://arbor.com/research/latest-reports/"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://arbor.com/research/latest-reports/",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1797194245000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 5,
+        "articles": 5,
+        "article_budget": 5,
+        "live_articles": 1,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "article_errors": [
+          {
+            "url": "https://arbor.com/research/reports/small-multifamily-investment-report-q4-2026/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://arbor.com/research/reports/top-markets-for-multifamily-investment-report-fall-2026/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://arbor.com/research/reports/affordable-housing-trends-report-fall-2026/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          },
+          {
+            "url": "https://arbor.com/research/reports/special-report-fall-2026/",
+            "code": "insufficient_evidence",
+            "error": "Article body unavailable or too short"
+          }
+        ],
+        "processed_articles": 5,
+        "fetched_articles": 5,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 5,
+        "earliest_dated": 1790686820000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 5,
+          "dropped_undated": 0,
+          "dropped_short": 4
+        }
+      },
+      {
+        "id": "newmark-research",
+        "name": "Newmark Research",
+        "family": "newmark-research",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.nmrk.com/insights/market-report"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.nmrk.com/insights/market-report",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.nmrk.com/insights/market-report",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "pgim-real-estate-press",
+        "name": "PGIM Real Estate Press Releases",
+        "family": "pgim",
+        "research": false,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.pgim.com/us/en/institutional/about/newsroom"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.pgim.com/us/en/institutional/about/newsroom",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1796922000000,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "ok",
+        "discovered": 1,
+        "articles": 1,
+        "article_budget": 1,
+        "live_articles": 1,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 1,
+        "fetched_articles": 1,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1796922000000,
+        "stop_reason": "partial_listing",
+        "coverage_basis": "unverified",
+        "changed_without_new_date": [],
+        "versions": {},
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 1,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "mba-research",
+        "name": "MBA Research",
+        "family": "mba",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.mba.org/news-and-research/newsroom/weekly-applications-survey"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.mba.org/news-and-research/newsroom/weekly-applications-survey",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.mba.org/news-and-research/newsroom/weekly-applications-survey",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "apartmentlist-research",
+        "name": "Apartment List Research",
+        "family": "apartmentlist",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "restricted",
+        "attempted_urls": [
+          "https://www.apartmentlist.com/research"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://www.apartmentlist.com/research",
+            "code": "no_matching_links",
+            "error": "Directory contained no matching links"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://www.apartmentlist.com/research",
+          "code": "no_matching_links",
+          "error": "Directory contained no matching links"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "Directory contained no matching links",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "apartmentlist-national-rent",
+        "name": "Apartment List National Rent Report",
+        "family": "apartmentlist",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://www.apartmentlist.com/research/national-rent-data"
+        ],
+        "attempt_errors": [],
+        "selected_url": "https://www.apartmentlist.com/research/national-rent-data",
+        "used_alternate": false,
+        "primary_error": null,
+        "route_kind": "publisher",
+        "latest_published_at": 1796079600000,
+        "recent_in_issue": 0,
+        "coverage": {
+          "lower": 1798578000000,
+          "upper": 1798664400000
+        },
+        "status": "ok",
+        "discovered": 1,
+        "articles": 1,
+        "article_budget": 1,
+        "live_articles": 1,
+        "revalidated_articles": 0,
+        "cached_articles": 0,
+        "canary_error": null,
+        "processed_articles": 1,
+        "fetched_articles": 0,
+        "discovery_truncated": false,
+        "fallback_bodies": 0,
+        "undated": 0,
+        "recent": 0,
+        "recent_insufficient": 0,
+        "unreadable_recent": 0,
+        "access_limited": 0,
+        "earliest_dated": 1796079600000,
+        "coverage_basis": "full_listing",
+        "changed_without_new_date": [],
+        "versions": {
+          "https://apartmentlist.com/research/national-rent-data": "ddbb0da4fa73eb3181c3883e854f1715f63c78dd39cbd1f02564d71a29b0c49e"
+        },
+        "last_success": 1798696911096,
+        "capture_counts": {
+          "dated": 1,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
+      },
+      {
+        "id": "sp-case-shiller",
+        "name": "S&P Cotality Case-Shiller",
+        "family": "sp-dow-jones",
+        "research": true,
+        "required": false,
+        "checked_at": 1798696911096,
+        "mode": "active",
+        "attempted_urls": [
+          "https://press.spglobal.com/index.php?l=50&s=2429",
+          "https://www.spglobal.com/spdji/en/index-announcements/"
+        ],
+        "attempt_errors": [
+          {
+            "url": "https://press.spglobal.com/index.php?l=50&s=2429",
+            "code": "http_403",
+            "error": "HTTP 403"
+          },
+          {
+            "url": "https://www.spglobal.com/spdji/en/index-announcements/",
+            "code": "http_403",
+            "error": "HTTP 403"
+          }
+        ],
+        "selected_url": null,
+        "used_alternate": false,
+        "primary_error": {
+          "url": "https://press.spglobal.com/index.php?l=50&s=2429",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        "route_kind": null,
+        "latest_published_at": null,
+        "recent_in_issue": 0,
+        "coverage": null,
+        "status": "error",
+        "discovered": 0,
+        "articles": 0,
+        "error": "HTTP 403",
+        "capture_counts": {
+          "dated": 0,
+          "dropped_undated": 0,
+          "dropped_short": 0
+        }
       }
     ]
   }
