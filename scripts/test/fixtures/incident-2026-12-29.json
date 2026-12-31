@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-29",
+  "kind": "daily",
+  "window": {
+    "lower": 1798405200000,
+    "upper": 1798491600000,
+    "hours": 24,
+    "date": "2026-12-29",
+    "timezone": "Asia/Shanghai",
+    "lower_basis": "collection_checkpoint"
+  },
+  "edition": {
+    "kind": "daily",
+    "period_key": "2026-12-29",
+    "cutoff_upper": 1798491600000,
+    "revision": 1
+  },
+  "publication_status": "degraded",
+  "data_quality": {
+    "status": "partial",
+    "lower": 1798405200000,
+    "cutoff": 1798491600000,
+    "errors": 1,
+    "problems": [
+      "MBA/http_403"
+    ],
+    "confirmed": 0,
+    "pending": 0,
+    "fingerprint": "b19c4dda9f71c53a1a47ff8b0d9753daec16ba1846a831e8c824acc66d484e81"
+  },
+  "data_pending": [],
+  "hard_data": [],
+  "items": [
+    {
+      "id": "643dc210ccac5d95",
+      "source_id": "freddie-pmms",
+      "source_name": "Freddie Mac PMMS",
+      "source_tier": "B",
+      "source_weight": 9,
+      "source_tags": [
+        "housing",
+        "rates",
+        "data",
+        "trend"
+      ],
+      "region": "national",
+      "rate_benchmark": true,
+      "title": "Mortgage Rates",
+      "link": "https://freddiemac.com/pmms",
+      "canonical": "https://freddiemac.com/pmms",
+      "final_url": "https://www.freddiemac.com/pmms",
+      "description": "Mortgage Rates Primary Mortgage Market Survey ® (PMMS ® ) results are based on the mortgage rate collected from thousands of loan applications submitted to Freddie Mac through Loan Product Advisor ® (LPA ® ) from lenders across the country when a borrower applies for a mortgage. Learn more in our FAQs. Primary Mortgage Market Survey ® U.S. weekly mortgage rate averages as of 12/24/2026 30-year Fixed-Rate Mortgage 7.21% 15-year Fixed-Rate Mortgage 6.59% Download Rates Since 1971 Mortgage Rates Average 7.21% The average 30-year fixed-rate mortgage remains within a narrow range approaching the Christmas holiday. The 30-year fixed-rate mortgage averaged 7.21% as of December 24, 2026, up from last week when it averaged 7.15%. A year ago at this time, the 30-year FRM averaged 6.18%. The 15-year fixed-rate mortgage averaged 6.59%, up from last week when it averaged 6.55%. A year ago at this time, the 15-year FRM averaged 5.50%. PMMS results are released weekly on Thursdays at 12 p.m. ET. and are an average of loan rates offered the prior Thursday through Wednesday. See our publication calendar . Compare Historical PMMS Results Frequently Asked Questions Toggle all accordion sections Expand All What data is used for PMMS? The PMMS results are based on data from our Loan Product Advisor (LPA): mortgage rates collected from thousands of loan applications submitted to Freddie Mac from lenders across the country when a borrower applies for a mortgage. For more detailed information, see Enhanced Mortgage Rate Survey Explained . How is the national average determined? We collect the mortgage rate of all purchase applications based on PMMS criteria and a national average mortgage rate is calculated out of all the selected loan applications. The criteria include weekly conventional, si",
+      "published_at": 1798131600000,
+      "date_precision": "day",
+      "published_date": "2026-12-24",
+      "modified_at": 0,
+      "extraction": "semantic",
+      "access": "public",
+      "evidence_status": "article",
+      "source_family": "freddie-mac",
+      "is_research": true,
+      "required_source": false,
+      "mutable": true,
+      "first_seen_at": 1798148252151,
+      "mode": "active",
+      "rate_fallback_origin": "archive",
+      "rate_fallback_archive_date": "2026-12-28",
+      "editorial_protocol": "evidence-refs-v3",
+      "title_zh": "美国 30 年期固定房贷利率小幅回升",
+      "summary_zh": "Freddie Mac 调查显示，截至 2026 年 12 月 24 日，美国 30 年期固定房贷周均利率为 7.21％，前一周为 7.15％，上年同期为 6.18％。"
+    }
+  ]
+}

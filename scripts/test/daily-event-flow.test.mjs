@@ -5,10 +5,11 @@ import { test } from 'node:test';
 import { runPipeline } from '../lib/pipeline.mjs';
 import { readJson } from '../lib/issue-store.mjs';
 import { validateIssue } from '../lib/issue-contract.mjs';
+import { bindAbbreviatedMndEvidence, isBenchmarkRateStory, isQualifiedLeadRateStory } from '../lib/editorial.mjs';
 import { deliverCandidate, pushCandidate } from '../lib/publication.mjs';
 import { marketOutlook } from '../lib/market-calendar.mjs';
 import { modelDecision, sandbox } from './helpers.mjs';
-import { article, claims, completions, constructionRows, financing, nar, narMedia, now, pendingRows, permits, pmms, rate, sameTransaction, starts, window } from './daily-event-cases.mjs';
+import { article, claims, completions, constructionRows, financing, fomcMinutesPress, fomcMinutesRow, nar, narMedia, now, pendingRows, permits, pmms, pceNews, pceRows, quarterlyPce, rate, sameTransaction, starts, window } from './daily-event-cases.mjs';
 
 const policy = 'daily-events-v1';
 const firstClaim = '美国住房开工在 11 月下降 7.1%。';
@@ -269,4 +270,106 @@ for (const outcome of ['repaired', 'repair-rejected', 'review-headroom']) test(`
     result: repaired ? 'repaired' : 'reserve', failure: 'numeric_evidence'
   });
   assert.deepEqual(calls.map(call => call.label), ['editor', 'writer', 'reviewer']);
+});
+
+test('live pipeline attaches official FOMC minutes calendar evidence to a national story despite mixed-asset model routing', async t => {
+  const { run } = await setup(t, [rate, fomcMinutesPress, ...independent], [fomcMinutesRow]);
+  const client = modelFor((input, options) => {
+    const matches = input.items.filter(row => row.title.includes('Federal Open Market Committee') || row.title.includes('FOMC Minutes'));
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].section, 'national');
+    return options.validate({ status: 'pass', operations: [], items: [] });
+  }, [], row => modelDecision(row.id, {
+    importance: row.title === rate.title ? 5 : 4,
+    ...(row.title === fomcMinutesPress.title ? { asset: 'mixed-asset', topics: ['macro', 'rates'], actor: 'regulator' } : {})
+  }));
+  const reviewed = await run('reviewer', { client });
+  await run('ready', { client: noModel, collector: noRecollect });
+  const ready = await readJson(path.join(reviewed.issue_dir, 'ready.json'));
+  const survivor = ready.payload.items.find(item => item.id === fomcMinutesPress.id);
+  assert(survivor);
+  assert.equal(survivor.section, 'national');
+  assert.deepEqual(survivor.event_market_ids, [fomcMinutesRow.id]);
+  assert(!ready.payload.items.some(item => item.market_ids?.includes(fomcMinutesRow.id)));
+  assert.doesNotThrow(() => validateIssue(ready.payload, { frozenMarket: ready.snapshot.market, frozenDailyFacts: ready.snapshot }));
+});
+
+// Regression: a source-specific dated report can abbreviate mortgage rates in
+// the headline. The evidence is generated only from a current publisher article.
+const abbreviatedRate = article('mnd-abbreviated', 'mnd-rates', 'Another Flat Day For Rates',
+  "Specifically, today's top-tier 30yr fixed rate was perfectly unchanged versus yesterday afternoon. The underlying bond market was a bit choppier today, but that choppiness remained centered on yesterday's closing levels. Today's Mortgage Rates | Mortgage Calculators 12/17/2026 30 Yr. Fixed Rate 7.44%",
+  { link: 'https://www.mortgagenewsdaily.com/markets/mortgage-rates-12172026',
+    published_at: window.upper - 30 * 60_000, rate_benchmark: true, source_family: 'mortgage-news-daily' });
+
+test('dated MND abbreviated headline requires report-day quote and observed lead, while unmarked historical cards retain their old identity', () => {
+  assert.equal(isBenchmarkRateStory(abbreviatedRate), false);
+  const bound = bindAbbreviatedMndEvidence(abbreviatedRate);
+  assert.deepEqual(bound.mnd_daily_rate_evidence, { date: '2026-12-17', rate: '7.44', observation_id: 'body-1' });
+  assert.equal(isBenchmarkRateStory(bound), true);
+  assert.equal(isQualifiedLeadRateStory(bound, { upper: window.upper }), true);
+  for (const changed of [
+    { link: 'https://example.test/markets/mortgage-rates-12172026' },
+    { link: 'https://www.mortgagenewsdaily.com/markets/mortgage-rates-12162026' },
+    { description: abbreviatedRate.description.replace('12/17/2026', '12/18/2026') },
+    { description: abbreviatedRate.description.replace('was perfectly unchanged', 'might fall next year') },
+    { title: 'Rates Could Fall Next Year' },
+    { title: 'Treasury Yields Hold Flat', description: abbreviatedRate.description }
+  ]) {
+    const item = { ...bound, ...changed };
+    assert.equal(isBenchmarkRateStory(item), false);
+    assert.equal(bindAbbreviatedMndEvidence(item).mnd_daily_rate_evidence, undefined);
+  }
+  assert.equal(isBenchmarkRateStory({ ...bound, mnd_daily_rate_evidence: { ...bound.mnd_daily_rate_evidence, rate: '99.99' } }), false);
+  const continuation = bindAbbreviatedMndEvidence({ ...abbreviatedRate, title: 'Super Flat Rates',
+    description: "Mortgage rates were perfectly unchanged on Thursday and that should continue to be the case for the next 90 minutes. After that, the bond market is closing early for the holiday weekend. Today's Mortgage Rates | Mortgage Calculators 12/17/2026 30 Yr. Fixed Rate 7.42%" });
+  assert.equal(isQualifiedLeadRateStory(continuation, { upper: window.upper }), true);
+  assert.equal(continuation.mnd_daily_rate_evidence.rate, '7.42');
+
+});
+
+test('fresh MND abbreviated daily quote is the lead, Freddie weekly backup cannot become another news card', async t => {
+  const backup = article('backup-pmms-story', 'freddie-pmms', 'Mortgage Rates Hold Steady',
+    'Freddie Mac reported that U.S. 30-year fixed mortgage rates averaged 7.15% on Thursday. Its national survey captures lender quotes for conventional mortgage applications.',
+    { rate_benchmark: true });
+  const { run } = await setup(t, [abbreviatedRate, backup, ...independent], []);
+  const calls = [];
+  const base = modelFor((input, options) => {
+    assert.equal(input.items[0].title, abbreviatedRate.title);
+    assert.equal(input.items[0].rate_quote.rate, '7.44');
+    assert(!input.items.some(row => row.title === backup.title));
+    return options.validate({ status: 'pass' });
+  }, calls);
+  const client = { async call(system, user, options) {
+    if (options.label !== 'writer') return base.call(system, user, options);
+    const input = JSON.parse(user);
+    calls.push({label: options.label});
+    const answer = writeDraft(input);
+    answer.items.find(row => row.id === input.items.find(row => row.title === abbreviatedRate.title).id).summary_zh = '美国 30 年期固定房贷利率持平，报 7.44%。';
+    return options.validate(answer);
+  }};
+  const reviewed = await run('reviewer', { client });
+  await run('ready', { client: noModel, collector: noRecollect });
+  const ready = await readJson(path.join(reviewed.issue_dir, 'ready.json'));
+  assert.equal(ready.payload.items[0].id, abbreviatedRate.id);
+  assert.equal(ready.payload.items[0].rate_quote.rate, '7.44');
+  assert(!ready.payload.items.some(item => item.id === backup.id));
+  assert.deepEqual(calls.map(call=>call.label), ['editor','writer','reviewer']);
+  assert.doesNotThrow(()=>validateIssue(ready.payload,{frozenMarket:ready.snapshot.market,frozenDailyFacts:ready.snapshot}));
+});
+
+test('live pipeline combines monthly PCE news and calendar rows while retaining distinct quarterly release', async t => {
+  const {run}=await setup(t,[rate,pceNews,...independent],[...pceRows,quarterlyPce]);
+  const client=modelFor((input,options)=>{
+    assert.equal(input.items.filter(row=>row.title===pceNews.title).length,1);
+    assert.equal(input.items.filter(row=>row.kind==='hard_data').length,1);
+    assert(input.items.find(row=>row.kind==='hard_data').title.includes('2026-Q3'));
+    return options.validate({status:'pass'});
+  });
+  const reviewed=await run('reviewer',{client});
+  await run('ready',{collector:noRecollect,client:noModel});
+  const ready=await readJson(path.join(reviewed.issue_dir,'ready.json'));
+  const story=ready.payload.items.find(row=>row.id===pceNews.id);
+  assert.deepEqual(new Set(story.event_market_ids),new Set(pceRows.map(row=>row.id)));
+  assert.deepEqual(ready.payload.items.flatMap(row=>row.market_ids||[]),[quarterlyPce.id]);
+  assert.doesNotThrow(()=>validateIssue(ready.payload,{frozenMarket:ready.snapshot.market,frozenDailyFacts:ready.snapshot}));
 });

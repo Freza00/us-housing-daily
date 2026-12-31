@@ -4,7 +4,7 @@ import { assertDailyEvents, groupDailyEvents } from '../lib/daily-events.mjs';
 import { prepareWritingCard, prepareWritingMetadata } from '../lib/editorial.mjs';
 import { DAILY_EVENT_POLICY, makeDailyEventMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
 import { modelDecision } from './helpers.mjs';
-import { article, claims, completions, conflictingPending, constructionRows, financing, nahb, nahbOfficial, nahbRow, nar, narMedia, observation, pendingRows, permits, pmms, rate, sameTransaction, starts, window } from './daily-event-cases.mjs';
+import { article, claims, completions, conflictingPending, constructionRows, financing, fomcMinutesPress, fomcMinutesDocument, fomcMinutesRow, nahb, nahbOfficial, nahbRow, nar, narMedia, observation, pendingRows, permits, pmms, pceNews, pceRows, quarterlyPce, rate, sameTransaction, starts, window } from './daily-event-cases.mjs';
 
 const decision = (item, fields = {}) => modelDecision(item.id, { section: 'national', ...fields });
 const group = (items, decisions = items.map(item => decision(item))) => groupDailyEvents(items, decisions);
@@ -222,4 +222,68 @@ test('FHFA and Case-Shiller articles bind same-release calendar rows instead of 
   assert.deepEqual(plan.attached.get(cs.id)?.map(x=>x.id),[r2.id]);
   assert(plan.overflow.some(x=>x.id===r3.id));
   assert.deepEqual(plan.cards.flatMap(x=>x.market_ids),[next.id]);
+});
+
+test('official FOMC press notice and minutes document share the meeting identity, not the publication day', () => {
+  const inputs = [fomcMinutesPress, fomcMinutesDocument];
+  const result = groupDailyEvents(inputs, inputs.map(item => decision(item, {
+    section: 'cre', market_role: 'market_policy', tags: ['mixed-asset', 'national', 'macro', 'rates', 'regulator']
+  })));
+  assert.equal(result.events.length, 1);
+  const event = result.events[0];
+  assert.equal(event.release.series, 'fomc-minutes');
+  assert.equal(event.release.period, '2026-11-25');
+  assert.equal(event.release.released_on, '2026-12-17');
+  const primary = result.candidates.find(row => row.daily_event);
+  assert.equal(result.decisions.find(row => row.id === primary.id).section, 'national');
+  const plan = makeDailyEventMarketPlan([fomcMinutesRow], [primary]);
+  assert.equal(plan.cards.length, 0);
+  assert.deepEqual(plan.attached.get(primary.id), [fomcMinutesRow]);
+  const wrongLink = { ...fomcMinutesRow, source_url: 'https://www.federalreserve.gov/monetarypolicy/fomcminutes20261028.htm' };
+  const rejected = makeDailyEventMarketPlan([wrongLink], [primary]);
+  assert.equal(rejected.attached.size, 0);
+  assert.deepEqual(rejected.overflow, [wrongLink]);
+  assert.deepEqual(event.sources.map(source => source.link).sort(), inputs.map(item => item.link).sort());
+});
+
+test('different FOMC meeting, decision, unverified article and misleading release-date URL are not merged into minutes', () => {
+  const distinct = [
+    { ...fomcMinutesPress, id: 'mismatched-release-date', link: 'https://www.federalreserve.gov/newsevents/pressreleases/monetary20261216a.htm' },
+    { ...fomcMinutesPress, id: 'unverified-media', link: 'https://example.test/fed-minutes' },
+    { ...fomcMinutesPress, id: 'different-meeting', title: 'Minutes of the Federal Open Market Committee, November 18-19, 2026',
+      link: 'https://www.federalreserve.gov/monetarypolicy/fomcminutes20261119.htm' },
+    { ...fomcMinutesPress, id: 'policy-decision', title: 'Federal Reserve issues FOMC statement' }
+  ];
+  for (const item of distinct) {
+    const chosen = groupDailyEvents([item], [decision(item)]).candidates[0];
+    const plan = makeDailyEventMarketPlan([fomcMinutesRow], [chosen]);
+    assert.equal(plan.cards.length, 1, item.id);
+    assert.equal(plan.attached.size, 0, item.id);
+  }
+});
+
+test('abbreviated PCE inflation headline attaches the monthly BEA release but not the same-day quarterly PCE', () => {
+  const result = group([pceNews]);
+  const primary = result.candidates[0];
+  assert.equal(primary.daily_event.release.period, '2026-11');
+  assert.deepEqual(primary.daily_event.release.claims, [
+    { code: 'core-pce', measure: 'yoy', value: 3.4 },
+    { code: 'pce', measure: 'yoy', value: 3.8 }
+  ]);
+  const projection = makeDailyEventMarketPlan([...pceRows, quarterlyPce], [primary]);
+  assert.deepEqual(projection.attached.get(primary.id).map(row => row.id), pceRows.map(row=>row.id));
+  assert.deepEqual(projection.cards.flatMap(row=>row.market_ids), [quarterlyPce.id]);
+  const wrongCore = { ...pceRows[3], actual: '13.4' };
+  const conflict = makeDailyEventMarketPlan([...pceRows.slice(0,3), wrongCore], [primary]);
+  assert.deepEqual(conflict.overflow, [wrongCore]);
+  assert.equal(conflict.cards.length,0);
+});
+
+test('PCE claim extraction does not borrow the number from a different subject or metric', () => {
+  const article = { ...pceNews, description: 'The BEA reported the PCE price index was unchanged in November, but consumer spending increased 0.4% month over month.' };
+  const primary = group([article]).candidates[0];
+  assert.equal(primary.daily_event.release.period, '2026-11');
+  assert.deepEqual(primary.daily_event.release.claims, []);
+  const scoped = { ...article, description: 'The BEA reported the PCE price index was unchanged in November from the previous month, but consumer spending increased 0.4% month over month.' };
+  assert.deepEqual(group([scoped]).candidates[0].daily_event.release.claims, [{code:'pce', measure:'mom', value:0}]);
 });

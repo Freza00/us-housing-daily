@@ -10,7 +10,7 @@ import { DAILY_BACKLOG_MAX_AGE_MS, sourceLower, stageCapture, mergeCheckpoints, 
 import { createLlmClient, ISSUE_MODEL_BUDGET_MS, ISSUE_MODEL_REQUEST_LIMIT, LlmError, modelBudgetState, modelRequestTimeout } from './llm-client.mjs';
 import { DAILY_CARD_POLICY, DAILY_EVENT_POLICY, makeDailyEventMarketPlan, makeMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
 import { SECTIONS, dedupe, itemId } from './news-core.mjs';
-import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, RATE_LEAD_MAX_AGE_MS, isFreshLeadRate, isBenchmarkRateStory, isMortgageRateStory, isObservedUsRateSentence, isQualifiedLeadRateStory, compareLeadRates, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, isolateEditorialFailures, selectItems, writingSystem, dailyWritingSystem, dailyEventWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
+import { dailyPublicationEligibility, periodicPublicationEligibility, prepareCandidates, candidateSector, RATE_LEAD_MAX_AGE_MS, isFreshLeadRate, isBenchmarkRateStory, isMortgageRateStory, isObservedUsRateSentence, isQualifiedLeadRateStory, compareLeadRates, bindAbbreviatedMndEvidence, employmentReportKey, repeatedEmploymentReport, assertFreshDailyReports, editorInstructions, candidatePrompt, validateDecisions, prepareModelDecisions, createDecisionRepair, isolateEditorialFailures, selectItems, writingSystem, dailyWritingSystem, dailyEventWritingSystem, writingPrompt, createWritingRepair, validateWriting, prepareWriting, summaryCharacterCount, validateWritingCard, prepareWritingCard, validateWritingMetadata, prepareWritingMetadata, buildReviewDraft, reviewSystem, dailyReviewSystem, reviewPrompt, prepareReview, createReviewRepair, dryDecisions } from './editorial.mjs';
 import { assembleDailyEdition, isDailyUSStory, DAILY_WRITING_LIMIT, DAILY_WRITING_POLICY, LEGACY_DAILY_WRITING_POLICY, MANDATORY_LEAD_RATE_DATE } from './daily-edition.mjs';
 import { createModelBatch } from './model-references.mjs';
 import { EDITORIAL_PROTOCOL, freezeEditorEvidence, bindEditorialEvidence, editorEvidenceBody, editorEvidenceReferences, contradictsUsScope, FOREIGN_SCOPE_RE } from './editor-evidence.mjs';
@@ -18,7 +18,7 @@ import { editorialCoverage, coverageDates, requiredSourceProblem, sourceHealth, 
 import { validArchive, periodKey, validateIssue, assertExpectedIssue, assertDailyLeadRate, dailyEventCompositionDigest, validateIssueBundle } from './issue-contract.mjs';
 import { openIssueStore, ruleDigest, revisionSeed, readJson, readDerivedJson, writeJson, loadWindowSnapshots, loadRecentDailyCoverage } from './issue-store.mjs';
 import { DAILY_FACT_POLICY, applyDailyReportFacts, assertDailyFactPolicy, filterDailyReportCandidates } from './daily-report-facts.mjs';
-import { freezeMarket } from './market-snapshot.mjs';
+import { freezeMarket, previouslyCoveredLateMarketRows } from './market-snapshot.mjs';
 import { usHolidaysInWindow } from './release-calendar.mjs';
 import { assertDailyEventReleaseEvidence, assertDailyEvents, groupDailyEvents } from './daily-events.mjs';
 import { buildDailyEditionReview } from './edition-review.mjs';
@@ -28,7 +28,7 @@ const readCacheJson = (file, fallback) => readDerivedJson(file, fallback);
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const RATE_FALLBACK_MAX_AGE_MS = RATE_LEAD_MAX_AGE_MS;
 const SECTION_ORDER = new Map(SECTIONS.map((section, index) => [section.id, index]));
-const RAW_RATE_FIELDS = ['id', 'source_id', 'source_name', 'source_tier', 'source_weight', 'source_tags', 'region', 'rate_benchmark', 'title', 'link', 'canonical', 'final_url', 'description', 'published_at', 'date_precision', 'published_date', 'modified_at', 'extraction', 'content_hash', 'access', 'evidence_status', 'source_family', 'is_research', 'required_source', 'mutable', 'first_seen_at'];
+const RAW_RATE_FIELDS = ['id', 'source_id', 'source_name', 'source_tier', 'source_weight', 'source_tags', 'region', 'rate_benchmark', 'title', 'link', 'canonical', 'final_url', 'description', 'published_at', 'date_precision', 'published_date', 'modified_at', 'extraction', 'content_hash', 'access', 'evidence_status', 'source_family', 'is_research', 'required_source', 'mutable', 'first_seen_at', 'mnd_daily_rate_evidence'];
 
 function evidenceRank(item) {
   if (!item) return -1;
@@ -73,7 +73,8 @@ async function loadRecentBenchmarkRates(dataDir, label, cutoffUpper, sources = [
       skipped_archives.push({ file: name, reason: 'invalid_items' });
       continue;
     }
-    for (const item of issue.items) {
+    for (const original of issue.items) {
+      const item = original && typeof original === 'object' && !Array.isArray(original) ? bindAbbreviatedMndEvidence(original) : original;
       if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.id !== 'string' || !item.id.trim()) continue;
       if (typeof item.title !== 'string' || typeof item.link !== 'string' || typeof item.description !== 'string' || typeof item.source_id !== 'string') {
         if (item.rate_benchmark === true || item.source_id === 'mnd-rates' || item.source_id === 'freddie-pmms') {
@@ -305,6 +306,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
   }
   const qualify = (items, deferEvidence = false) => {
     if (kind !== 'daily') return periodicPublicationEligibility(items, window, { deferEvidence });
+    items = items.map(bindAbbreviatedMndEvidence);
     const result = dailyPublicationEligibility(items, window, deferEvidence ? legacySnapshots : [], { deferEvidence });
     if (replay && result.excluded.length) {
       const fallback = items.filter(item => (item.rate_fallback_origin === 'normalized' || item.rate_fallback_origin === 'archive' && isBenchmarkRateStory(item))
@@ -893,18 +895,24 @@ export async function runPipeline(kind = 'daily', options = {}) {
     return event;
   });
   const hardData = snapshot.market?.hard_data;
+  const priorMarketCoverage = dailyEventPolicy ? previouslyCoveredLateMarketRows(hardData, snapshot.recent_coverage) : [];
+  const coveredMarketIds = new Set(priorMarketCoverage.map(row=>row.row_id));
+  // Keep the confirmed release in the frozen market snapshot and final overflow
+  // ledger, but do not reserve a standalone news slot for a previously published
+  // exact observation. The final projection reintroduces all hard data.
+  const standaloneHardData = hardData?.filter(row=>!coveredMarketIds.has(row.id));
   const select = marketCount => selectItems(eventGrouping?.candidates || candidates, decisions, dailyPool ? {
     limit: DAILY_WRITING_LIMIT - marketCount, spareSourceCap: 5, spareTarget: 20 - marketCount, singleRate: !!cardPolicy, reservedNational: marketCount,
     liveWindowFamilies: snapshot.live_window_families ?? null, windowLower: window.lower, windowUpper: window.upper, pinMortgageRate: true, dailyEventPolicy
   } : {});
-  let marketPlan = cardPolicy ? (dailyEventPolicy ? makeDailyEventMarketPlan(hardData) : makeMarketPlan(hardData)) : null;
+  let marketPlan = cardPolicy ? (dailyEventPolicy ? makeDailyEventMarketPlan(standaloneHardData) : makeMarketPlan(hardData)) : null;
   let selection = select(marketPlan?.cards.length || 0);
   const primaryItems = result => dailyPool ? result.items.slice(0, result.primary_count) : result.items;
   if (dailyEventPolicy) {
     // Reassign unused release slots to news if the selected stories already carry those releases.
     // Each pass reduces the slot ceiling, so a changed story ordering cannot expand the plan again.
     for (let slots = marketPlan.cards.length; ; slots = marketPlan.cards.length) {
-      marketPlan = makeDailyEventMarketPlan(hardData, primaryItems(selection), { maxCards: slots });
+      marketPlan = makeDailyEventMarketPlan(standaloneHardData, primaryItems(selection), { maxCards: slots });
       if (marketPlan.cards.length === slots) break;
       selection = select(marketPlan.cards.length);
     }
@@ -1373,7 +1381,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
       market_outlook: snapshot.market.fixedOutlook } : {}),
     sections: SECTIONS, ...publicWritten, sources_attempted: health.filter(h => h.status !== 'disabled').length, sources_ok: health.filter(h => h.status === 'ok').length,
     errors: health.filter(h => h.status !== 'ok' && h.status !== 'disabled').map(h => ({ source: h.name, error: h.error || h.status })),
-    _diagnostics: { timings: { cutoff: window.upper, job_started_at: runStartedAt, editor_started_at: store?.manifest.attempts.editor?.[0]?.started_at ? Date.parse(store.manifest.attempts.editor[0].started_at) : undefined, editor_finished_at: store?.manifest.phases.editor?.saved_at, writer_started_at: store?.manifest.attempts.writer?.[0]?.started_at ? Date.parse(store.manifest.attempts.writer[0].started_at) : undefined, reviewer_started_at: store?.manifest.attempts.reviewer?.[0]?.started_at ? Date.parse(store.manifest.attempts.reviewer[0].started_at) : undefined, reviewer_finished_at: store?.manifest.phases.reviewer?.saved_at, collection_finished_at: collectionFinishedAt, generation_finished_at: Date.now() }, collection_watermarks: kind === 'daily' ? checkpoint.source_upper || {} : undefined, writer_validation: validationNotes || null, ...(reviewNotes ? { review: reviewNotes } : {}), ...(dailyEventPolicy ? { daily_event_market_cards: marketCardIds } : {}), pipeline_version: '3.0', provenance: inputProvenance, window_hours: window.hours, ...(usHoliday ? { us_holiday: usHoliday } : {}), candidate_pool_size: candidates.length, eligible_count: prepared.eligible_count, backlog_before_window: candidates.filter(it=>it.published_at<window.lower).map(it=>it.id),
+    _diagnostics: { timings: { cutoff: window.upper, job_started_at: runStartedAt, editor_started_at: store?.manifest.attempts.editor?.[0]?.started_at ? Date.parse(store.manifest.attempts.editor[0].started_at) : undefined, editor_finished_at: store?.manifest.phases.editor?.saved_at, writer_started_at: store?.manifest.attempts.writer?.[0]?.started_at ? Date.parse(store.manifest.attempts.writer[0].started_at) : undefined, reviewer_started_at: store?.manifest.attempts.reviewer?.[0]?.started_at ? Date.parse(store.manifest.attempts.reviewer[0].started_at) : undefined, reviewer_finished_at: store?.manifest.phases.reviewer?.saved_at, collection_finished_at: collectionFinishedAt, generation_finished_at: Date.now() }, collection_watermarks: kind === 'daily' ? checkpoint.source_upper || {} : undefined, writer_validation: validationNotes || null, ...(reviewNotes ? { review: reviewNotes } : {}), ...(dailyEventPolicy ? { daily_event_market_cards: marketCardIds, ...(priorMarketCoverage.length ? { market_prior_coverage: priorMarketCoverage } : {}) } : {}), pipeline_version: '3.0', provenance: inputProvenance, window_hours: window.hours, ...(usHoliday ? { us_holiday: usHoliday } : {}), candidate_pool_size: candidates.length, eligible_count: prepared.eligible_count, backlog_before_window: candidates.filter(it=>it.published_at<window.lower).map(it=>it.id),
       publication_exclusions: eligibility.excluded, source_health: health, ...healthDiagnostics, research_audit: normalized.filter(x => x.is_research && x.published_at >= window.lower && x.published_at < window.upper).map(x => ({ id: x.id, source: x.source_name, title: x.title, link: x.link,
         disposition: publishedIds.has(x.id) ? 'selected' : supportingIds.has(x.id) ? 'merged' : deferredIds.has(x.id) ? 'writing_unvalidated' : marketExclusions.has(x.id) ? 'not_verified_us' : eligibility.excluded.find(it => it.id === x.id)?.reason || (decisions.find(d => d.id === x.id)?.duplicate_of ? 'merged' : candidates.some(it => it.id === x.id) ? 'editorial_not_selected' : 'candidate_budget') })),
       ...(dailyPool ? { writing_plan: writingPlan, rate_pin: ratePin, ...(snapshot.rate_fallback_audit ? { rate_fallback_audit: snapshot.rate_fallback_audit } : {}), market_exclusions: [...marketExclusions], report_exclusions: reportExclusions, selection_exclusions: selection.exclusions, editorial_dispositions: candidates.map(item => {

@@ -159,16 +159,16 @@ export function makeMarketPlan(rows = []) {
   return { cards, pmms };
 }
 
-const newFamily = code => ({ nahb: 'hmi', 'nahb-hmi': 'hmi', 'builder-confidence': 'hmi' })[code] || family(code);
+export const dailyEventReleaseFamily = code => ({ nahb: 'hmi', 'nahb-hmi': 'hmi', 'builder-confidence': 'hmi' })[code] || family(code);
 const agencyDomains = {
   census: 'census.gov', nar: 'nar.realtor', nahb: 'nahb.org', bls: 'bls.gov', bea: 'bea.gov',
   fed: 'federalreserve.gov', labor: 'dol.gov', freddie: 'freddiemac.com', fhfa: 'fhfa.gov', spglobal: 'spglobal.com'
 };
-const reportAgency = {
+export const dailyEventReleaseAgencies = Object.freeze({
   starts: 'census', 'new-sales': 'census', 'existing-sales': 'nar', 'pending-sales': 'nar', hmi: 'nahb',
   cpi: 'bls', ppi: 'bls', payrolls: 'bls', pce: 'bea', gdp: 'bea', fed: 'fed', 'fomc-minutes': 'fed',
   claims: 'labor', pmms: 'freddie', fhfa: 'fhfa', 'case-shiller': 'spglobal'
-};
+});
 function fromAgency(url, agency) {
   const hostname = new URL(url).hostname.toLowerCase(), domain = agencyDomains[agency];
   return Boolean(domain && (hostname === domain || hostname.endsWith('.' + domain)
@@ -176,7 +176,7 @@ function fromAgency(url, agency) {
 }
 
 function releaseGroup(row) {
-  const series = newFamily(row.code), agency = reportAgency[series];
+  const series = dailyEventReleaseFamily(row.code), agency = dailyEventReleaseAgencies[series];
   const officialSchedule = agency && (fromAgency(row.source_url, agency)
     || (row.schedule_source_url && fromAgency(row.schedule_source_url, agency)));
   const publisher = officialSchedule || series === 'claims' && row.source === 'FRED'
@@ -190,17 +190,33 @@ function releaseGroup(row) {
   return [publisher, series, period || row.id, row.stage || '', Math.floor(row.scheduled_at / 60000)].join('|');
 }
 
+// Identity of a report family/revision, independent of its URLs and source bag.
+// Publication day, observed values, geography and adjustment still need proof;
+// a matching key is necessary, not sufficient, to merge an observation.
+export function releaseIdentity(release) {
+  const fields = [release?.issuer, release?.series, release?.period, release?.version];
+  return fields.every(value => typeof value === 'string' && value.length > 0) ? JSON.stringify(fields) : null;
+}
+
 function rowMatchesRelease(row, release) {
-  return release && reportAgency[newFamily(row.code)] === release.issuer && newFamily(row.code) === release.series
-    && row.period === release.period && (row.release_day || time.format(row.scheduled_at)) === release.released_on
-    && (row.stage === 'revised' ? release.version === 'revised' : release.version === 'current')
+  const series = dailyEventReleaseFamily(row.code);
+  const rowIdentity = releaseIdentity({issuer:dailyEventReleaseAgencies[series], series, period:row.period,
+    version:row.stage === 'revised' ? 'revised' : 'current'});
+  return rowIdentity !== null && rowIdentity === releaseIdentity(release)
+    && (row.release_day || time.format(row.scheduled_at)) === release.released_on
     && (!row.schedule_source_url || fromAgency(row.schedule_source_url, release.issuer)
       || fromAgency(row.source_url, release.issuer) || row.schedule_source === 'FRED');
 }
 
 function actualMatchesRelease(row, releases) {
   const [release] = releases;
-  const measure = row.series, code = newFamily(row.code) === 'hmi' ? 'hmi' : row.code;
+  // Minutes have no numeric observation. Require the authoritative document
+  // named for this meeting before attaching it to the dated press notice.
+  if (release.series === 'fomc-minutes') {
+    return row.series === 'release' && row.actual == null && fromAgency(row.source_url, release.issuer)
+      && new URL(row.source_url).pathname.toLowerCase() === '/monetarypolicy/fomcminutes' + release.period.replaceAll('-', '') + '.htm';
+  }
+  const measure = row.series, code = dailyEventReleaseFamily(row.code) === 'hmi' ? 'hmi' : row.code;
   const claims = releases.flatMap(entry => (entry.claims || []).filter(claim => claim.code === code && claim.measure === measure));
   const actual = number(row.actual) * (row.unit === '千户' && measure === 'annualized-level' ? 1000 : 1);
   if (claims.length && !claims.some(claim => claim.value === actual)) return false;
@@ -210,7 +226,7 @@ function actualMatchesRelease(row, releases) {
 }
 
 function observationPriority(row) {
-  if (fromAgency(row.source_url, reportAgency[newFamily(row.code)])) return 2;
+  if (fromAgency(row.source_url, dailyEventReleaseAgencies[dailyEventReleaseFamily(row.code)])) return 2;
   if (row.source === 'FRED') return 1;
   return 0;
 }
@@ -268,11 +284,11 @@ export function makeDailyEventMarketPlan(rows = [], stories = [], { cardIds, max
   }
   for (const [id, storyRows] of attached) attached.set(id, distinctObservations(storyRows, overflow));
   const groups = [...releases.values()].map(group => distinctObservations(group, overflow));
-  for (const group of groups) group.sort((a, b) => Number(a.code !== newFamily(a.code)) - Number(b.code !== newFamily(b.code))
+  for (const group of groups) group.sort((a, b) => Number(a.code !== dailyEventReleaseFamily(a.code)) - Number(b.code !== dailyEventReleaseFamily(b.code))
     || rank(['mom', 'yoy', 'core-mom', 'core-yoy', 'annualized-level', 'initial', 'continuing', 'four-week-average'], a.series)
       - rank(['mom', 'yoy', 'core-mom', 'core-yoy', 'annualized-level', 'initial', 'continuing', 'four-week-average'], b.series)
     || a.id.localeCompare(b.id));
-  groups.sort(([a], [b]) => rank(order, newFamily(a.code)) - rank(order, newFamily(b.code))
+  groups.sort(([a], [b]) => rank(order, dailyEventReleaseFamily(a.code)) - rank(order, dailyEventReleaseFamily(b.code))
     || b.scheduled_at - a.scheduled_at || a.id.localeCompare(b.id));
   const limit = Math.max(0, Math.min(maxCards, pmms.length ? 2 : 3)), cards = [];
   for (const group of groups) {

@@ -6,6 +6,7 @@ import { digest } from './issue-contract.mjs';
 import { DAILY_BACKLOG_MAX_AGE_MS, mergeCheckpoints } from './collection-checkpoint.mjs';
 import { employmentReportKey } from './editorial.mjs';
 import { reportFacts } from './daily-report-facts.mjs';
+import { verifiedMbaApplicationCard } from './market-snapshot.mjs';
 import { beijingDateStr } from './dates.mjs';
 import { SUPPORTED_EDITORIAL_PROTOCOLS } from './editor-evidence.mjs';
 
@@ -80,7 +81,9 @@ export async function loadRecentDailyCoverage(dataDir, window, legacyReplayCover
       const cited = summariesById.get(item.id) || [];
       const facts = (titleZh || summaryZh || cited.length) && publishedAt !== undefined && supportedProtocol
         ? reportFacts({ ...item, description, title_zh: titleZh, summary_zh: summaryZh }, { sentences: cited }) : [];
+      const verifiedMarket = issue ? verifiedMbaApplicationCard(item) : item.verified_market_observation;
       rows.push({ date, id: item.id, title: item.title, published_at: publishedAt,
+        ...(verifiedMarket ? { verified_market_observation: verifiedMarket } : {}),
         summary_zh: summaryZh.slice(0, 160),
         ...(facts.length ? { report_facts: facts } : {}),
         ...(reportKey ? { report_key: reportKey, report_evidence: description.slice(0, 1800) } : {}) });

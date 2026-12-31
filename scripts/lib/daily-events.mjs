@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { hasPublicationEvidence } from './sources.mjs';
 import { policyEventKeys } from './event-groups.mjs';
-import { DAILY_EVENT_POLICY, eventSourceLink, makeDailyEventMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
+import { DAILY_EVENT_POLICY, eventSourceLink, makeDailyEventMarketPlan, releaseIdentity, withMarketCards } from '../../public/daily-cards.mjs';
 
 const dayFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' });
 const monthNames = 'January February March April May June July August September October November December'.split(' ');
@@ -24,9 +24,15 @@ const reportDefs = [
   ['bls', 'ppi', /\b(?:producer price index|PPI)\b/i, /bureau of labor statistics|\bBLS\b/i, /(^|\.)bls\.gov$/],
   ['bls', 'payrolls', /\b(?:employment situation|jobs report|nonfarm payrolls)\b/i,
     /bureau of labor statistics|\bBLS\b/i, /(^|\.)bls\.gov$/],
-  ['bea', 'pce', /\b(?:personal income and outlays|personal consumption expenditures|PCE price index)\b/i,
+  ['bea', 'pce', /\b(?:personal income and outlays|personal consumption expenditures|PCE (?:price index|inflation))\b/i,
     /bureau of economic analysis|\bBEA\b/i, /(^|\.)bea\.gov$/]
 ];
+
+// Used by the coverage contract; additions to the calendar require an explicit
+// story/market ownership decision, never speculative automatic merging.
+export const DAILY_EVENT_STORY_RELEASES = Object.freeze(Object.fromEntries([
+  ...reportDefs.map(([issuer, series]) => [series, issuer]), ['fomc-minutes', 'fed']
+]));
 
 const rateStory = item => item.rate_benchmark || item.rate_reserve_only || item.rate_fallback_origin
   || /^(?:u\.?s\.? )?(?:mortgage rates?|\d{2}-year (?:fixed|mortgage) rates?)\b/i.test(item.title);
@@ -86,6 +92,27 @@ function claimsForReport(series, text, period, published) {
       }
     }
   }
+  if (series === 'pce') {
+    // Headline and core PCE are different measures of one monthly BEA release.
+    // A previous-month comparison or a quarterly annualized rate is not the
+    // current monthly observation. Keep the numeric evidence bound to the index
+    // and explicit change basis, rather than any percentage near "PCE".
+    for (const sentence of bodySentences(normalized)) {
+      if (forward.test(sentence) || /\b(?:quarter(?:ly)?|annualized|annualised)\b/i.test(sentence)) continue;
+      // Do not span arbitrary text after the subject: a separate clause can
+      // describe spending, income or another metric rather than the index.
+      const match = /\b((?:["“]?core["”]?\s+)?(?:personal consumption expenditures\s*\(PCE\)|PCE)\s+price index)\b(?:\s*,\s*which excludes food and energy\s*,)?\s+(?:(rose|increased|advanced|fell|decreased|declined)\s+(\d+(?:\.\d+)?)\s*(?:%|percent\b)|(was|remained)\s+unchanged\b)/i.exec(sentence);
+      if (!match) continue;
+      const tail = sentence.slice(match.index + match[0].length).split(/[,;]/)[0];
+      const parts = periods(tail, published, series);
+      if (parts.length && parts[0] !== period) continue;
+      const annual = /\b(?:from a year ago|year.over.year|over the past (?:12|twelve) months|over the year|from the same month (?:last|a) year)\b/i.test(tail);
+      const monthly = /\b(?:month.over.month|from (?:the )?(?:prior|previous|preceding) month|over the month|from a month ago)\b/i.test(tail);
+      if (annual === monthly) continue;
+      add(/\bcore\b/i.test(match[1]) ? 'core-pce' : 'pce', annual ? 'yoy' : 'mom',
+        match[4] ? 0 : Number(match[3]) * (/fell|decreased|declined/i.test(match[2]) ? -1 : 1));
+    }
+  }
   for (const sentence of bodySentences(text)) {
     if (forward.test(sentence) && !observed.test(sentence)) continue;
     const [main] = sentence.split(/\b(?:compared (?:with|to)|from|versus|after)\b/i);
@@ -141,7 +168,32 @@ export function dailyEventSourceClaims(release, source) {
   return claimsForReport(release.series, source.title + '. ' + source.evidence, release.period, source.published_at);
 }
 
+// The Fed publishes one event through two different URLs: a dated newsroom
+// announcement and the minutes document named for the meeting's final day.
+// The calendar uses the final meeting day as period, not the publication day.
+function officialMinutesRelease(item) {
+  const url = new URL(item.link);
+  if (!/(^|\.)federalreserve\.gov$/.test(url.hostname)) return null;
+  const notice = /^\/newsevents\/pressreleases\/monetary(\d{4})(\d{2})(\d{2})[a-z]\.htm$/i.exec(url.pathname);
+  const document = /^\/monetarypolicy\/fomcminutes(\d{4})(\d{2})(\d{2})\.htm$/i.exec(url.pathname);
+  if (!notice && !document) return null;
+  const title = new RegExp('^Minutes of (?:the )?Federal Open Market Committee,?\\s+(' + monthPattern
+    + ')\\s+(?:\\d{1,2}\\s*[-–—]\\s*)?(\\d{1,2}),?\\s+(20\\d{2})\\s*$', 'i').exec(item.title);
+  if (!title) return null;
+  const month = String(monthNames.findIndex(name => name.toLowerCase().startsWith(title[1].toLowerCase())) + 1).padStart(2, '0');
+  const period = [title[3], month, title[2].padStart(2, '0')].join('-');
+  const stamp = Date.parse(period + 'T00:00:00Z');
+  const released_on = dayFormatter.format(item.published_at);
+  if (!Number.isFinite(stamp) || new Date(stamp).toISOString().slice(0, 10) !== period
+    || released_on <= period || (notice && notice.slice(1).join('-') !== released_on)
+    || (document && document.slice(1).join('-') !== period)) return null;
+  return { issuer: 'fed', series: 'fomc-minutes', period, version: 'current', released_on,
+    claims: [], official: true, attributed: true };
+}
+
 function releaseFor(item) {
+  const minutes = officialMinutesRelease(item);
+  if (minutes) return minutes;
   if (rateStory(item) || forward.test(item.title) || local.test(item.title)) return null;
   const body = item.description.slice(0, 4000), text = item.title + '\n' + body;
   const host = hostOf(item.link);
@@ -185,8 +237,8 @@ function conflicting(a, b) {
 }
 
 function sameRelease(a, b) {
-  if (!a || !b || a.issuer !== b.issuer || a.series !== b.series || a.period !== b.period || a.version !== b.version
-    || conflicting(a, b) || conflicting(b, a)) return false;
+  const identity = releaseIdentity(a);
+  if (identity === null || identity !== releaseIdentity(b) || conflicting(a, b) || conflicting(b, a)) return false;
   const shared = a.claims.some(x => b.claims.some(y => agrees(x, y)));
   if (a.released_on === b.released_on) return (a.attributed && b.attributed) || shared;
   return shared && !(a.official && b.official)
@@ -251,6 +303,8 @@ function sourceOf(entry, role) {
     link, title, published_at, evidence: evidenceFor(entry), role };
 }
 
+// Evidence-bundle integrity ID, intentionally distinct from releaseIdentity.
+// Preserve the old persisted ID so historical archives and frozen runs stay valid.
 export function dailyEventId(sources) {
   return digest([sources[0].id, ...sources.slice(1).map(source => source.id).sort()]);
 }
@@ -378,7 +432,14 @@ export function groupDailyEvents(candidates, decisions, { excludedIds = [] } = {
       ...(release && { release }), sources };
     events.push(daily_event);
     const importance = Math.max(...eligible.map(member => member.decision.importance));
-    changed.set(primary.item.id, { item: { ...primary.item, daily_event }, decision: { ...primary.decision, importance } });
+    // An exact official national policy release is not a commercial-property
+    // story simply because the model chose the mixed-asset fallback.
+    const nationalMinutes = release?.series === 'fomc-minutes' && release.official_link
+      && primary.decision.market_role === 'market_policy' && primary.decision.tags?.includes('national')
+      && primary.decision.tags.includes('mixed-asset');
+    const routing = nationalMinutes ? { section: 'national',
+      tags: primary.decision.tags.map(tag => tag === 'mixed-asset' ? 'housing' : tag) } : {};
+    changed.set(primary.item.id, { item: { ...primary.item, daily_event }, decision: { ...primary.decision, importance, ...routing } });
     for (const member of others) {
       changed.set(member.item.id, { item: member.item,
         decision: { ...member.decision, keep: false, duplicate_of: primary.item.id } });

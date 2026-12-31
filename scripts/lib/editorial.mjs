@@ -5,7 +5,7 @@ import { canMergeDailyEventItems } from './daily-events.mjs';
 import { EDITORIAL_PROTOCOL, FOREIGN_SCOPE_RE, PRIMARY_EVENTS, MARKET_ROLES, geographyEvidenceMatches, editorEvidenceBody, editorEvidenceReferences, editorialEvidenceProblems, bindEditorialEvidence, assertEditorialEvidence, stripComparativeClauses, contradictsUsScope, hasPositiveUsRateSubject } from './editor-evidence.mjs';
 import { buildDefaultOutlook, releaseCalendarPrompt, releaseCalendarEvidence, referenceDateForItems, outlookAllowedDates, outlookDateMentions } from './release-calendar.mjs';
 import { hasPublicationEvidence } from './sources.mjs';
-import { DAILY_EVENT_POLICY } from '../../public/daily-cards.mjs';
+import { DAILY_EVENT_POLICY, mndQuote } from '../../public/daily-cards.mjs';
 import { DAILY_BACKLOG_MAX_AGE_MS } from './collection-checkpoint.mjs';
 import { DAILY_FACT_POLICY, DAILY_NEW_FACT_FIELDS, dailyReportCandidatePrompt, dailyReportDecisionProblems, assertRenderedDailyFact, assertFreshSummaryLead } from './daily-report-facts.mjs';
 
@@ -49,7 +49,7 @@ const COMPLETED_LENDER_RATE_CHANGE_RE = new RegExp(
 );
 
 const OBSERVED_BENCHMARK_RATE_CHANGE_RE = new RegExp(
-  String.raw`\b${RATE_NP_SRC}${RATE_MOD_SRC}\s+(?:is|are|was|were)\s+(?:(?:up|down)\s+\d+(?:\.\d+)?\s*(?:%|percent\b|(?:percentage|basis)\s+points?\b|bps\b)(?!\s+of\b)|effectively\s+unchanged\b)`,
+  String.raw`\b${RATE_NP_SRC}${RATE_MOD_SRC}\s+(?:is|are|was|were)\s+(?:(?:up|down)\s+\d+(?:\.\d+)?\s*(?:%|percent\b|(?:percentage|basis)\s+points?\b|bps\b)(?!\s+of\b)|(?:effectively|perfectly)\s+unchanged\b)`,
   'i'
 );
 
@@ -79,7 +79,13 @@ export function isObservedRateSentence(sentence) {
 }
 
 export function isObservedUsRateSentence(sentence, { benchmark = false, protocol = EDITORIAL_PROTOCOL } = {}) {
-  const subject = stripComparativeClauses(sentence).trim();
+  // A completed benchmark observation may be followed by a prediction of
+  // continued unchanged rates. Inspect only the observed part; never use the
+  // prediction itself as rate evidence.
+  const rawSubject = stripComparativeClauses(sentence).trim();
+  const subject = benchmark && protocol === EDITORIAL_PROTOCOL
+    ? rawSubject.replace(/\s+and that (?:should|will) continue to be the case\b[^.!?]*[.!?]?$/i, '')
+    : rawSubject;
   if (!subject || SPECULATIVE_SENTENCE_RE.test(subject)) return false;
   const clauses = observedRateClauses(subject, benchmark && protocol === EDITORIAL_PROTOCOL);
   if (!clauses.length) return false;
@@ -100,10 +106,45 @@ function isSpeculativeRateHeadline(item) {
   return false;
 }
 
+// The MND publisher sometimes abbreviates "mortgage rates" to "rates" in
+// a dated market-rate report. Require the exact publisher route, a report-day
+// quote in its existing table format and an observed rate sentence in the lead.
+// Materialize this evidence only for newly prepared daily editions; old archives
+// retain their original benchmark interpretation.
+function abbreviatedMndEvidence(item) {
+  if (!item || item.source_id !== 'mnd-rates' || !Number.isFinite(item.published_at)
+    || RATE_TOPIC_HEADLINE.test(item.title) || !/\brates?\b/i.test(item.title)
+    || isSpeculativeRateHeadline(item) || !hasPublicationEvidence(item)) return null;
+  let url;
+  try { url = new URL(item.link); } catch { return null; }
+  if (!/(^|\.)mortgagenewsdaily\.com$/.test(url.hostname)) return null;
+  const pathDate = /^\/markets\/mortgage-rates-(\d{2})(\d{2})(\d{4})\/?$/i.exec(url.pathname);
+  if (!pathDate) return null;
+  const quote = mndQuote(item, item.published_at + 1);
+  if (!quote || quote.date !== [pathDate[3], pathDate[1], pathDate[2]].join('-')) return null;
+  const refs = editorEvidenceReferences(item, EDITORIAL_PROTOCOL);
+  const observation = refs.slice(1, 5).find(row => isObservedUsRateSentence(row.text, { benchmark: true, protocol: EDITORIAL_PROTOCOL }));
+  return observation ? { date: quote.date, rate: quote.rate, observation_id: observation.id } : null;
+}
+
+export function bindAbbreviatedMndEvidence(item) {
+  const { mnd_daily_rate_evidence: unused, ...raw } = item;
+  const evidence = abbreviatedMndEvidence(raw);
+  return evidence ? { ...raw, mnd_daily_rate_evidence: evidence } : raw;
+}
+
+function hasAbbreviatedMndEvidence(item) {
+  const supplied = item.mnd_daily_rate_evidence;
+  if (!supplied) return false;
+  const evidence = abbreviatedMndEvidence(item);
+  return Boolean(evidence && supplied.date === evidence.date && supplied.rate === evidence.rate
+    && supplied.observation_id === evidence.observation_id);
+}
+
 export function isBenchmarkRateStory(item) {
   if (!item || !(item.rate_benchmark === true || item.source_id === 'mnd-rates' || item.source_id === 'freddie-pmms')) return false;
   const title = String(item.title || '');
-  if (!RATE_TOPIC_HEADLINE.test(title)) return false;
+  if (!RATE_TOPIC_HEADLINE.test(title) && !hasAbbreviatedMndEvidence(item)) return false;
   return !isSpeculativeRateHeadline(item);
 }
 

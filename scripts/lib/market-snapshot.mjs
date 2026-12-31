@@ -15,6 +15,52 @@ const sameConfirmedSeries = (a,b) => sameMeasure(a,b)
   && (a.stage ?? null) === (b.stage ?? null) && samePeriod(a,b);
 const unavailable = { text: '重要数据发布日程暂未核实。', text_en: 'The upcoming release schedule could not be verified.' };
 
+const releaseDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' });
+const monthNames = 'January February March April May June July August September October November December'.split(' ');
+const monthWord = monthNames.map(month => month.length > 3 ? month.slice(0,3) + '(?:' + month.slice(3) + ')?' : month).join('|');
+
+// A late official confirmation can add precision without constituting new news.
+// Only recognize an exact weekly MBA observation if the source excerpt AND the
+// published Chinese card both contain the same period, signed value and SA basis.
+// This is intentionally limited to the observed recurring Market Composite case.
+export function verifiedMbaApplicationCard(item) {
+  if (!item || !Number.isFinite(item.published_at) || !/\b(?:mortgage|loan) applications?\b/i.test(item.title || '')) return null;
+  const source = String(item.description || '').slice(0, 1800);
+  const pattern = new RegExp('\\b(?:for the )?week ending (' + monthWord + ')\\.?\\s+(\\d{1,2})(?:,?\\s+(20\\d{2}))?,?\\s+the Mortgage Bankers Association[’\']s Market Composite Index(?:\\s*[—–-]\\s*a measure of total mortgage loan application volume\\s*[—–-]|\\s*\\(a measure of total mortgage loan application volume\\))?\\s*(decreased|increased|fell|rose)\\s+(\\d+(?:\\.\\d+)?)\\s*(?:%|percent\\b)\\s+on a seasonally adjusted basis from one week earlier\\b','i');
+  const match = pattern.exec(source);
+  if (!match) return null;
+  const published = releaseDay.format(item.published_at), month = monthNames.findIndex(name=>name.toLowerCase().startsWith(match[1].toLowerCase()))+1;
+  const day = Number(match[2]);
+  let year = Number(match[3] || published.slice(0,4));
+  const iso = y => [y,String(month).padStart(2,'0'),String(day).padStart(2,'0')].join('-');
+  if (!match[3] && iso(year)>published) year--;
+  const period = iso(year), parsed = Date.parse(period);
+  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0,10)!==period || period>=published) return null;
+  const value = Number(match[5]) * (/decreased|fell/i.test(match[4]) ? -1:1);
+  const rendered = (String(item.title_zh||'')+' '+String(item.summary_zh||'')).replace(/\s+/g,'');
+  const zh = new RegExp('(?:截至)?'+month+'月'+day+'日当周[，,]?(?:美国)?(?:按揭|房贷|抵押贷款)申请(?:总量|总数|量)经季调(?:较前周|环比)(下降|减少|下跌|降|上涨|增加|上升|涨)(\\d+(?:\\.\\d+)?)%');
+  const chinese = zh.exec(rendered);
+  if (!chinese || Number(chinese[2]) * (/下降|减少|下跌|降/.test(chinese[1])?-1:1)!==value) return null;
+  return { code:'mba', series:'applications-wow', period, adjustment:'sa', unit:'%', actual:value, release_day:published };
+}
+
+export function previouslyCoveredLateMarketRows(rows = [], recent = []) {
+  const covered = [];
+  for (const row of rows) {
+    if (row?.code!=='mba' || row.series!=='applications-wow' || row.adjustment!=='sa'
+        || row.stage!=null || row.unit!=='%' || row.late_confirmation!==true || row.source!=='MBA' || !confirmed(row)) continue;
+    let url;
+    try { url = new URL(row.source_url); } catch { continue; }
+    const date = /^\/news-and-research\/newsroom\/news\/(\d{4})\/(\d{2})\/(\d{2})\/mortgage-applications-[^/]+\/?$/i.exec(url.pathname);
+    if (!/(^|\.)mba\.org$/.test(url.hostname) || !date || date.slice(1).join('-')!==row.release_day) continue;
+    const prior=recent.find(item=>item.verified_market_observation &&
+      ['code','series','period','adjustment','unit','release_day'].every(key=>item.verified_market_observation[key]===row[key])
+      && item.verified_market_observation.actual===Number(row.actual));
+    if (prior) covered.push({ row_id:row.id, prior_date:prior.date, prior_item_id:prior.id });
+  }
+  return covered;
+}
+
 function validSameCutoff(previous, upper) {
   if (previous?.kind !== 'daily' || previous.window?.upper !== upper
       || (previous.edition?.cutoff_upper ?? upper) !== upper || !previous.data_quality) return null;

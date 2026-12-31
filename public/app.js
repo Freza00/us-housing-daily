@@ -1,10 +1,10 @@
-import { dailyView, eventSourceLink, makeDailyEventMarketPlan } from './daily-cards.mjs?v=2026-12-30-hpi-dedupe';
+import { dailyView, eventSourceLink, makeDailyEventMarketPlan } from './daily-cards.mjs?v=6e020f81eeb88d0e';
 // 数据：/data/latest.json + /data/YYYY-MM-DD.json + /data/dates.json (静态 JSON, GitHub Actions cron 生成)
 
 const $ = (id) => document.getElementById(id);
 const newsList = $('newsList');
 // Decoration loads independently of edition rendering.
-import('./starfield.mjs?v=2026-12-23-loop').then(({ attachStarfield }) => {
+import('./starfield.mjs?v=a58142f25a8f9274').then(({ attachStarfield }) => {
   attachStarfield(document.querySelector('.header-stars'), newsList);
 }).catch(() => {});
 const filterbar = $('filterbar');

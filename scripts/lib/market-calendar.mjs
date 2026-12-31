@@ -34,6 +34,7 @@ const DEFAULTS = {
   zillow: ['Zillow 住房价值指数', 'Zillow Home Value Index', 'home-value-level', '美元'],
   apartmentlist: ['Apartment List 租金指数', 'Apartment List Rent Index', 'mom', '%']
 };
+export const MARKET_CALENDAR_CODES = Object.freeze(Object.keys(DEFAULTS));
 const HOUSING_COUNTS = new Set(['starts', 'permits', 'completions', 'new-sales', 'existing-sales']);
 const PERIOD = /^(?:\d{4}-(?:0[1-9]|1[0-2])|\d{4}-Q[1-4])$/;
 const SERIES_LABELS = {

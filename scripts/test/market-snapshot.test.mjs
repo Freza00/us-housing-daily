@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { marketOutlook } from '../lib/market-calendar.mjs';
-import { assertMarketSnapshot, freezeMarket } from '../lib/market-snapshot.mjs';
+import { assertMarketSnapshot, freezeMarket, previouslyCoveredLateMarketRows, verifiedMbaApplicationCard } from '../lib/market-snapshot.mjs';
 import { runPipeline } from '../lib/pipeline.mjs';
 import { validateIssue } from '../lib/issue-contract.mjs';
 import { fakeClient, sample, sandbox } from './helpers.mjs';
@@ -219,4 +219,50 @@ test('daily pipeline freezes the calendar once and publishes all values independ
   assert.deepEqual(retryInputs.market.hard_data,payload.hard_data);
   assert.deepEqual(retryInputs.market.release_schedule,payload.release_schedule);
   assert.equal(retryInputs.market.data_quality.status,'partial');
+});
+
+test('late MBA confirmation is only already covered when published card and source agree on exact week, total, direction and SA basis',()=>{
+  const item={id:'previous-story',title:'Mortgage Applications Drop for Fourth Straight Week',published_at:Date.parse('2026-12-23T18:00:00Z'),
+    description:"For the week ending Dec. 18, the Mortgage Bankers Association's Market Composite Index —a measure of total mortgage loan application volume—decreased 6% on a seasonally adjusted basis from one week earlier.",
+    summary_zh:'美国抵押贷款银行家协会数据显示，截至 12 月 18 日当周，按揭申请总量经季调较前周降 6%；平均合同利率下降。'};
+  const differentMetric = { ...item, description: "For the week ending Dec. 18, the Mortgage Bankers Association's Market Composite Index was unchanged, but the Purchase Index decreased 6% on a seasonally adjusted basis from one week earlier." };
+  assert.equal(verifiedMbaApplicationCard(differentMetric), null);
+  const fact=verifiedMbaApplicationCard(item);
+  assert.deepEqual(fact,{code:'mba',series:'applications-wow',period:'2026-12-18',adjustment:'sa',unit:'%',actual:-6,release_day:'2026-12-23'});
+  const row={...event('mba-weekly',Date.parse('2026-12-23T04:00:00Z')),...fact,actual:'-6.0',source:'MBA',
+    source_url:'https://www.mba.org/news-and-research/newsroom/news/2026/12/23/mortgage-applications-decrease-in-latest-mba-weekly-survey',late_confirmation:true};
+  const recent=[{id:item.id,date:'2026-12-24',verified_market_observation:fact}];
+  assert.deepEqual(previouslyCoveredLateMarketRows([row],recent),[{row_id:row.id,prior_date:'2026-12-24',prior_item_id:item.id}]);
+  for(const change of [{period:'2026-12-11'},{actual:'-6.1'},{actual:'6'},{adjustment:'nsa'},{late_confirmation:false},{series:'purchase-wow'},{release_day:'2026-12-22'},{source_url:'https://example.test/fake'}]){
+    assert.deepEqual(previouslyCoveredLateMarketRows([{...row,...change}],recent),[]);
+  }
+  for(const change of [{summary_zh:item.summary_zh.replace('12 月 18 日','12 月 11 日')},{summary_zh:item.summary_zh.replace('降 6%','降 6.1%')},{summary_zh:item.summary_zh.replace('经季调','')},{description:item.description.replace('on a seasonally adjusted basis','on an unadjusted basis')}])assert.equal(verifiedMbaApplicationCard({...item,...change}),null);
+});
+
+test('pipeline records recovered MBA hard data in overflow instead of repeating the exact prior published weekly observation', async t=>{
+  const root=await sandbox(t);
+  const currentUpper=Date.parse('2026-12-25T05:00:00+08:00'),currentWindow={lower:currentUpper-day,upper:currentUpper};
+  const priorStory={id:'previous-mba-story',title:'Mortgage Applications Drop for Fourth Straight Week',published_at:Date.parse('2026-12-23T18:00:00Z'),
+    description:"For the week ending Dec. 18, the Mortgage Bankers Association's Market Composite Index —a measure of total mortgage loan application volume—decreased 6% on a seasonally adjusted basis from one week earlier.",
+    summary_zh:'美国抵押贷款银行家协会数据显示，截至 12 月 18 日当周，按揭申请总量经季调较前周降 6%。'};
+  const confirmedRow=event('mba-weekly',Date.parse('2026-12-23T04:00:00Z'),{code:'mba',period:'2026-12-18',series:'applications-wow',adjustment:'sa',unit:'%',actual:'-6.0',source:'MBA',
+    name_en:'MBA Mortgage Applications',name_zh:'MBA 按揭申请',release_day:'2026-12-23',
+    source_url:'https://www.mba.org/news-and-research/newsroom/news/2026/12/23/mortgage-applications-decrease-in-latest-mba-weekly-survey'});
+  const previous={kind:'daily',date:'2026-12-24',window:{upper:currentWindow.lower,lower:currentWindow.lower-day},publication_status:'complete',items:[priorStory],
+    data_pending:[{...confirmedRow,actual:null,status:'pending'}],hard_data:[],release_schedule:[]};
+  await fs.writeFile(path.join(root,'data','2026-12-24.json'),JSON.stringify(previous));
+  await fs.writeFile(path.join(root,'data','latest.json'),JSON.stringify(previous));
+  const source={id:'mnd-rates',family:'mnd-rates',name:'MND',tags:['housing','rates'],weight:9,required:true};
+  const item={...sample(source.id,currentUpper-36e5),title:'U.S. Mortgage Rates Hold Steady',
+    description:'The average US 30-year fixed mortgage rate was 7.37%. The original research report finds housing sales rose 5% in September 2026. Inventory and affordability remain important market constraints.'};
+  await fs.writeFile(path.join(root,'config/sources.json'),JSON.stringify({sources:[source]}));
+  const collector={cache:{},enrich:async x=>x,collect:async()=>[{items:[item],health:{id:source.id,required:true,status:'ok',articles:1,undated:0,coverage:currentWindow}}]};
+  const marketProvider={marketOutlook,collectMarketCalendar:async()=>({events:[confirmedRow],errors:[]})};
+  const env={PUBLISH_NOW:'2026-12-25T09:00:00+08:00',NEWS_DATA_DIR:path.join(root,'data'),NEWS_STATE_DIR:path.join(root,'state')};
+  const payload=await runPipeline('daily',{root,collector,marketProvider,client:fakeClient(),env});
+  assert.equal(payload.hard_data[0].late_confirmation,true);
+  assert.deepEqual(payload.market_overflow_ids,[confirmedRow.id]);
+  assert(!payload.items.some(card=>card.market_ids?.includes(confirmedRow.id)));
+  assert.deepEqual(payload._diagnostics.market_prior_coverage,[{row_id:confirmedRow.id,prior_date:previous.date,prior_item_id:priorStory.id}]);
+  assert.doesNotThrow(()=>validateIssue(payload));
 });
