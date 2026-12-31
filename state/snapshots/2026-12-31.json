@@ -2,7 +2,7 @@
   "schema_version": 3,
   "provenance": "live",
   "coverage_status": "observed",
-  "generated_at": 1798678955671,
+  "generated_at": 1798682961419,
   "window": {
     "lower": 1798578000000,
     "upper": 1798664400000,
@@ -1972,6 +1972,336 @@
         "lower": 1798059600000,
         "upper": 1798664400000
       }
+    },
+    {
+      "source_id": "trd-national",
+      "source_name": "The Real Deal (National)",
+      "source_tier": "A",
+      "source_weight": 8,
+      "source_tags": [
+        "mixed-asset",
+        "deals"
+      ],
+      "region": "national",
+      "title": "Homebuilders sweeten deals as buyers remain on sidelines",
+      "link": "https://therealdeal.com/national/2026/12/30/homebuilders-sweeten-deals-as-buyers-remain-on-sidelines/",
+      "description": "Homebuilders are escalating discounts and throwing in everything from free appliances to backyard landscaping as they struggle to move inventory in a housing market increasingly defined by affordability concerns. Approximately two-thirds of builders offered buyer incentives this month, the 21st consecutive month that at least 60 percent of the industry has done so, according to the National Association of Home Builders. Meanwhile, 42 percent cut prices, averaging a reduction of 7 percent — the steepest discount since December 2022. The giveaways are becoming increasingly aggressive, according ",
+      "published_at": 1798653059000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "restricted",
+      "source_family": "trd-national",
+      "is_research": false,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "0595b4ad7015df99",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "trd-national",
+      "source_name": "The Real Deal (National)",
+      "source_tier": "A",
+      "source_weight": 8,
+      "source_tags": [
+        "mixed-asset",
+        "deals"
+      ],
+      "region": "national",
+      "title": "CBRE IM co-CEO Gallistel exits after less than two years",
+      "link": "https://therealdeal.com/national/2026/12/29/cbre-investment-management-co-ceo-adam-gallistel-to-leave/",
+      "description": "Adam Gallistel, co-CEO and chief investment officer at CBRE Investment Management, is leaving the firm at the end of the year, less than two years after he joined from the Singapore sovereign wealth fund GIC. CBRE confirmed the departure Tuesday to The Real Deal. The departure leaves Andy Glanzman, who had shared the top job with Gallistel, as sole CEO. Glanzman was also named CEO of CBRE’s Real Estate Investments segment in December 2025. Gallistel’s exit is part of a broader leadership shuffle. Earlier this month, the firm elevated Achal Gandhi to CIO of Private Real Estate and Bernie McNama",
+      "published_at": 1798570800000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "restricted",
+      "source_family": "trd-national",
+      "is_research": false,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "9c56ca18363c09e6",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "trd-national",
+      "source_name": "The Real Deal (National)",
+      "source_tier": "A",
+      "source_weight": 8,
+      "source_tags": [
+        "mixed-asset",
+        "deals"
+      ],
+      "region": "national",
+      "title": "“Defining megatrend of our generation”: Blackstone’s David Levine on data centers",
+      "link": "https://therealdeal.com/national/2026/12/29/blackstone-exec-on-defining-megatrend-of-our-generation/",
+      "description": "Blackstone is doubling down on data centers while hunting for discounted properties across the office, multifamily and hospitality sectors, betting market uncertainty will create opportunities for investors with deep pockets. David Levine, who leads Blackstone’s global real estate business alongside co-chief Giovanni Cutaia, told CNBC’s Property Play that the firm’s data center strategy centers on minimizing risk through long-term leases and blue-chip tenants. The pair oversee $690 billion in investor assets and Blackstone is the largest institutional owner of data centers in the U.S. Rather t",
+      "published_at": 1798569000000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "restricted",
+      "source_family": "trd-national",
+      "is_research": false,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "876b411314a980f7",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "trd-national",
+      "source_name": "The Real Deal (National)",
+      "source_tier": "A",
+      "source_weight": 8,
+      "source_tags": [
+        "mixed-asset",
+        "deals"
+      ],
+      "region": "national",
+      "title": "Trump administration takes fight over $4B homelessness program to Supreme Court",
+      "link": "https://therealdeal.com/national/2026/12/29/trump-admin-takes-continuum-of-care-fight-to-supreme-court/",
+      "description": "States claimed victory in the fight with President Donald Trump’s administration over a $4 billion homelessness program, but the federal government isn’t giving in yet. The Trump administration on Monday filed an emergency application with the Supreme Court to halt a ruling that blocked its overhaul of the Continuum of Care program, the New York Times reported. A federal appeals court declined to stop that same ruling last week. The solicitor general argued the judge’s ruling was “a particularly harmful example of a single district court’s usurping the authority of a federal agency.” It’s uncl",
+      "published_at": 1798568271000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "restricted",
+      "source_family": "trd-national",
+      "is_research": false,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "06e1a2a69061d599",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "trd-national",
+      "source_name": "The Real Deal (National)",
+      "source_tier": "A",
+      "source_weight": 8,
+      "source_tags": [
+        "mixed-asset",
+        "deals"
+      ],
+      "region": "national",
+      "title": "TRD reporters’ favorite stories of 2026",
+      "link": "https://therealdeal.com/national/2026/12/29/these-were-the-staff-of-the-real-deals-favorite-stories-from-2026/",
+      "description": "You never know what to expect in real estate. The staff at The Real Deal doesn’t either, though we have plenty of sources eager to tell us their predictions. Some thought 2026 would be a year of rate cuts (wrong). Others thought NYC’s office market would sputter and slow back to a halt (also wrong). Still more thought Miami would remain a red-hot market and a magnet for wealth (only half wrong). Such unpredictability makes dealmaking and project planning tough. But it makes our job pretty interesting. It was a wild year for covering real estate, vacillating from the criminal […] This article o",
+      "published_at": 1798556400000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "restricted",
+      "source_family": "trd-national",
+      "is_research": false,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "f03535384832e211",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "trd-national",
+      "source_name": "The Real Deal (National)",
+      "source_tier": "A",
+      "source_weight": 8,
+      "source_tags": [
+        "mixed-asset",
+        "deals"
+      ],
+      "region": "national",
+      "title": "Cities rethink affordable housing mandates as development stalls",
+      "link": "https://therealdeal.com/national/2026/12/28/cities-rethink-affordable-housing-as-development-stalls/",
+      "description": "The limits of inclusionary zoning, which requires developers to reserve a portion of apartments for lower-income tenants, are being exposed. A growing number of cities, particularly left-leaning ones, are retreating from affordable housing requirements for developers as elevated construction costs and interest rates threaten to keep residential projects on the sidelines, the Wall Street Journal reported. In Waltham, Massachusetts, the City Council voted in June to relax an ordinance that had required developers to designate 20 percent of units in residential projects as below-market housing. T",
+      "published_at": 1798484400000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "restricted",
+      "source_family": "trd-national",
+      "is_research": false,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "f996e553e616f96e",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "trd-national",
+      "source_name": "The Real Deal (National)",
+      "source_tier": "A",
+      "source_weight": 8,
+      "source_tags": [
+        "mixed-asset",
+        "deals"
+      ],
+      "region": "national",
+      "title": "Malman picks up Downtown Denver office building at nearly 90% discount",
+      "link": "https://therealdeal.com/national/denver/2026/12/24/omalman-real-estate-buys-more-discounted-denver-offices/",
+      "description": "Malman Real Estate scooped up a downtown Denver office building at a nearly 90 percent discount from its previous price, adding to its string of bargain-basement purchases this year. The Denver-based firm acquired the 202,000-square-foot 1875 Lawrence Street building for $7 million, representing an 89 percent drop from a decade ago, the Denver Business Journal reported. The price amounts to $35 per square foot. The seller, Unico Properties, bought the building in 2016 for nearly $63.8 million and renovated 95 percent of the building under its ownership. At the time of sale, the building was 65",
+      "published_at": 1798129800000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "restricted",
+      "source_family": "trd-national",
+      "is_research": false,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "9b7c466d44099354",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "calculated-risk",
+      "source_name": "Calculated Risk (Bill McBride)",
+      "source_tier": "B",
+      "source_weight": 10,
+      "source_tags": [
+        "macro",
+        "data",
+        "trend"
+      ],
+      "region": "national",
+      "title": "Inflation Adjusted House Prices 4.6% Below 2022 Peak",
+      "link": "https://calculatedrisk.substack.com/p/inflation-adjusted-house-prices-46-6bf",
+      "description": "Inflation Adjusted House Prices 4.6% Below 2022 Peak Price-to-rent index is 11.2% below 2022 peak CalculatedRisk by Bill McBride Dec 30, 2026 ∙ Paid 20 Share It has been over 20+ years since the housing bubble peak . Ancient history! More timely, it has been 4 years and 5 months since the peak in real house prices . In the October Case-Shiller house price index released yesterday, the seasonally adjusted National Index (SA) was reported as being 81.6% above the bubble peak. However, in real terms, the National index (SA) is about 7.6% above the bubble peak (and historically there has been an upward slope to real house prices). The composite 20, in real terms, is 0.3% below the bubble peak. People usually graph nominal house prices (2nd graph), but it is also important to look at prices in real terms. As an example, if a house price was $300,000 in January 2010, the inflation adjusted price would be $465,500 today (a 55% increase). That is why the first graph below is important - this shows \"real\" prices. The third graph shows the price-to-rent ratio, and the fourth graph is the affordability index. The last graph shows the 5-year real return based on the Case-Shiller National Index. Real House Prices The first graph shows the monthly Case-Shiller National Index SA, and the monthly Case-Shiller Composite 20 SA in real terms (adjusted for inflation using CPI). In real terms (using CPI), the National index is 4.6% below the recent peak in 2022 , and the Composite 20 index is 4.3% below the recent peak in 2022. The real National index and the Comp-20 index both decreased in October. It has now been 53 months since the real peak in house prices. Typically, after a sharp increase in prices, it takes a number of years for real prices to reach new highs (see House Prices: 7 Years in Purgatory ). There is nothing magic about “7 years”, it just made a good headline! My initial guess on house prices was “mostly flat to a small decline in prices nationally in 2026”. With inventory picking up and higher mortgage rates (less demand), it appears nominal prices will be mostly flat this year. And it appears real prices will decline further this year. In real terms, national house prices are 7.6% above the bubble peak levels. There is an upward slope to real house prices, and it has been over 20+ years since the bubble peak, but real prices are historically high. Nominal House Prices The second graph shows the monthly Case-Shiller National Index SA, and the monthly Case-Shiller Composite 20 SA in nominal terms as reported. In nominal terms, the Case-Shiller National index (SA) and the Case-Shiller Composite 20 index (SA) are at all-time highs. Below are the Price-to-Rent ratio and the Affordability Index. Price-to-Rent Ratio The following content is for paid subscribers only. Thanks to all paid subscribers! CalculatedRisk Newsletter is a reader-supported publication. To receive new posts and support my work, consider becoming a free or paid subscriber. Subscribe This post is for paid subscribers Subscribe Already a paid subscriber? Sign in Previous",
+      "published_at": 1798648546000,
+      "extraction": "semantic",
+      "date_precision": "timestamp",
+      "mutable": false,
+      "modified_at": 1798648546000,
+      "canonical": "https://calculatedrisk.substack.com/p/inflation-adjusted-house-prices-46-6bf",
+      "content_hash": "7568528991561e2a3745a306ff9b374141cccec39bd34bad3e900260110e6833",
+      "access": "preview",
+      "final_url": "https://calculatedrisk.substack.com/p/inflation-adjusted-house-prices-46-6bf",
+      "evidence_status": "preview",
+      "id": "602a4302400a8f5d",
+      "mode": "active",
+      "source_family": "calculated-risk",
+      "is_research": true,
+      "required_source": false,
+      "first_seen_at": 1798682961419,
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "calculated-risk",
+      "source_name": "Calculated Risk (Bill McBride)",
+      "source_tier": "B",
+      "source_weight": 10,
+      "source_tags": [
+        "macro",
+        "data",
+        "trend"
+      ],
+      "region": "national",
+      "title": "Case-Shiller: National House Price Index Up 1.9% year-over-year in October",
+      "link": "https://calculatedrisk.substack.com/p/case-shiller-national-house-price-2c6",
+      "description": "Case-Shiller: National House Price Index Up 1.9% year-over-year in October FHFA House Prices Up 1.5% Year-over-year in October, Down 0.6% Month-over-month CalculatedRisk by Bill McBride Dec 29, 2026 ∙ Paid 34 1 Share S&P/Case-Shiller released the monthly Home Price Indices for October (\"October\" is a 3-month average of August, September and October closing prices). August closing prices include some contracts signed in June, so there is a significant lag to this data . Case-Shiller House Prices From S&P S&P Cotality Case-Shiller Index Reports Annual Gain in October 2026 The S&P Cotality Case-Shiller U.S. National Home Price NSA Index posted a 1.9% annual gain in October 2026 , down from the previous month. U.S. home prices declined in real terms for the 17th consecutive month, as inflation continued to outpace home price appreciation despite easing slightly in October. Thirty-year mortgage rates climbed more than a full percentage point from a year earlier, reaching 7.2% by October’s end and intensifying affordability pressures amid slowing home price growth. October’s results reveal a housing market where nominal price growth is losing momentum even as inflation begins to ease,” said Nicholas Godec, CFA, CAIA, CIPM, Head of Fixed Income Tradables & Commodities at S&P Dow Jones Indices. “The S&P Cotality Case-Shiller National Home Price Index rose 1.9% year over year in October, down from 2.1% in September. Although consumer inflation moderated slightly to 3.7%, home price appreciation slowed faster, widening the gap between the two to approximately 1.7 percentage points. U.S. home values have now declined in inflation-adjusted terms for 17 consecutive months. “Regional divergence remains a defining feature of this housing cycle,” Godec continued. “Chicago led all metros with a 6.5% annual gain, followed by New York (5.3%) and Miami (4.7%). Seattle, meanwhile, recorded the steepest decline at -2.8%, widening the spread between the strongest and weakest markets to 9.4 percentage points. The differences are striking even within regions: San Francisco gained 4.2% annually while Seattle declined 2.8%, a seven percentage point divide between two major West Coast markets. ... The S&P Cotality Case-Shiller U.S. National Home Price NSA Index, covering all nine U.S. census divisions, reported a 1.9% annual gain for October. The 10-City Composite saw an annual increase of 3.4%, down from a 3.5% increase in the previous month. The 20-City Composite posted a year-over-year increase of 2.4%, below the increase from the previous month. ... Both the pre-seasonally adjusted U.S. National and 20-City Composite Indices posted a monthly decrease of 0.4%, while the 10-City Composite Index recorded a monthly decline of 0.2%. After seasonal adjustment, the U.S. National Index posted a 0.1% gain whereas both 10-City Composite and 20-City Composite Indices posted a 0.2% gain. emphasis added The Composite 10 NSA was up 3.4% year-over-year. The Composite 20 NSA was up 2.4% year-over-year. The National index NSA was up 1.9% year-over-year. This graph shows the nominal seasonally adjusted Composite 10, Composite 20 and National indices (the Composite 20 was started in January 2000). The Composite 10 index was up 0.2% in October (SA). The Composite 20 index was up 0.2% (SA) in October. The National index was up 0.1% (SA) in October. Here is a graph of the month-over-month (MoM) change in the Case-Shiller National Index Seasonally Adjusted (SA). The National index increased 0.14% month-over-month (MoM) seasonally adjusted. Annual price changes were close to expectations. FHFA House Price Index Up 1.5% YoY; Down 0.6% MoM Note: The FHFA HPI is used to set the confirming loan limits. On the FHFA index: FHFA House Price Index® Down 0.6 Percent in October; Up 1.5 Percent from Last Year U.S. house prices declined nationwide in October, down 0.6 percent from the previous month, according to the U.S. Federal Housing (FHFA) seasonally adjusted monthly House Price Index (FHFA HPI®). House prices rose 1.5 percent from October 2025 to October 2026. The previously reported 0.0 percent price change in September was revised upward to 0.1 percent. For the nine census divisions, seasonally adjusted monthly home price changes ranged from -2.2 percent in the West South Central division to +0.3 percent in the East South Central division. The 12-month changes ranged from -0.7 percent in the West South Central division to +3.9 percent in the Middle Atlantic division. emphasis added And a few things to watch … The following content is for paid subscribers only. Thanks to all paid subscribers! CalculatedRisk Newsletter is a reader-supported publication. To receive new posts and support my work, consider becoming a free or paid subscriber. Subscribe This post is for paid subscribers Subscribe Already a paid subscriber? Sign in Previous Next",
+      "published_at": 1798554436000,
+      "extraction": "semantic",
+      "date_precision": "timestamp",
+      "mutable": false,
+      "modified_at": 1798554436000,
+      "canonical": "https://calculatedrisk.substack.com/p/case-shiller-national-house-price-2c6",
+      "content_hash": "521d065fdb47eed779e80d297e9b2ff08ff0f70fa30dfecba16678bfec7f2a9f",
+      "access": "preview",
+      "final_url": "https://calculatedrisk.substack.com/p/case-shiller-national-house-price-2c6",
+      "evidence_status": "preview",
+      "id": "a4dfcc143aaa1542",
+      "mode": "active",
+      "source_family": "calculated-risk",
+      "is_research": true,
+      "required_source": false,
+      "first_seen_at": 1798682961419,
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "calculated-risk",
+      "source_name": "Calculated Risk (Bill McBride)",
+      "source_tier": "B",
+      "source_weight": 10,
+      "source_tags": [
+        "macro",
+        "data",
+        "trend"
+      ],
+      "region": "national",
+      "title": "Lawler: Update on the GSEs: Freddie’s Agency MBS Holdings Up, Fannie’s Flat in October; Interest Rate Risk Measures Risk a Bit",
+      "link": "https://calculatedrisk.substack.com/p/lawler-update-on-the-gses-freddies-506",
+      "description": "Lawler: Update on the GSEs: Freddie’s Agency MBS Holdings Up, Fannie’s Flat in October; Interest Rate Risk Measures Risk a Bit Census: US Population Growth Slowed Sharply in 2026: Even Slower Growth Projected in 2027 CalculatedRisk by Bill McBride Dec 28, 2026 21 Share From housing economist Tom Lawler: Fannie Mae and Freddie Mac recently released their monthly volume summaries for November, and these reports showed that Freddie Mac increased its Agency MBS holdings last month by $12.681 billion, while Fannie Mae’s Agency MBS holdings declined by $275 million. The reports also showed that both GSE’s interest-rate-risk measures increased slightly in November. From the end of last year Fannie’s Agency MBS holdings were up $38.070 billion in November, while Freddie’s Agency MBS holdings were up $31.922 billion. The year-to-date increase in Fannie’s total mortgage investment portfolio was $47.914 billion, while the YTD increase in Freddie’s total mortgage investment portfolio was just $12.882 billion. Interestingly, all of the growth in Fannie’s Agency MBS holdings this year came in the first four months of the year, while more than half of the growth in Freddie’s Agency MBS holdings occurred over the last two months. There are other noticeable differences between the two GSEs this year: Fannie’s debt outstanding increased by $53.048 billion from last December to November, while Freddie’s debt outstanding declined by $51.832 billion. Fannie’s corporate and operating liquidity (non-mortgage investments) rose by $30.426 billion from last December to November, while Freddie’s non-mortgage investments declined by $48.826 billion. Obviously, Fannie and Freddie have been pursuing significantly different strategies with respect to their overall investment portfolio. While the combined year-to-date increase in the GSEs’ Agency MBS holdings so far this year of $70 billion is not insignificant, it is well below what many market analysts had expected following President’s January 8 th post that the GSEs would be buying $200 billion of MBS. MBS/Treasury yield spreads fell sharply following that post (to levels not seen since the Fed was intervening in the MBS market), but those extremely low spreads were relatively short-lived. Both GSEs reported that their investment portfolios’ interest-rate risk measures increased slightly last month and remained historically very high levels. Below are some summary statistics from each of the GSEs monthly volume summaries. Update on MBS Yields and Spreads The current-coupon MBS (CCMBS) yield on Christmas Eve was 6.24%, up about 7 bp from the end of the previous week, up 13 bp from the end of November, and up 120 bp from the end of last year. CCMBS/Treasury spreads were just a shade higher on the week and the month, and remained near the widest levels of the year. Interestingly, spreads remained wide despite a decline in implied interest-rate volatility. Census: US Population Growth Slowed Sharply in 2026: Even Slower Growth Projected in 2027 The Census Bureau recently released its estimates of the US resident population for 2026, which suggested a sharp slowdown in US population growth for the 12-month period ended July 1, 2026. Here is an excerpt from the press release. The U.S. population grew by 507,881 people, or 0.15%, between July 1, 2025, and July 1, 2026, down from 0.52% the previous year, according to Vintage 2026 population estimates released today by the U.S. Census Bureau. For the first time in decades, the nation’s net international migration turned negative, dropping to a net loss of 28,344 migrants as more people left the country than moved into it. This continued a trend that began the prior year, when net international migration fell sharply from its 2024 peak of 2.7 million to a net gain of 1.3 million in 2025. Without international migration contributing to growth, natural increase (when births outnumber deaths) stood as the sole driver of U.S. population gain over the past year, adding 536,225 residents. State-level trends mirrored the national pattern. Seventeen states and the District of Columbia lost population in 2026, while growth slowed in the remaining states. The year prior, only five states lost population. The number of states losing population in 2026 was the highest since 1945. Census also released its population projections for 2027, which show almost no population growth for next year. Below is a table showing Census’ estimates of the components of population change. While Census does not release projections for the components of population change, it is obvious from the previous table that Census is projecting that net international migration next year will be significantly more negative that it was in 2026. It should be noted that estimating net international migration is tricky, as many of its components are not observable. E.g., a recent report from the Brookings Institution suggested that net international migration was significantly more negative last year than Census estimates, and that the US population may have shrunk in 2026 and will likely decline again in 2027. Obviously, sharply lower population growth suggests a number of things, including (1) slower employment growth, including very low “breakeven” employment growth; and (2) slower growth in the number of households. Of course, estimating the impact of lower population growth on employment and household growth requires estimates of the composition of the population. Census is not scheduled to release Vintage 2026 population estimates by age and sex until April 2027. CalculatedRisk Newsletter is a reader-supported publication. To receive new posts and support my work, consider becoming a free or paid subscriber. Subscribe Share 21 Share Previous Next",
+      "published_at": 1798485950000,
+      "extraction": "semantic",
+      "date_precision": "timestamp",
+      "mutable": false,
+      "modified_at": 1798485950000,
+      "canonical": "https://calculatedrisk.substack.com/p/lawler-update-on-the-gses-freddies-506",
+      "content_hash": "e202522dc9b36d1543197e051521c1fde767832aa7532d1e473d19baeb16c13f",
+      "access": "public",
+      "final_url": "https://calculatedrisk.substack.com/p/lawler-update-on-the-gses-freddies-506",
+      "evidence_status": "article",
+      "id": "2b0c0b4c5a190112",
+      "mode": "active",
+      "source_family": "calculated-risk",
+      "is_research": true,
+      "required_source": false,
+      "first_seen_at": 1798682961419,
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
+    },
+    {
+      "source_id": "calculated-risk",
+      "source_name": "Calculated Risk (Bill McBride)",
+      "source_tier": "B",
+      "source_weight": 10,
+      "source_tags": [
+        "macro",
+        "data",
+        "trend"
+      ],
+      "region": "national",
+      "title": "FHFA’s Q3 National Mortgage Database: Outstanding Mortgage Rates, LTV and Credit Scores",
+      "link": "https://calculatedrisk.substack.com/p/fhfas-q2-national-mortgage-database-939",
+      "description": "Here are some graphs on outstanding mortgages by interest rate, the average mortgage interest rate, borrowers' credit scores and current loan-to-value (LTV) from the FHFA's National Mortgage Database through Q3 2026.",
+      "published_at": 1798470551000,
+      "extraction": "rss",
+      "date_precision": "timestamp",
+      "mode": "active",
+      "source_family": "calculated-risk",
+      "is_research": true,
+      "required_source": false,
+      "mutable": false,
+      "first_seen_at": 1798682961419,
+      "id": "a62baa53a947375e",
+      "acquisition_window": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      }
     }
   ],
   "source_health": [
@@ -2078,7 +2408,7 @@
       "family": "inman",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.inman.com/feed/"
@@ -2117,35 +2447,57 @@
       "family": "trd-national",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://therealdeal.com/national/feed/"
       ],
-      "attempt_errors": [
+      "attempt_errors": [],
+      "selected_url": "https://therealdeal.com/national/feed/",
+      "used_alternate": false,
+      "primary_error": null,
+      "route_kind": "publisher",
+      "latest_published_at": 1798664400000,
+      "recent_in_issue": 0,
+      "coverage": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      },
+      "status": "ok",
+      "discovered": 10,
+      "articles": 10,
+      "page_trace": [
         {
+          "page": 1,
           "url": "https://therealdeal.com/national/feed/",
-          "code": "waf_challenge",
-          "error": "HTTP 202 WAF challenge"
+          "status": "ok",
+          "cached": false,
+          "revalidated": false,
+          "raw_entries": 10,
+          "total_items": 10,
+          "new_items": 10,
+          "upgraded_items": 0,
+          "ordered": true,
+          "earliest_published_at": 1798045200000,
+          "latest_published_at": 1798664400000
         }
       ],
-      "selected_url": null,
-      "used_alternate": false,
-      "primary_error": {
-        "url": "https://therealdeal.com/national/feed/",
-        "code": "waf_challenge",
-        "error": "HTTP 202 WAF challenge"
-      },
-      "route_kind": null,
-      "latest_published_at": null,
-      "recent_in_issue": 0,
-      "coverage": null,
-      "status": "error",
-      "discovered": 0,
-      "articles": 0,
-      "error": "HTTP 202 WAF challenge",
+      "pages_fetched": 1,
+      "stop_reason": "date_horizon",
+      "article_budget": 0,
+      "fallback_bodies": 0,
+      "undated": 0,
+      "recent": 7,
+      "recent_insufficient": 0,
+      "unreadable_recent": 0,
+      "access_limited": 0,
+      "earliest_dated": 1798045200000,
+      "coverage_basis": "ordered_date_horizon",
+      "changed_without_new_date": [],
+      "versions": {},
+      "last_success": 1798682961419,
       "capture_counts": {
-        "dated": 0,
+        "dated": 10,
         "dropped_undated": 0,
         "dropped_short": 0
       }
@@ -2218,7 +2570,7 @@
       "family": "multi-housing-news",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.multihousingnews.com/feed/"
@@ -2257,7 +2609,7 @@
       "family": "national-mortgage-news",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.nationalmortgagenews.com/rss"
@@ -2268,7 +2620,7 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1798668923000,
-      "recent_in_issue": 7,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 10,
@@ -2303,7 +2655,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -2316,7 +2668,7 @@
       "family": "cnbc-realestate",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000115"
@@ -2327,7 +2679,7 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1798666198000,
-      "recent_in_issue": 2,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 30,
@@ -2361,7 +2713,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 30,
         "dropped_undated": 0,
@@ -2374,7 +2726,7 @@
       "family": "d-magazine",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.dmagazine.com/feed/"
@@ -2600,7 +2952,7 @@
       "family": "miami-agent",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://southfloridaagentmagazine.com/feed/"
@@ -2611,7 +2963,7 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1798660584000,
-      "recent_in_issue": 1,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 27,
@@ -2621,8 +2973,8 @@
           "page": 1,
           "url": "https://southfloridaagentmagazine.com/feed/",
           "status": "ok",
-          "cached": false,
-          "revalidated": false,
+          "cached": true,
+          "revalidated": true,
           "raw_entries": 10,
           "total_items": 9,
           "new_items": 9,
@@ -2635,8 +2987,8 @@
           "page": 2,
           "url": "https://southfloridaagentmagazine.com/feed/?paged=2",
           "status": "ok",
-          "cached": false,
-          "revalidated": false,
+          "cached": true,
+          "revalidated": true,
           "raw_entries": 10,
           "total_items": 9,
           "new_items": 9,
@@ -2652,8 +3004,8 @@
           "page": 3,
           "url": "https://southfloridaagentmagazine.com/feed/?paged=3",
           "status": "ok",
-          "cached": false,
-          "revalidated": false,
+          "cached": true,
+          "revalidated": true,
           "raw_entries": 10,
           "total_items": 9,
           "new_items": 9,
@@ -2681,7 +3033,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 27,
         "dropped_undated": 0,
@@ -2694,7 +3046,7 @@
       "family": "google-news-sunbelt",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=%22housing+market%22+(Phoenix+OR+Tampa+OR+Atlanta+OR+Charlotte+OR+Nashville+OR+%22Las+Vegas%22+OR+Jacksonville+OR+Orlando+OR+Raleigh+OR+Memphis)&hl=en-US&gl=US&ceid=US:en"
@@ -2705,7 +3057,7 @@
       "primary_error": null,
       "route_kind": "aggregator",
       "latest_published_at": 1798669125000,
-      "recent_in_issue": 9,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 100,
@@ -2731,19 +3083,19 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 24,
+      "recent": 25,
       "recent_insufficient": 0,
-      "unreadable_recent": 5,
+      "unreadable_recent": 6,
       "access_limited": 0,
       "earliest_dated": 1777446000000,
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 19
+        "dropped_short": 20
       }
     },
     {
@@ -2815,37 +3167,59 @@
       "family": "calculated-risk",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://calculatedrisk.substack.com/feed"
       ],
-      "attempt_errors": [
+      "attempt_errors": [],
+      "selected_url": "https://calculatedrisk.substack.com/feed",
+      "used_alternate": false,
+      "primary_error": null,
+      "route_kind": "publisher",
+      "latest_published_at": 1798648546000,
+      "recent_in_issue": 0,
+      "coverage": {
+        "lower": 1798059600000,
+        "upper": 1798664400000
+      },
+      "status": "ok",
+      "discovered": 20,
+      "articles": 20,
+      "page_trace": [
         {
+          "page": 1,
           "url": "https://calculatedrisk.substack.com/feed",
-          "code": "http_403",
-          "error": "HTTP 403"
+          "status": "ok",
+          "cached": false,
+          "revalidated": false,
+          "raw_entries": 20,
+          "total_items": 20,
+          "new_items": 20,
+          "upgraded_items": 0,
+          "ordered": true,
+          "earliest_published_at": 1796216571000,
+          "latest_published_at": 1798648546000
         }
       ],
-      "selected_url": null,
-      "used_alternate": false,
-      "primary_error": {
-        "url": "https://calculatedrisk.substack.com/feed",
-        "code": "http_403",
-        "error": "HTTP 403"
-      },
-      "route_kind": null,
-      "latest_published_at": null,
-      "recent_in_issue": 0,
-      "coverage": null,
-      "status": "error",
-      "discovered": 0,
-      "articles": 0,
-      "error": "HTTP 403",
+      "pages_fetched": 1,
+      "stop_reason": "date_horizon",
+      "article_budget": 0,
+      "fallback_bodies": 0,
+      "undated": 0,
+      "recent": 4,
+      "recent_insufficient": 0,
+      "unreadable_recent": 0,
+      "access_limited": 2,
+      "earliest_dated": 1796216571000,
+      "coverage_basis": "ordered_date_horizon",
+      "changed_without_new_date": [],
+      "versions": {},
+      "last_success": 1798682961419,
       "capture_counts": {
-        "dated": 0,
+        "dated": 20,
         "dropped_undated": 0,
-        "dropped_short": 0
+        "dropped_short": 10
       }
     },
     {
@@ -2854,7 +3228,7 @@
       "family": "lance-lambert",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.resiclubanalytics.com/archive"
@@ -2865,7 +3239,7 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1798594327601,
-      "recent_in_issue": 2,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 9,
@@ -2905,7 +3279,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 9,
         "dropped_undated": 0,
@@ -3092,7 +3466,7 @@
       "family": "realtor-com",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.realtor.com/news/feed/"
@@ -3103,7 +3477,7 @@
       "primary_error": null,
       "route_kind": "publisher",
       "latest_published_at": 1798664788000,
-      "recent_in_issue": 15,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 30,
@@ -3137,7 +3511,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 30,
         "dropped_undated": 0,
@@ -3213,7 +3587,7 @@
       "family": "trerc",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://trerc.tamu.edu/texas-housing-insight/"
@@ -3247,7 +3621,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 18,
         "dropped_undated": 0,
@@ -3371,7 +3745,7 @@
       "family": "pere-news",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.pei-privaterealestate.com/"
@@ -3565,7 +3939,7 @@
       "family": "connect-cre",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.connectcre.com/feed/"
@@ -3610,7 +3984,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 10,
         "dropped_undated": 0,
@@ -4059,7 +4433,7 @@
       "family": "google-news-btr",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=%22build-to-rent%22+OR+%22single-family+rental%22+OR+%22Invitation+Homes%22+OR+%22American+Homes+4+Rent%22+OR+Tricon+OR+Pretium+OR+%22Progress+Residential%22+OR+Roofstock+OR+%22Main+Street+Renewal%22+OR+%22FirstKey+Homes%22+OR+%22Home+Partners%22&hl=en-US&gl=US&ceid=US:en"
@@ -4070,7 +4444,7 @@
       "primary_error": null,
       "route_kind": "aggregator",
       "latest_published_at": 1798623300000,
-      "recent_in_issue": 1,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 73,
@@ -4104,7 +4478,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 73,
         "dropped_undated": 0,
@@ -4117,7 +4491,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -4154,7 +4528,7 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 11,
+      "recent": 10,
       "recent_insufficient": 0,
       "unreadable_recent": 4,
       "access_limited": 0,
@@ -4162,7 +4536,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -4175,7 +4549,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fhouston+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -4214,17 +4588,17 @@
       "undated": 0,
       "recent": 16,
       "recent_insufficient": 0,
-      "unreadable_recent": 10,
+      "unreadable_recent": 11,
       "access_limited": 0,
       "earliest_dated": 1304060400000,
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
-        "dropped_short": 27
+        "dropped_short": 28
       }
     },
     {
@@ -4233,7 +4607,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -4244,7 +4618,7 @@
       "primary_error": null,
       "route_kind": "aggregator",
       "latest_published_at": 1798621153000,
-      "recent_in_issue": 2,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 100,
@@ -4278,7 +4652,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -4291,7 +4665,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Fdallas+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -4301,7 +4675,7 @@
       "used_alternate": false,
       "primary_error": null,
       "route_kind": "aggregator",
-      "latest_published_at": 1798401757000,
+      "latest_published_at": 1798604820000,
       "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
@@ -4320,7 +4694,7 @@
           "upgraded_items": 0,
           "ordered": false,
           "earliest_published_at": 912931200000,
-          "latest_published_at": 1798401757000
+          "latest_published_at": 1798604820000
         }
       ],
       "pages_fetched": 1,
@@ -4328,7 +4702,7 @@
       "article_budget": 0,
       "fallback_bodies": 0,
       "undated": 0,
-      "recent": 8,
+      "recent": 9,
       "recent_insufficient": 0,
       "unreadable_recent": 7,
       "access_limited": 0,
@@ -4336,7 +4710,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -4349,7 +4723,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28commercial-real-estate+OR+multifamily+OR+office+OR+industrial%29&hl=en-US&gl=US&ceid=US:en"
@@ -4360,7 +4734,7 @@
       "primary_error": null,
       "route_kind": "aggregator",
       "latest_published_at": 1798658340000,
-      "recent_in_issue": 2,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 100,
@@ -4394,7 +4768,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -4407,7 +4781,7 @@
       "family": "bizjournals",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "discovery_only",
       "attempted_urls": [
         "https://news.google.com/rss/search?q=site%3Abizjournals.com%2Faustin+%28residential-real-estate+OR+housing+OR+single-family%29&hl=en-US&gl=US&ceid=US:en"
@@ -4418,7 +4792,7 @@
       "primary_error": null,
       "route_kind": "aggregator",
       "latest_published_at": 1798655100000,
-      "recent_in_issue": 1,
+      "recent_in_issue": 0,
       "coverage": null,
       "status": "ok",
       "discovered": 100,
@@ -4452,7 +4826,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 100,
         "dropped_undated": 0,
@@ -4618,45 +4992,36 @@
       "family": "har-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.har.com/content/department/newsroom?pid=2005"
       ],
-      "attempt_errors": [],
-      "selected_url": "https://www.har.com/content/department/newsroom?pid=2005",
+      "attempt_errors": [
+        {
+          "url": "https://www.har.com/content/department/newsroom?pid=2005",
+          "code": "http_403",
+          "error": "HTTP 403"
+        }
+      ],
+      "selected_url": null,
       "used_alternate": false,
-      "primary_error": null,
-      "route_kind": "publisher",
+      "primary_error": {
+        "url": "https://www.har.com/content/department/newsroom?pid=2005",
+        "code": "http_403",
+        "error": "HTTP 403"
+      },
+      "route_kind": null,
       "latest_published_at": null,
       "recent_in_issue": 0,
       "coverage": null,
-      "status": "ok",
-      "discovered": 198,
-      "articles": 3,
-      "article_budget": 3,
-      "live_articles": 1,
-      "revalidated_articles": 2,
-      "cached_articles": 0,
-      "canary_error": null,
-      "processed_articles": 3,
-      "fetched_articles": 3,
-      "discovery_truncated": true,
-      "fallback_bodies": 0,
-      "undated": 3,
-      "recent": 0,
-      "recent_insufficient": 0,
-      "unreadable_recent": 0,
-      "access_limited": 0,
-      "earliest_dated": null,
-      "stop_reason": "partial_listing",
-      "coverage_basis": "unverified",
-      "changed_without_new_date": [],
-      "versions": {},
-      "last_success": 1798678955671,
+      "status": "error",
+      "discovered": 0,
+      "articles": 0,
+      "error": "HTTP 403",
       "capture_counts": {
         "dated": 0,
-        "dropped_undated": 3,
+        "dropped_undated": 0,
         "dropped_short": 0
       }
     },
@@ -4943,7 +5308,7 @@
       "family": "fhfa-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.fhfa.gov/data/hpi"
@@ -4977,7 +5342,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -4990,7 +5355,7 @@
       "family": "fannie-esr",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.fanniemae.com/data-and-insights/forecast"
@@ -5090,7 +5455,7 @@
       "family": "freddie-mac",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.freddiemac.com/pmms"
@@ -5107,8 +5472,8 @@
       "discovered": 1,
       "articles": 1,
       "article_budget": 1,
-      "live_articles": 1,
-      "revalidated_articles": 0,
+      "live_articles": 0,
+      "revalidated_articles": 1,
       "cached_articles": 0,
       "canary_error": null,
       "processed_articles": 1,
@@ -5126,7 +5491,7 @@
       "versions": {
         "https://freddiemac.com/pmms": "1ab214bc2d0f4dc6dc9d6ac5b09553f37b6ea5e8cb09c9f3d133158956a717c7"
       },
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -5139,7 +5504,7 @@
       "family": "freddie-mac",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.freddiemac.com/research-and-perspectives"
@@ -5159,8 +5524,8 @@
       "discovered": 6,
       "articles": 6,
       "article_budget": 6,
-      "live_articles": 4,
-      "revalidated_articles": 0,
+      "live_articles": 0,
+      "revalidated_articles": 4,
       "cached_articles": 2,
       "canary_error": null,
       "processed_articles": 6,
@@ -5176,7 +5541,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 3,
         "dropped_undated": 3,
@@ -5339,7 +5704,7 @@
       "family": "harvard-jchs",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.jchs.harvard.edu/blog"
@@ -5428,47 +5793,48 @@
       "family": "cbre-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
-        "https://www.cbre.com/services/property-types/multifamily"
+        "https://www.cbre.com/services/property-types/multifamily",
+        "https://www.cbre.com/shared-sitemap/figure.xml",
+        "https://www.cbre.com/insights"
       ],
-      "attempt_errors": [],
-      "selected_url": "https://www.cbre.com/services/property-types/multifamily",
+      "attempt_errors": [
+        {
+          "url": "https://www.cbre.com/services/property-types/multifamily",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.cbre.com/shared-sitemap/figure.xml",
+          "code": "http_403",
+          "error": "HTTP 403"
+        },
+        {
+          "url": "https://www.cbre.com/insights",
+          "code": "http_403",
+          "error": "HTTP 403"
+        }
+      ],
+      "selected_url": null,
       "used_alternate": false,
-      "primary_error": null,
-      "route_kind": "publisher",
-      "latest_published_at": 1797526800000,
-      "recent_in_issue": 0,
-      "coverage": {
-        "lower": 1798059600000,
-        "upper": 1798664400000
+      "primary_error": {
+        "url": "https://www.cbre.com/services/property-types/multifamily",
+        "code": "http_403",
+        "error": "HTTP 403"
       },
-      "status": "ok",
-      "discovered": 16,
-      "articles": 16,
-      "article_budget": 16,
-      "live_articles": 3,
-      "revalidated_articles": 0,
-      "cached_articles": 13,
-      "canary_error": null,
-      "processed_articles": 16,
-      "fetched_articles": 3,
-      "discovery_truncated": false,
-      "fallback_bodies": 0,
-      "undated": 2,
-      "recent": 0,
-      "recent_insufficient": 0,
-      "unreadable_recent": 0,
-      "access_limited": 0,
-      "earliest_dated": 1756915200000,
-      "coverage_basis": "full_listing",
-      "changed_without_new_date": [],
-      "versions": {},
-      "last_success": 1798678955671,
+      "route_kind": null,
+      "latest_published_at": null,
+      "recent_in_issue": 0,
+      "coverage": null,
+      "status": "error",
+      "discovered": 0,
+      "articles": 0,
+      "error": "HTTP 403",
       "capture_counts": {
-        "dated": 14,
-        "dropped_undated": 2,
+        "dated": 0,
+        "dropped_undated": 0,
         "dropped_short": 0
       }
     },
@@ -5478,7 +5844,7 @@
       "family": "jll-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.jll.com/en-us/insights"
@@ -5498,8 +5864,8 @@
       "discovered": 15,
       "articles": 15,
       "article_budget": 15,
-      "live_articles": 8,
-      "revalidated_articles": 0,
+      "live_articles": 3,
+      "revalidated_articles": 5,
       "cached_articles": 7,
       "canary_error": null,
       "processed_articles": 15,
@@ -5515,7 +5881,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 8,
         "dropped_undated": 7,
@@ -5528,7 +5894,7 @@
       "family": "cushman-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.cushmanwakefield.com/en/united-states/insights/us-marketbeats"
@@ -5562,7 +5928,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 18,
         "dropped_undated": 0,
@@ -5575,44 +5941,36 @@
       "family": "colliers-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.colliers.com/en/research"
       ],
-      "attempt_errors": [],
-      "selected_url": "https://www.colliers.com/en/research",
+      "attempt_errors": [
+        {
+          "url": "https://www.colliers.com/en/research",
+          "code": "http_403",
+          "error": "HTTP 403"
+        }
+      ],
+      "selected_url": null,
       "used_alternate": false,
-      "primary_error": null,
-      "route_kind": "publisher",
+      "primary_error": {
+        "url": "https://www.colliers.com/en/research",
+        "code": "http_403",
+        "error": "HTTP 403"
+      },
+      "route_kind": null,
       "latest_published_at": null,
       "recent_in_issue": 0,
       "coverage": null,
-      "status": "ok",
-      "discovered": 2,
-      "articles": 2,
-      "article_budget": 2,
-      "live_articles": 2,
-      "revalidated_articles": 0,
-      "cached_articles": 0,
-      "canary_error": null,
-      "processed_articles": 2,
-      "fetched_articles": 2,
-      "discovery_truncated": false,
-      "fallback_bodies": 0,
-      "undated": 2,
-      "recent": 0,
-      "recent_insufficient": 0,
-      "unreadable_recent": 0,
-      "access_limited": 0,
-      "earliest_dated": null,
-      "coverage_basis": "full_listing",
-      "changed_without_new_date": [],
-      "versions": {},
-      "last_success": 1798678955671,
+      "status": "error",
+      "discovered": 0,
+      "articles": 0,
+      "error": "HTTP 403",
       "capture_counts": {
         "dated": 0,
-        "dropped_undated": 2,
+        "dropped_undated": 0,
         "dropped_short": 0
       }
     },
@@ -5622,7 +5980,7 @@
       "family": "realpage-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.realpage.com/analytics/feed/"
@@ -5644,8 +6002,8 @@
           "page": 1,
           "url": "https://www.realpage.com/analytics/feed/",
           "status": "ok",
-          "cached": false,
-          "revalidated": false,
+          "cached": true,
+          "revalidated": true,
           "raw_entries": 1132,
           "total_items": 1132,
           "new_items": 1131,
@@ -5668,7 +6026,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 1131,
         "dropped_undated": 0,
@@ -5731,47 +6089,36 @@
       "family": "naa-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://naahq.org/research"
       ],
-      "attempt_errors": [],
-      "selected_url": "https://naahq.org/research",
+      "attempt_errors": [
+        {
+          "url": "https://naahq.org/research",
+          "code": "no_matching_links",
+          "error": "Directory contained no matching links"
+        }
+      ],
+      "selected_url": null,
       "used_alternate": false,
-      "primary_error": null,
-      "route_kind": "publisher",
-      "latest_published_at": 1797462464000,
-      "recent_in_issue": 0,
-      "coverage": {
-        "lower": 1798059600000,
-        "upper": 1798664400000
+      "primary_error": {
+        "url": "https://naahq.org/research",
+        "code": "no_matching_links",
+        "error": "Directory contained no matching links"
       },
-      "status": "ok",
-      "discovered": 9,
-      "articles": 9,
-      "article_budget": 9,
-      "live_articles": 4,
-      "revalidated_articles": 0,
-      "cached_articles": 5,
-      "canary_error": null,
-      "processed_articles": 9,
-      "fetched_articles": 4,
-      "discovery_truncated": false,
-      "fallback_bodies": 0,
-      "undated": 3,
-      "recent": 0,
-      "recent_insufficient": 0,
-      "unreadable_recent": 0,
-      "access_limited": 0,
-      "earliest_dated": 1793812646000,
-      "coverage_basis": "full_listing",
-      "changed_without_new_date": [],
-      "versions": {},
-      "last_success": 1798678955671,
+      "route_kind": null,
+      "latest_published_at": null,
+      "recent_in_issue": 0,
+      "coverage": null,
+      "status": "error",
+      "discovered": 0,
+      "articles": 0,
+      "error": "Directory contained no matching links",
       "capture_counts": {
-        "dated": 6,
-        "dropped_undated": 3,
+        "dated": 0,
+        "dropped_undated": 0,
         "dropped_short": 0
       }
     },
@@ -5885,7 +6232,7 @@
       "family": "john-burns",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://jbrec.com/resources/insights/"
@@ -5974,7 +6321,7 @@
       "family": "berkadia-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.berkadia.com/multifamily-reports/"
@@ -5994,8 +6341,8 @@
       "discovered": 7,
       "articles": 7,
       "article_budget": 7,
-      "live_articles": 1,
-      "revalidated_articles": 3,
+      "live_articles": 2,
+      "revalidated_articles": 2,
       "cached_articles": 3,
       "canary_error": null,
       "processed_articles": 7,
@@ -6011,7 +6358,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 4,
         "dropped_undated": 3,
@@ -6024,7 +6371,7 @@
       "family": "arbor-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://arbor.com/research/latest-reports/"
@@ -6080,7 +6427,7 @@
       "coverage_basis": "full_listing",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 5,
         "dropped_undated": 0,
@@ -6093,7 +6440,7 @@
       "family": "newmark-research",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.nmrk.com/insights/market-report"
@@ -6232,7 +6579,7 @@
       "family": "pgim",
       "research": false,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.pgim.com/us/en/institutional/about/newsroom"
@@ -6267,7 +6614,7 @@
       "coverage_basis": "unverified",
       "changed_without_new_date": [],
       "versions": {},
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 1,
         "dropped_undated": 0,
@@ -6380,7 +6727,7 @@
       "family": "mba",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.mba.org/news-and-research/newsroom/weekly-applications-survey"
@@ -6419,7 +6766,7 @@
       "family": "apartmentlist",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "restricted",
       "attempted_urls": [
         "https://www.apartmentlist.com/research"
@@ -6458,7 +6805,7 @@
       "family": "apartmentlist",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://www.apartmentlist.com/research/national-rent-data"
@@ -6494,7 +6841,7 @@
       "versions": {
         "https://apartmentlist.com/research/national-rent-data": "3f50f2b96cdee05203884bd88b8fb2d61c6d1afeed710555d41f0de1ee4643d1"
       },
-      "last_success": 1798678955671,
+      "last_success": 1798682961419,
       "capture_counts": {
         "dated": 0,
         "dropped_undated": 1,
@@ -6608,7 +6955,7 @@
       "family": "sp-dow-jones",
       "research": true,
       "required": false,
-      "checked_at": 1798678955671,
+      "checked_at": 1798682961419,
       "mode": "active",
       "attempted_urls": [
         "https://press.spglobal.com/index.php?l=50&s=2429",
