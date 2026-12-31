@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { shouldRun, buildWindow, coverageGaps, canAttemptRecoverySchedule, recoverableRevision } from './calendar.mjs';
 import { beijingDateStr } from './dates.mjs';
-import { createCollector, hasPublicationEvidence } from './sources.mjs';
+import { createCollector, hasPublicationEvidence, hasCurrentPublicationEvidence } from './sources.mjs';
 import { DAILY_BACKLOG_MAX_AGE_MS, sourceLower, stageCapture, mergeCheckpoints, finishCapture, stageSupplement, mergeRawItems, materialFingerprint, uniqueSourceHealth, captureCounts } from './collection-checkpoint.mjs';
 import { createLlmClient, ISSUE_MODEL_BUDGET_MS, ISSUE_MODEL_REQUEST_LIMIT, LlmError, modelBudgetState, modelRequestTimeout } from './llm-client.mjs';
 import { DAILY_CARD_POLICY, DAILY_EVENT_POLICY, makeDailyEventMarketPlan, makeMarketPlan, withMarketCards } from '../../public/daily-cards.mjs';
@@ -468,7 +468,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
       if (collector) row.enrich_attempted++;
     }
     for (const item of enrichedLive) if (Object.hasOwn(sourceFunnel, item.source_id)) {
-      if (hasPublicationEvidence(item)) sourceFunnel[item.source_id].evidence_ok++;
+      if (hasCurrentPublicationEvidence(item)) sourceFunnel[item.source_id].evidence_ok++;
       else sourceFunnel[item.source_id].evidence_insufficient++;
     }
     for (const item of archiveBatch) if (Object.hasOwn(sourceFunnel, item.source_id) && checked.eligible.some(x => x.id === item.id)) {
@@ -478,7 +478,7 @@ export async function runPipeline(kind = 'daily', options = {}) {
     if (kind === 'daily') {
       const liveIds = new Set(liveBatch.map(it => it.id));
       const originalSectors = new Map(liveBatch.map(item => [item.id, candidateSector(item)]));
-      for (const item of enrichedLive) if (hasPublicationEvidence(item)) sectorCounts[originalSectors.get(item.id)].readable++;
+      for (const item of enrichedLive) if (hasCurrentPublicationEvidence(item)) sectorCounts[originalSectors.get(item.id)].readable++;
       for (const item of checked.eligible) if (liveIds.has(item.id)) { sectorCounts[originalSectors.get(item.id)].accepted++; liveLoopAccepted++; }
       for (const item of checked.excluded) if (liveIds.has(item.id)) {
         const reasons = sectorCounts[originalSectors.get(item.id)].rejected_reasons;
@@ -900,7 +900,11 @@ export async function runPipeline(kind = 'daily', options = {}) {
   // Keep the confirmed release in the frozen market snapshot and final overflow
   // ledger, but do not reserve a standalone news slot for a previously published
   // exact observation. The final projection reintroduces all hard data.
-  const standaloneHardData = hardData?.filter(row=>!coveredMarketIds.has(row.id));
+  // A release-only minutes row is an event status, not a standalone
+  // data story. Keep it in hard_data for attachment to substantive news or
+  // overflow detail. The frozen card IDs preserve older published contracts.
+  const standaloneHardData = hardData?.filter(row=>!coveredMarketIds.has(row.id)
+    && !(dailyEventPolicy && row.code === 'fomc-minutes' && row.actual == null));
   const select = marketCount => selectItems(eventGrouping?.candidates || candidates, decisions, dailyPool ? {
     limit: DAILY_WRITING_LIMIT - marketCount, spareSourceCap: 5, spareTarget: 20 - marketCount, singleRate: !!cardPolicy, reservedNational: marketCount,
     liveWindowFamilies: snapshot.live_window_families ?? null, windowLower: window.lower, windowUpper: window.upper, pinMortgageRate: true, dailyEventPolicy

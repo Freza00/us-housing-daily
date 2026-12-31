@@ -29,6 +29,110 @@ export function hasPublicationEvidence(item) {
     && (!scoped || item.extraction === 'publisher_body');
 }
 
+// Press announcements announce the publication of a different document. A
+// release notification is evidence of its date, not of the discussion itself.
+const fedMinutesTitle = /^(?:Minutes of (?:the )?Federal Open Market Committee|FOMC Minutes),?\s+/i;
+const minutesMonths = 'January February March April May June July August September October November December'.split(' ');
+const minutesNoticePath = /^\/newsevents\/pressreleases\/monetary(\d{4})(\d{2})(\d{2})[a-z]\.htm$/i;
+const minutesDocumentPath = /^\/monetarypolicy\/fomcminutes(\d{4})(\d{2})(\d{2})\.htm$/i;
+const fedMinutesUrl = url => {
+  try { const parsed = new URL(url); return parsed.protocol === 'https:' && hostname(url) === 'federalreserve.gov'
+      && !parsed.username && !parsed.password && !parsed.search ? parsed : null; } catch { return null; }
+};
+function minutesMeetingDay(value) {
+  const m = /^(?:[A-Za-z]+\s+\d{1,2}\s*[-–—]\s*)?([A-Za-z]+)\s+(?:\d{1,2}\s*[-–—]\s*)?(\d{1,2}),\s*(20\d{2})$/.exec(String(value || '').trim());
+  if (!m) return '';
+  const month = minutesMonths.findIndex(name => name.toLowerCase() === m[1].toLowerCase()) + 1;
+  const day = [m[3], String(month).padStart(2, '0'), m[2].padStart(2, '0')].join('-');
+  const stamp = Date.parse(day + 'T00:00:00Z');
+  return month && Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === day ? day : '';
+}
+function minutesTitleDay(title) { return fedMinutesTitle.test(title || '') ? minutesMeetingDay(title.replace(fedMinutesTitle, '')) : ''; }
+function minutesPathDay(match) { return match?.slice(1).join('-') || ''; }
+function minutesCandidate(item) {
+  const url = fedMinutesUrl(item?.link);
+  return !!url && (minutesDocumentPath.test(url.pathname) || (minutesNoticePath.test(url.pathname) && fedMinutesTitle.test(item.title || '')));
+}
+function minutesNoticeDocument(html, url, title) {
+  const notice = fedMinutesUrl(url), day = minutesTitleDay(title);
+  if (!notice || !day || !minutesNoticePath.test(notice.pathname) || minutesPathDay(minutesNoticePath.exec(notice.pathname)) <= day) return '';
+  const expected = '/monetarypolicy/fomcminutes' + day.replaceAll('-', '') + '.htm';
+  // The official HTML anchor is usually just "HTML", so general directory
+  // link discovery drops it. Only follow the same-host verified meeting URL.
+  const links = [...html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>/gi)]
+    .map(match => { try { return fedMinutesUrl(new URL(decode(match[1]), url).href); } catch { return null; } })
+    .filter(link => link && link.pathname.toLowerCase() === expected);
+  return links.length ? 'https://www.federalreserve.gov' + expected : '';
+}
+const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+// The opening page is the financial-markets briefing, not the policy
+// deliberations. Select complete, attributed original sentences from the
+// verified report sections into the existing 1,800-character writing budget.
+function minutesDiscussion(html, url) {
+  const doc = fedMinutesUrl(url), day = minutesPathDay(minutesDocumentPath.exec(doc?.pathname || ''));
+  if (!day) return '';
+  const article = divContent(html, /\bid=["']article["']/);
+  const opening = article.match(/<h3\b[^>]*>\s*Minutes of the Federal Open Market Committee\s*<\/h3>\s*(?:<!--[\s\S]*?-->\s*)*<p\b[^>]*>\s*<strong\b[^>]*>([\s\S]*?)<\/strong>/i);
+  if (!opening || minutesMeetingDay(clean(opening[1])) !== day) return '';
+  const buckets = { policy: [], financial: [], money: [], outlook: [] };
+  let section = '';
+  for (const p of article.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
+    let paragraph = p[1];
+    const heading = paragraph.match(/^\s*<strong\b[^>]*>([\s\S]*?)<\/strong>\s*(?:<br\s*\/?>)?/i);
+    if (heading) {
+      const name = clean(heading[1]);
+      if (/^Committee Policy Actions$/i.test(name)) break;
+      if (/^Policymakers. Discussion\b/i.test(name)) section = 'policy';
+      else if (/^Staff Review of the Financial Situation$/i.test(name)) section = 'financial';
+      else if (/^Developments in Financial Markets and Open Market Operations$/i.test(name)) section = 'money';
+      else if (/^Staff Economic Outlook$/i.test(name)) section = 'outlook';
+      else section = '';
+      paragraph = paragraph.slice(heading[0].length);
+    }
+    if (!section) continue;
+    const sentences = [...sentenceSegmenter.segment(clean(paragraph))].map(row => row.segment.trim())
+      .filter(text => text.length >= 45 && /[.!?]$/.test(text));
+    if (sentences.length) buckets[section].push(...sentences);
+  }
+  const policy = buckets.policy.filter(s => /\b(?:participants?|members?)\b/i.test(s)
+    && /\b(?:policy|target range|neutral rate|interest rates?|inflation|financial conditions|mortgage|housing|credit)\b/i.test(s));
+  // Fail closed on a nav-only, truncated or wrong-document response.
+  if (policy.length < 2) return '';
+  const selected = [];
+  const add = (sentence) => {
+    if (sentence && !selected.includes(sentence) && [...selected, sentence].join(' ').length <= 1800) selected.push(sentence);
+  };
+  const pick = (bucket, re) => add(bucket.find(s => re.test(s) && !selected.includes(s)));
+  pick(policy, /\boutlook for monetary policy beyond\b/i);
+  if (!selected.length) pick(policy, /\b(?:further (?:increases|reductions|cuts|adjustments|policy firming|policy easing)|path of the policy rate|future policy rate)\b/i);
+  pick(policy, /\b(?:saw some merit|larger than \d+ basis points|dissent(?:ed)?|different views)\b/i);
+  pick(policy, /\b(?:mortgage rates?|commercial real estate|housing (?:market|activity|demand|sector|construction))\b/i);
+  pick(buckets.financial, /\b(?:residential mortgage credit|mortgage activity|mortgage credit|mortgage lending|mortgage originations)\b/i);
+  pick(policy, /\blarger than \d+ basis points\b/i);
+  pick(policy, /\b(?:neutral rate|longer.run policy rate)\b/i);
+  pick(policy, /\b(?:inflation risks|inflation had|inflation pressures|inflation remained|inflation data)\b/i);
+  pick(policy, /\b(?:financial conditions were|financial conditions as|financial conditions had|financial conditions continued)\b/i);
+  // Keep the antecedent if a following sentence uses RMPs as an acronym.
+  const rmp = buckets.money.findIndex(s => /reserve management purchases \(RMPs\)/i.test(s));
+  if (rmp >= 0) {
+    const pair = [buckets.money[rmp], buckets.money[rmp + 1]].filter(Boolean).join(' ');
+    if ([...selected, pair].join(' ').length <= 1800) add(pair);
+  }
+  pick(buckets.outlook, /\b(?:inflation forecast|inflation was expected|forecast for inflation)\b/i);
+  for (const sentence of policy) add(sentence);
+  return selected.length >= 2 && selected.join(' ').length >= 160 ? selected.join(' ') : '';
+}
+
+// A separate generation-only gate preserves all historical archive contracts.
+export function hasCurrentPublicationEvidence(item) {
+  if (!hasPublicationEvidence(item)) return false;
+  if (!minutesCandidate(item)) return true;
+  const url = fedMinutesUrl(item.link), expected = minutesTitleDay(item.title);
+  return item.extraction === 'fomc_minutes_body' && !!expected
+    && minutesPathDay(minutesDocumentPath.exec(url.pathname)) === expected
+    && typeof item.description === 'string' && item.description.length >= 160;
+}
+
 function attemptError(url, error) {
   const message = errorMessage(error);
   const status = message.match(/^HTTP (\d{3})$/)?.[1];
@@ -143,6 +247,13 @@ export function extractArticle(html, url, source = {}) {
       access = 'preview';
     }
   }
+  const minutes_document_url = minutesNoticeDocument(contentHtml, url, title);
+  const minutesUrl = fedMinutesUrl(url);
+  if (minutesUrl && minutesDocumentPath.test(minutesUrl.pathname)) {
+    body = minutesDiscussion(contentHtml, url);
+    extraction = 'fomc_minutes_body';
+    access = body ? 'public' : 'preview';
+  }
   const googleNewsShell = isGoogleNews(url) || googleShellTitle(title) || /^(?:google news\s+)?(?:redirecting to|continue to the (?:article|publisher))\b/i.test(body);
   if (googleNewsShell) body = '';
   const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].find(m => attr(m[0], 'rel') === 'canonical')?.[0];
@@ -154,6 +265,7 @@ export function extractArticle(html, url, source = {}) {
   }
   return { title, description: body.slice(0, 6000), ...dateFields(pressReleaseDate ?? (explicit || nmhcPageDate || clean(nmhcDate || '') || visible)), modified_at: parseDate(article.dateModified || metadata['article:modified_time']),
     extraction, canonical: canonicalUrl(new URL(canonical, url).href), content_hash: hash(body), access,
+    ...(minutes_document_url ? { minutes_document_url } : {}),
     ...(googleNewsShell ? { google_news_shell: true } : {}) };
 }
 
@@ -760,6 +872,33 @@ export function createCollector({ cache = {}, fetchImpl = fetch, nativeFetchImpl
     const insufficient = (details = {}) => ({ ...item, ...details, evidence_status: 'insufficient' });
     const feedEvidence = () => item.description?.length >= 160 && hasPublicationEvidence(item) && !scopedPublisher(item.link) ? 'feed_excerpt' : 'insufficient';
     if (item.mode === 'discovery_only' || source.mode === 'discovery_only' || item.access === 'paywalled') return insufficient();
+    if (minutesCandidate(item)) {
+      // Never let a cached length-qualified notice bypass the official report
+      // hydration, and never degrade a failed report fetch to a press teaser.
+      if (hasCurrentPublicationEvidence(item)) return { ...item, evidence_status: 'article' };
+      const noticeUrl = fedMinutesUrl(item.link);
+      const isNotice = minutesNoticePath.test(noticeUrl.pathname);
+      let target = item.link;
+      try {
+        if (isNotice) {
+          const notice = await request(item.link, source, { conditional: !!docs[item.link]?.article?.minutes_document_url });
+          const day = minutesTitleDay(item.title);
+          const expected = day ? 'https://www.federalreserve.gov/monetarypolicy/fomcminutes' + day.replaceAll('-', '') + '.htm' : '';
+          target = notice.article?.minutes_document_url;
+          if (!expected || target !== expected || canonicalUrl(notice.final_url) !== canonicalUrl(item.link))
+            return insufficient({ enrichment_error: 'minutes_document_unverified' });
+        }
+        const document = await request(target, source, { conditional: docs[target]?.article?.extraction === 'fomc_minutes_body' });
+        if (canonicalUrl(document.final_url) !== canonicalUrl(target))
+          return insufficient({ enrichment_error: 'minutes_document_redirect' });
+        const full = { ...item, ...document.article, title: item.title,
+          published_at: item.published_at, date_precision: item.date_precision || 'timestamp',
+          published_date: item.published_date, link: target, final_url: document.final_url || target,
+          id: item.id, evidence_status: 'article', ...(isNotice ? { minutes_notice_url: item.link } : {}) };
+        if (!hasCurrentPublicationEvidence(full)) return insufficient({ enrichment_error: 'minutes_discussion_unavailable' });
+        return full;
+      } catch (error) { return insufficient({ enrichment_error: errorMessage(error) }); }
+    }
     const fullEvidenceLength = source.rate_benchmark || item.rate_benchmark ? 1800 : 1200;
     if (item.description?.length >= fullEvidenceLength && hasPublicationEvidence(item)) return { ...item, evidence_status: item.access === 'preview' ? 'preview' : 'article' };
     try {

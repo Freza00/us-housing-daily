@@ -55,7 +55,7 @@ function writeDraft(input) {
   return {
     items: input.items.map(row => ({
       id: row.id, title_zh: row === startsRow ? '美国新屋开工走低' : '美国住宅动态',
-      summary_zh: row === startsRow ? firstClaim : row.title === rate.title ? '美国 30 年期固定房贷利率升至 7.33%。' : writerFallback,
+      summary_zh: row === startsRow ? firstClaim : row.title === fomcMinutesPress.title ? '多数与会者认为仍需进一步加息，高按揭利率压制住宅市场。' : row.title === rate.title ? '美国 30 年期固定房贷利率升至 7.33%。' : writerFallback,
       impact: 'neutral', ...(row.sources?.length > 1 ? { source_refs: row.sources.map(source => source.id) } : {})
     })),
     executive_summary: { sentences: [{
@@ -273,7 +273,8 @@ for (const outcome of ['repaired', 'repair-rejected', 'review-headroom']) test(`
 });
 
 test('live pipeline attaches official FOMC minutes calendar evidence to a national story despite mixed-asset model routing', async t => {
-  const { run } = await setup(t, [rate, fomcMinutesPress, ...independent], [fomcMinutesRow]);
+  const substantive = { ...fomcMinutesPress, link: fomcMinutesRow.source_url, extraction: 'fomc_minutes_body', description: 'Most participants judged that further increases in the target range would be appropriate. Several participants noted that high mortgage rates continued to weaken residential housing demand.' };
+  const { run } = await setup(t, [rate, substantive, ...independent], [fomcMinutesRow]);
   const client = modelFor((input, options) => {
     const matches = input.items.filter(row => row.title.includes('Federal Open Market Committee') || row.title.includes('FOMC Minutes'));
     assert.equal(matches.length, 1);
@@ -291,6 +292,22 @@ test('live pipeline attaches official FOMC minutes calendar evidence to a nation
   assert.equal(survivor.section, 'national');
   assert.deepEqual(survivor.event_market_ids, [fomcMinutesRow.id]);
   assert(!ready.payload.items.some(item => item.market_ids?.includes(fomcMinutesRow.id)));
+  assert.doesNotThrow(() => validateIssue(ready.payload, { frozenMarket: ready.snapshot.market, frozenDailyFacts: ready.snapshot }));
+});
+
+test('release-only FOMC notice remains in calendar detail, not a news or hard-data card', async t => {
+  const { run } = await setup(t, [rate, fomcMinutesPress, ...independent], [fomcMinutesRow]);
+  const calls = [];
+  const client = modelFor((input, options) => {
+    assert(!input.items.some(row => /Federal Open Market Committee|FOMC Minutes/.test(row.title)));
+    return options.validate({ status: 'pass', operations: [], items: [] });
+  }, calls);
+  const reviewed = await run('reviewer', { client });
+  await run('ready', { client: noModel, collector: noRecollect });
+  const ready = await readJson(path.join(reviewed.issue_dir, 'ready.json'));
+  assert(!ready.payload.items.some(item => item.id === fomcMinutesPress.id || item.market_ids?.includes(fomcMinutesRow.id)));
+  assert(ready.payload.hard_data.some(row => row.id === fomcMinutesRow.id));
+  assert(ready.payload.market_overflow_ids.includes(fomcMinutesRow.id));
   assert.doesNotThrow(() => validateIssue(ready.payload, { frozenMarket: ready.snapshot.market, frozenDailyFacts: ready.snapshot }));
 });
 
