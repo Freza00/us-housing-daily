@@ -72,6 +72,12 @@ test('English cards show the full escaped evidence quote and never raw navigatio
   html = ctx.renderCard({ ...item, source_id: 'mnd-rates', evidence_quote: 'Original news By: Author Wed, Dec 16 2026, 4:04 PM ' + sentence }, 1);
   assert.ok(html.includes('Source excerpt: ' + sentence));
   assert.doesNotMatch(html, /By: Author/);
+  for (const time of ['45 Min, 37 Secs ago','1 Hour, 12 Min ago','3 Hours, 59 Min ago','4 Hours, 7 Min ago']) {
+    const relative = ctx.renderCard({...item,source_id:'mnd-rates',evidence_quote:'Original news By: Author '+time+' '+sentence},1);
+    assert.ok(relative.includes('Source excerpt: '+sentence),time);
+    assert.doesNotMatch(relative,/By: Author|Min ago|Secs ago/);
+  }
+  assert.equal(ctx.englishExcerpt({...item,source_id:'mnd-rates',evidence_quote:'Original news By: Author unknown time '+sentence},true),'');
   html = ctx.renderCard({ ...item, evidence_quote: 'The project was sponsored by a developer and opened in May.' }, 1);
   assert.match(html, /Source excerpt: The project was sponsored by a developer/);
   html = ctx.renderCard({ ...item, title: '中文标题', source_name: '新闻社', cre_subcategory: '新分类', importance: '重要',

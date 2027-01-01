@@ -74,7 +74,7 @@ function englishExcerpt(item, primary, originalDate) {
     // Older MND archives contain a captured relative timestamp instead of the
     // absolute clock. Strip only the recognized byline/timestamp, never expand
     // the stored excerpt or use the source description.
-    quote = quote.slice(item.title.length).replace(/^ By: .{1,100}?\b(?:\d{1,2}:\d{2} (?:AM|PM)|\d{1,3} Min, \d{1,2} Secs? ago)\s+/, '').trim();
+    quote = quote.slice(item.title.length).replace(/^ By: .{1,100}?\b(?:\d{1,2}:\d{2} (?:AM|PM)|\d{1,3} Min, \d{1,2} Secs? ago|\d{1,2} Hours?, \d{1,2} Mins? ago)\s+/, '').trim();
     if (quote.startsWith('By:')) return '';
   }
   if (!/[A-Za-z]/.test(quote)) return '';
@@ -98,10 +98,19 @@ export function cardBody(item, issue) {
   return [main, localized(item.rate_release?.en)].filter(Boolean).join(' ');
 }
 
+// Publication quality and coverage completeness are separate contracts.
+function marketDataGapOnly(issue) {
+  return issue?.publication_status === 'degraded' &&
+    issue.coverage_status === 'degraded' &&
+    Array.isArray(issue.coverage_reasons) &&
+    issue.coverage_reasons.length === 1 &&
+    issue.coverage_reasons[0] === 'market_data_gap';
+}
+
 export function eligible(issue, date) {
   return dateName.test(date) && date >= pilotStart && calendarDate(date) === date &&
     issue?.kind === 'daily' && issue.date === date &&
-    issue.publication_status === 'complete' && issue.content_status === 'passed' && issue.delivery_state === 'ready' &&
+    (issue.publication_status === 'complete' || marketDataGapOnly(issue)) && issue.content_status === 'passed' && issue.delivery_state === 'ready' &&
     english(issue.executive_summary?.text_en) && Array.isArray(issue.items) && issue.items.length > 0 &&
     issue.items.every(item => english(item.rate_quote?.title || item.title) && sources(item).some(s => s.date)) &&
     // At most 5% of cards may have a suppressed/unverified excerpt, matching
@@ -167,6 +176,9 @@ function issuePage(issue, previous, next, vercelAnalytics) {
   const date = issue.date;
   const navigation = `<nav class="archive-nav" aria-label="Editions">${previous ? link('/daily/'+previous,'← '+labelDate(previous)) : '<span></span>'}${link('/daily','All editions')}${next ? link('/daily/'+next,labelDate(next)+' →') : '<span></span>'}</nav>`;
   const coverage = issue.window?.lower && issue.window?.upper ? `<p class="archive-date">Coverage: ${escape(new Date(issue.window.lower).toISOString().slice(0,16).replace('T',' '))} to ${escape(new Date(issue.window.upper).toISOString().slice(0,16).replace('T',' '))} UTC</p>` : '';
+  const coverageNotice = marketDataGapOnly(issue)
+    ? '<p class="archive-date" role="note">Coverage note: Some scheduled market data was unavailable when this edition was published. The articles shown passed content checks. Open the live reader and select this edition for coverage details.</p>'
+    : '';
   const groups = new Map();
   for(const item of issue.items) {
     const section = sections[item.section] || 'Other housing and real estate news';
@@ -175,7 +187,7 @@ function issuePage(issue, previous, next, vercelAnalytics) {
   }
   const body = [...groups].map(([heading,items]) => `<section class="archive-section"><h2>${escape(heading)}</h2>${items.map(item=>card(item,issue)).join('')}</section>`).join('');
   return page('U.S. Housing Market News – '+labelDate(date)+' | US Housing Daily',description(issue),'/daily/'+date,
-    `<div class="archive-heading"><p class="archive-kicker">DAILY EDITION · ENGLISH ARCHIVE</p><h1>U.S. housing market news — ${labelDate(date)}</h1><p class="archive-date">Edition date: <time datetime="${date}">${labelDate(date)}</time></p>${coverage}</div>${navigation}${summaryBlock(issue)}${body}${navigation}`,vercelAnalytics);
+    `<div class="archive-heading"><p class="archive-kicker">DAILY EDITION · ENGLISH ARCHIVE</p><h1>U.S. housing market news — ${labelDate(date)}</h1><p class="archive-date">Edition date: <time datetime="${date}">${labelDate(date)}</time></p>${coverage}${coverageNotice}</div>${navigation}${summaryBlock(issue)}${body}${navigation}`,vercelAnalytics);
 }
 export async function buildArchives(dataDir = path.join(root,'data'), outDir = path.join(root,'public'), { vercelAnalytics = false } = {}) {
   const issues = [];
@@ -195,7 +207,7 @@ export async function buildArchives(dataDir = path.join(root,'data'), outDir = p
   }
   for (const [idx,issue] of issues.entries())
     await fs.writeFile(path.join(dir,issue.date+'.html'),issuePage(issue,issues[idx-1]?.date,issues[idx+1]?.date,vercelAnalytics));
-  const list = [...issues].reverse().map(i=>`<article class="card archive-card"><h2>${link('/daily/'+i.date,labelDate(i.date))}</h2><p>${escape(description(i))}</p></article>`).join('');
+  const list = [...issues].reverse().map(i=>`<article class="card archive-card"><h2>${link('/daily/'+i.date,labelDate(i.date))}</h2><p>${escape(description(i))}</p>${marketDataGapOnly(i) ? '<p class="archive-date">Market data coverage incomplete.</p>' : ''}</article>`).join('');
   await fs.writeFile(path.join(outDir,'daily.html'),page('Daily archive | US Housing Daily','Browse published English editions of US Housing Daily, with original reporting and source dates.','/daily',`<div class="archive-heading"><p class="archive-kicker">RESEARCH ARCHIVE</p><h1>Daily editions</h1><p>Published English editions with original source links. For Chinese or the latest edition, open the live reader.</p></div>${list}`,vercelAnalytics));
   await fs.writeFile(path.join(outDir,'about.html'),aboutPage(vercelAnalytics));
   const routes = ['/', '/about', '/daily', ...issues.map(i=>'/daily/'+i.date)];

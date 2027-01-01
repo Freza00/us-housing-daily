@@ -18,6 +18,8 @@ test('published English archives generate permanent, self-canonical, indexable p
   assert.equal(cardBody(promoted,{}),'');
   const oldMortgage = {title:'Mortgage rates steady',source_id:'mnd-rates',evidence_quote:'Mortgage rates steady By: Matthew Graham 45 Min, 37 Secs ago Mortgage rates were unchanged.'};
   assert.equal(cardBody(oldMortgage,{}),'Source excerpt: Mortgage rates were unchanged.');
+  for (const time of ['1 Hour, 12 Min ago','3 Hours, 59 Min ago','4 Hours, 7 Min ago'])
+    assert.equal(cardBody({...oldMortgage,evidence_quote:'Mortgage rates steady By: Matthew Graham '+time+' Mortgage rates were unchanged.'},{}),'Source excerpt: Mortgage rates were unchanged.');
   assert.equal(cardBody({...oldMortgage,evidence_quote:'Mortgage rates steady By: Matthew Graham unclear time'},{}),'');
 
   for (const [key,value] of Object.entries({publication_status:'degraded',content_status:'failed',delivery_state:'pending'}))
@@ -87,4 +89,33 @@ test('Vercel analytics is explicit, exactly once on every generated page, and ot
   for (const file of ['sitemap.xml','robots.txt']) assert.equal(await fs.readFile(path.join(on,file),'utf8'),await fs.readFile(path.join(off,file),'utf8'),file);
   await buildArchives(data,on,{vercelAnalytics:false});
   for (const file of ['daily.html','about.html','daily/'+fixture.date+'.html']) assert.equal(await fs.readFile(path.join(on,file),'utf8'),await fs.readFile(path.join(off,file),'utf8'),file);
+});
+
+test('market-data-only gaps remain indexable only with complete verified article content and clear coverage notes', async t => {
+  const fixture=JSON.parse(await fs.readFile(new URL('../../data/2026-12-23.json',import.meta.url)));
+  const gap={...fixture,publication_status:'degraded',coverage_status:'degraded',coverage_reasons:['market_data_gap']};
+  assert.equal(eligible(gap,gap.date),true);
+  for (const invalid of [
+    {coverage_status:'complete'}, {coverage_reasons:[]}, {coverage_reasons:null},
+    {coverage_reasons:['market_data_gap','required_source']},
+    {coverage_reasons:['market_data_gap','snapshot_gap']},
+    {coverage_reasons:['section_lead_gap']}, {coverage_reasons:['unknown']},
+    {content_status:'partial'}, {content_status:'failed'}, {delivery_state:'pending'},
+    {executive_summary:{text_en:''}}, {items:gap.items.map(i=>({...i,evidence_quote:'',summary_en:'',rate_release:undefined}))},
+    {items:[{title:'Test',link:'javascript:alert(1)',published_at:Date.now()}]}
+  ]) assert.equal(eligible({...gap,...invalid},gap.date),false,JSON.stringify(invalid).slice(0,120));
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'housing-market-gap-'));
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}));
+  const data=path.join(temp,'data'),out=path.join(temp,'public');
+  await fs.mkdir(data);
+  await fs.writeFile(path.join(data,gap.date+'.json'),JSON.stringify(gap));
+  assert.deepEqual(await buildArchives(data,out),[gap.date]);
+  const html=await fs.readFile(path.join(out,'daily',gap.date+'.html'),'utf8');
+  assert.match(html,/Coverage note: Some scheduled market data was unavailable/);
+  assert.match(html,/rel="canonical"/);
+  assert.match(await fs.readFile(path.join(out,'daily.html'),'utf8'),/Market data coverage incomplete/);
+  assert.match(await fs.readFile(path.join(out,'sitemap.xml'),'utf8'),new RegExp(gap.date));
+  await fs.writeFile(path.join(data,gap.date+'.json'),JSON.stringify({...gap,content_status:'partial'}));
+  assert.deepEqual(await buildArchives(data,out),[]);
+  await assert.rejects(fs.access(path.join(out,'daily',gap.date+'.html')));
 });

@@ -674,7 +674,7 @@ function englishExcerpt(item, primary, originalDate) {
     if (!quote) return '';
   }
   if (item.source_id === 'mnd-rates' && quote.startsWith(item.title + ' By: ')) {
-    quote = quote.slice(item.title.length).replace(/^ By: .{1,100}?\b\d{1,2}:\d{2} (?:AM|PM)\s+/, '').trim();
+    quote = quote.slice(item.title.length).replace(/^ By: .{1,100}?\b(?:\d{1,2}:\d{2} (?:AM|PM)|\d{1,3} Min, \d{1,2} Secs? ago|\d{1,2} Hours?, \d{1,2} Mins? ago)\s+/, '').trim();
     if (quote.startsWith('By:')) return '';
   }
   if (!/[A-Za-z]/.test(quote)) return t().excerpt_unavailable;
